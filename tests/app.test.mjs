@@ -1909,3 +1909,31 @@ test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, tod
     await ctx.close();
   }
 });
+
+test('v231 (ECHU 7.36): descarga de ofertas terminada: el PDF de ofertas ahí mismo; mientras no está en Drive, no', async () => {
+  const antes = {e: DATOS.agente_estado, c: DATOS.agente_crear_orden, o: DATOS.ofertas_pdf};
+  const {ctx, page, errores} = await abrir();
+  const np = {e: 'NO_PEDIDO', d: '', h: ''};
+  const orden = {id: 'A7', tipo: 'REPORTES', fecha: '2026-11-28', pedida: '2026-11-28 14:17:50', estado: 'EJECUTANDO', fin: '', detalle: '', archivo: 'ofertas del 28/11/2026', error: '', origen: 'APP',
+    pasos: {pantalla: {e: 'OK', h: '14:18'}, civil: {e: 'OK', h: '14:18'}, stock: np, productos: np, movimientos: np, cajas: np, ofertas: {e: 'EN_CURSO', d: 'Civil esta generando el listado de OFERTAS', h: '14:18'}, echu: {e: 'NO_PEDIDO', d: '', h: ''}}};
+  const base = {tieneClave: true, agente: {disponible: true, hace: 5, civil: true, sesion: 'trabajando'}, activa: orden, ultima: null, historial: [orden],
+    prog: {activo: false, hora: '23:00', horaAct: '00:00'}, proximo: '', tipos: ['STOCK', 'REPORTES'], ahora: '2026-11-28 14:19:00', ayer: '2026-11-27'};
+  try {
+    DATOS.agente_estado = () => base;
+    DATOS.ofertas_pdf = {base64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'), nombre: 'OFERTAS 28-11-2026 14.25.pdf', url: '', activos: 20, descontinuados: 380, total: 400};
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="agentes"]');
+    await page.locator('#agorden', {hasText: 'Civil está generando OFERTAS'}).waitFor();
+    assert.equal(await page.locator('#agorden [data-ofpdf]').count(), 0, 'todavía no');
+    // Terminó y el listado está en Drive.
+    Object.assign(orden, {estado: 'COMPLETADO', fin: '2026-11-28 14:22:00'});
+    orden.pasos.ofertas = {e: 'COPIADO', d: '412 ofertas', h: '14:21', drive: '14:21:30'};
+    base.activa = null; base.ultima = orden;
+    await page.evaluate(() => agCargar());
+    await page.locator('#agorden', {hasText: 'OFERTAS en su carpeta de Drive'}).waitFor();
+    await page.click('#agorden [data-ofpdf]');
+    await page.locator('#pdfbarra').waitFor();
+    assert.match(await page.locator('#pdfbarra').innerText(), /OFERTAS 28-11-2026 14\.25\.pdf/);
+    assert.deepEqual(errores, []);
+  } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_crear_orden: antes.c, ofertas_pdf: antes.o}); await ctx.close(); }
+});

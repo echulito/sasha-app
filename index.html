@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=230;
+var APP_V=231;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1087,7 +1087,10 @@ function agOrdenHtml(o,activa){
     :o.estado==='COMPLETADO'?'<div class="eval bien" style="margin-top:10px"><b>'+esc(t)+': '+(o.tipo==='REPORTES'?'actualizado correctamente':'STOCK actualizado correctamente')+'</b><br>'+(o.tipo==='REPORTES'?'':esc(o.archivo)+' · ')+agFecha(o.fin)+'</div>'
     :'<div class="eval ok" style="margin-top:10px"><b>'+esc(t)+' · '+esc(AG_TXT[o.estado]||o.estado)+'</b>'+(o.detalle?'<br>'+esc(o.detalle):'')+'<br><small>Pedida '+agFecha(o.pedida)+(o.origen==='PROGRAMADA'?' · automática':'')+'</small></div>';
   // v165: se puede cancelar en cualquier momento, menos mientras ECHU está actualizando.
-  return cab+(o.tipo==='REPORTES'&&o.estado!=='CANCELADA'?agLista(o):'')+(activa&&o.estado!=='ACTUALIZANDO_ECHU'?'<div class="btns"><button class="btn sec" id="agcancelar" onclick="agCancelar(\''+esc(o.id)+'\',\''+esc(o.estado)+'\')">Cancelar descarga</button></div>':'');
+  // v231 (ECHU 7.36): si bajaron las ofertas, el PDF de OFERTAS ahí mismo (como en el Inicio).
+  var po=(o.pasos||{}).ofertas||{},ofOk=o.tipo==='REPORTES'&&o.estado==='COMPLETADO'&&!!po.drive;
+  return cab+(o.tipo==='REPORTES'&&o.estado!=='CANCELADA'?agLista(o):'')+
+    (ofOk?'<div class="btns"><button class="btn" data-ofpdf="1" onclick="iniPdfOfertas(this)">Bajar PDF de ofertas</button><div class="note oculto" data-ofmsg></div></div>':'')+(activa&&o.estado!=='ACTUALIZANDO_ECHU'?'<div class="btns"><button class="btn sec" id="agcancelar" onclick="agCancelar(\''+esc(o.id)+'\',\''+esc(o.estado)+'\')">Cancelar descarga</button></div>':'');
 }
 function agPintar(d){
   AG.d=d;var a=d.agente||{},o=d.activa,u=d.ultima;
