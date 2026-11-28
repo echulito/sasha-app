@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=229;
+var APP_V=230;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -35,6 +35,11 @@ main{max-width:980px;margin:0 auto;padding:14px 16px 40px}
 .mid{font-size:18px;font-weight:600}
 .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--linea)}
 .row:last-child{border-bottom:0}
+.dd-hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.dd-hd h2{margin:0}.dd-hd select{width:auto;padding:6px 8px;font-size:13px;border-radius:8px}
+.dd-rng{display:flex;gap:8px;align-items:center;margin:10px 0 2px;font-size:13px;color:var(--gris)}.dd-rng select{flex:1;padding:8px;font-size:13px;border-radius:8px}
+.dd-mes{border-top:1px solid var(--linea);padding:10px 2px;display:flex;justify-content:space-between;align-items:center;font-size:13.5px;cursor:pointer;user-select:none}.dd-mes small{color:var(--gris)}
+.dd-tot td{background:#f6f8fb;font-weight:700}.dd-tab td:nth-child(2),.dd-tab td:nth-child(3){white-space:nowrap}.dd-tab td:first-child,.dd-tab th:first-child{text-align:left}
+.dd-mas{display:block;width:100%;margin-top:8px;border:1.5px solid var(--linea);background:#fff;border-radius:10px;padding:9px;font-weight:700;color:var(--azul2);font-size:13px;cursor:pointer}
 .row.msep{border-top:1px solid var(--linea);margin-top:8px;padding-top:9px}
 .row span:first-child{color:var(--gris)}
 .row span:last-child{font-weight:600;text-align:right}
@@ -1393,17 +1398,14 @@ function pintarResumen(d){
     h+='</div><div class="note">Debajo de cada mes: contra el mes anterior. Rojo = mes con pérdida · verde = mes con ganancia · línea = ventas mínimas para no perder.</div></div>';
   }
   // Gráfico por día
-  var dm=d.dias;
+  var dm=(d.dias||[]).slice(-31);   // v230: el gráfico, los últimos 31 días (el detalle tiene todos)
   if(dm.length){
     var maxd=Math.max.apply(null,dm.map(function(x){return x.ventas}).concat([m.objetivoDia||0]))||1;
     h+='<div class="card" style="margin-top:12px"><h2>Ventas por día</h2><div class="chart">';
     if(m.objetivoDia)h+='<div class="meta" style="bottom:'+(m.objetivoDia/maxd*140+20)+'px"><span>objetivo '+pesos(m.objetivoDia)+'</span></div>';
     dm.forEach(function(x){h+='<div class="col"><b style="height:'+(x.ventas/maxd*140)+'px;background:'+(x.ventas>=m.objetivoDia?'var(--verde)':'var(--azul2)')+'" title="'+esc(x.etiqueta)+': '+pesos(x.ventas)+'"></b><small>'+esc(x.etiqueta.slice(4,9))+'</small></div>'});
     h+='</div></div>';
-    var conMg=dm.some(function(x){return x.margen!=null});
-    h+='<div class="card" style="margin-top:12px"><h2>Detalle por día</h2><table><tr><th>Día</th><th>Ventas</th>'+(conMg?'<th>Margen</th>':'')+'<th>Tickets</th><th>vs sem. ant.</th></tr>';
-    dm.slice().reverse().forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+'</td><td>'+pesos(x.ventas)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+'</td>':'')+'<td>'+$$(x.tickets)+'</td><td>'+(x.semanaAnterior!==null?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
-    h+='</table>'+(conMg?'<div class="note">Margen: lo cobrado contra lo que costaba cada producto ese día. Rojo = no llega al mínimo para no perder · verde = llega a tu objetivo.</div>':'')+'</div>';
+    h+='<div class="card" style="margin-top:12px" id="detdias"></div>';
   }
   h+='<div class="grid" style="margin-top:12px"><div class="card"><h2>De cuándo son los datos</h2>'+
     '<div class="row"><span>Última actualización completa</span><span>'+esc(dt.completa||'-')+'</span></div>'+
@@ -1418,6 +1420,63 @@ function pintarResumen(d){
     '<b>iPhone (Safari):</b> botón Compartir □↑ → <b>Agregar a inicio</b>.<br><br>'+
     'Queda un ícono como una app más. Entrás con tu PIN, sin cuenta de Google.</div></div></div>';
   $('resumen').innerHTML=h;
+  if($('detdias'))pintarDetalleDias(d);
+}
+
+/* v230 (ECHU 7.35): DETALLE POR DÍA con filtro (modelo 3). Arranca en el mes en curso; el desplegable cambia a mes anterior,
+   últimos 2 o 3 meses, todos, o "Elegir desde / hasta…" (aparecen dos selectores de mes). Un solo mes: sus días (los 10
+   primeros y "ver los que faltan") con el total. Varios meses: cada uno plegado con su total; se toca y se abre. */
+var DD={modo:'mes',desde:'',hasta:'',abiertos:{},todos:{}};
+var LMES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+function ddMesNom(k){return LMES[Number(k.slice(5,7))-1]+' '+k.slice(0,4)}
+function ddMesCorto(k){return LMES[Number(k.slice(5,7))-1].slice(0,3)+' '+k.slice(0,4)}
+function ddMesesElegidos(meses){   // meses: de más nuevo a más viejo
+  if(!meses.length)return [];
+  if(DD.modo==='mes')return meses.slice(0,1);
+  if(DD.modo==='ant')return meses.slice(1,2);
+  if(DD.modo==='2')return meses.slice(0,2);
+  if(DD.modo==='3')return meses.slice(0,3);
+  if(DD.modo==='todos')return meses.slice();
+  var a=DD.desde||meses[meses.length-1],b=DD.hasta||meses[0];if(a>b){var t=a;a=b;b=t}
+  return meses.filter(function(k){return k>=a&&k<=b});
+}
+function ddTotal(ds){var t={v:0,tk:0,mf:0,mc:0,n:ds.length};ds.forEach(function(x){t.v+=x.ventas||0;t.tk+=x.tickets||0;t.mf+=x.mf||0;t.mc+=x.mc||0});t.mg=t.mf>0?1-t.mc/t.mf:null;return t}
+function ddTabla(k,ds,d,conMg){
+  var todos=DD.todos[k],ver=todos?ds:ds.slice(0,10),t=ddTotal(ds);
+  var h='<table class="dd-tab"><tr><th>Día</th><th>Ventas</th>'+(conMg?'<th>Margen</th>':'')+'<th>Tickets</th><th>vs sem. ant.</th></tr>';
+  ver.forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+'</td><td>'+pesos(x.ventas)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+'</td>':'')+'<td>'+$$(x.tickets)+'</td><td>'+(x.semanaAnterior!==null&&x.semanaAnterior!==undefined?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
+  h+='<tr class="dd-tot"><td>Total · '+t.n+(t.n===1?' día':' días')+'</td><td>'+pesos(t.v)+'</td>'+(conMg?'<td>'+(t.mg!=null?margenDia(t.mg,d.margenMes):'-')+'</td>':'')+'<td>'+$$(t.tk)+'</td><td></td></tr></table>';
+  if(ds.length>10)h+='<button class="dd-mas" data-ddmas="'+k+'">'+(todos?'Ver menos ▴':'Ver los '+(ds.length-10)+' días que faltan ▾')+'</button>';
+  return h;
+}
+function pintarDetalleDias(d){
+  var el=$('detdias');if(!el)return;
+  var porMes={},dm=d.dias||[];
+  dm.forEach(function(x){var k=String(x.dia||'').slice(0,7);if(!/^\d{4}-\d{2}$/.test(k))return;(porMes[k]=porMes[k]||[]).push(x)});
+  var meses=Object.keys(porMes).sort().reverse();
+  Object.keys(porMes).forEach(function(k){porMes[k].sort(function(a,b){return a.dia<b.dia?1:-1})});
+  var conMg=dm.some(function(x){return x.margen!=null});
+  var ops=[['mes','Este mes'],['ant','Mes anterior'],['2','Últimos 2 meses'],['3','Últimos 3 meses'],['todos','Todos'],['rango','Elegir desde / hasta…']];
+  var h='<div class="dd-hd"><h2>Detalle por día</h2><select id="ddmodo">'+ops.map(function(o){return '<option value="'+o[0]+'"'+(DD.modo===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>';
+  if(DD.modo==='rango'){
+    var opM=function(sel){return meses.slice().reverse().map(function(k){return '<option value="'+k+'"'+(k===sel?' selected':'')+'>'+ddMesCorto(k)+'</option>'}).join('')};
+    h+='<div class="dd-rng">Desde <select id="dddesde">'+opM(DD.desde||meses[meses.length-1])+'</select> hasta <select id="ddhasta">'+opM(DD.hasta||meses[0])+'</select></div>';
+  }
+  var el2=ddMesesElegidos(meses);
+  if(!el2.length)h+='<div class="note">No hay días en ese período.</div>';
+  else if(el2.length===1)h+='<div class="note" style="margin:8px 0 2px;font-weight:700;color:var(--txt)">'+esc(ddMesNom(el2[0]))+'</div>'+ddTabla(el2[0],porMes[el2[0]],d,conMg);
+  else el2.forEach(function(k){
+    var t=ddTotal(porMes[k]),ab=!!DD.abiertos[k];
+    h+='<div class="dd-mes" data-ddmes="'+k+'"><span><b>'+(ab?'▾ ':'▸ ')+esc(ddMesNom(k))+'</b><br><small>'+t.n+(t.n===1?' día':' días')+' · '+(t.mg!=null?'margen '+pct(t.mg):'sin margen (no hay costos)')+'</small></span><b>'+pesos(t.v)+'</b></div>';
+    if(ab)h+=ddTabla(k,porMes[k],d,conMg);
+  });
+  if(conMg)h+='<div class="note">Margen: lo cobrado contra lo que costaba cada producto ese día. Rojo = no llega al mínimo para no perder · verde = llega a tu objetivo.</div>';
+  el.innerHTML=h;
+  $('ddmodo').onchange=function(){DD.modo=this.value;DD.todos={};pintarDetalleDias(d)};
+  if($('dddesde'))$('dddesde').onchange=function(){DD.desde=this.value;pintarDetalleDias(d)};
+  if($('ddhasta'))$('ddhasta').onchange=function(){DD.hasta=this.value;pintarDetalleDias(d)};
+  el.querySelectorAll('[data-ddmes]').forEach(function(b){b.onclick=function(){var k=b.dataset.ddmes;DD.abiertos[k]=!DD.abiertos[k];pintarDetalleDias(d)}});
+  el.querySelectorAll('[data-ddmas]').forEach(function(b){b.onclick=function(){var k=b.dataset.ddmas;DD.todos[k]=!DD.todos[k];pintarDetalleDias(d)}});
 }
 
 /* ---------------- BUSCADOR ---------------- */

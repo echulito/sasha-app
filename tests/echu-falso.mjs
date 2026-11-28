@@ -7,7 +7,7 @@ export const huella = t => crypto.createHash('sha256').update(String(t), 'utf8')
 const meses = [];
 for (let i = 1; i <= 10; i++) meses.push({mes: '2026-' + String(i).padStart(2, '0'), etiqueta: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct'][i - 1] + ' 26', fact: 18e6 + i * 7e5, ganancia: i % 4 === 0 ? -2e5 : 9e5 + i * 1e4, estimado: i === 10});
 const dias = [];
-for (let d = 1; d <= 2; d++) dias.push({etiqueta: (d === 1 ? 'dom' : 'lun') + ' 0' + d + '/11', ventas: 800000 + d * 50000, tickets: 90 + d, ticketPromedio: 9000, efectivo: 300000, electronico: 550000, semanaAnterior: d === 1 ? null : 780000});
+for (let d = 1; d <= 2; d++) dias.push({dia: '2026-11-0' + d, etiqueta: (d === 1 ? 'dom' : 'lun') + ' 0' + d + '/11', ventas: 800000 + d * 50000, tickets: 90 + d, ticketPromedio: 9000, efectivo: 300000, electronico: 550000, semanaAnterior: d === 1 ? null : 780000});
 export const DATOS = {
   resumen: {datos: {completa: '02/11/2026 08:00', estado: 'OK'}, mes: {fact: 1650000, diasConVenta: 2, abiertos: 25, promedioDia: 825000, proyeccion: 20625000, objetivo: 19000000, objetivoDia: 760000, prev: {etiqueta: 'octubre', fact: 25000000}, prevMismaAltura: 1600000},
     mesActual: 'noviembre', meses, dias, anio: '2026', anioDatos: {fact: 210000000, meses: 10, ganancia: 6500000},

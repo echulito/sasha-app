@@ -1853,3 +1853,59 @@ test('v229 (ECHU 7.34): margen de cada día (detalle por día y último día)', 
     await ctx.close();
   }
 });
+
+test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, todos plegados, desde / hasta)', async () => {
+  const R = DATOS.resumen, antes = JSON.stringify([R.dias, R.margenMes]);
+  const ds = [];
+  const add = (y, m, d, v, mg) => ds.push({dia: y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'), etiqueta: 'día ' + String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0'),
+    ventas: v, tickets: 10, ticketPromedio: v / 10, efectivo: 0, electronico: v, semanaAnterior: null, margen: mg, mf: mg === null ? 0 : v, mc: mg === null ? 0 : Math.round(v * (1 - mg))});
+  for (let d = 1; d <= 25; d++) add(2026, 9, d, 1000000, null);
+  for (let d = 1; d <= 26; d++) add(2026, 10, d, 1000000, 0.35);
+  for (let d = 1; d <= 14; d++) add(2026, 11, d, 1000000, d % 2 ? 0.30 : 0.62);
+  R.dias = ds; R.margenMes = {margen: 0.46, minimo: 0.5, anterior: 0.35, objetivo: 0.6};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.setViewportSize({width: 390, height: 2600});   // para las fotos (sin la barra fija encima)
+    await page.click('#bnav button[data-b="resumen"]');
+    const card = page.locator('#detdias');
+    await card.waitFor();
+    // Arranca en el mes en curso: sus días, los 10 primeros y el total.
+    assert.equal(await page.locator('#ddmodo').inputValue(), 'mes');
+    let t = await card.innerText();
+    assert.match(t, /noviembre 2026/);
+    assert.equal(await card.locator('.dd-tab tr').count(), 1 + 10 + 1);
+    assert.match(t, /Total · 14 días\s+\$ 14\.000\.000\s+46,0%\s+140/);
+    await card.screenshot({path: 'tests/capturas/detalle-dias-mes.png'});
+    await card.locator('[data-ddmas]').click();
+    assert.equal(await card.locator('.dd-tab tr').count(), 1 + 14 + 1, 'ver los que faltan');
+    // Mes anterior.
+    await page.selectOption('#ddmodo', 'ant');
+    t = await card.innerText();
+    assert.match(t, /octubre 2026/);
+    assert.match(t, /Total · 26 días\s+\$ 26\.000\.000\s+35,0%/);
+    // Todos: cada mes plegado con su total; se toca y se abre.
+    await page.selectOption('#ddmodo', 'todos');
+    assert.equal(await card.locator('.dd-mes').count(), 3);
+    assert.equal(await card.locator('.dd-tab').count(), 0);
+    assert.match(await card.locator('.dd-mes').nth(2).innerText(), /septiembre 2026\s+25 días · sin margen \(no hay costos\)\s+\$ 25\.000\.000/);
+    await card.locator('.dd-mes').nth(1).click();
+    assert.equal(await card.locator('.dd-tab').count(), 1);
+    assert.match(await card.locator('.dd-mes').nth(1).innerText(), /▾ octubre 2026/);
+    // Desde / hasta: aparecen los dos selectores.
+    await page.selectOption('#ddmodo', 'rango');
+    await page.selectOption('#dddesde', '2026-10');
+    await page.selectOption('#ddhasta', '2026-11');
+    assert.equal(await card.locator('.dd-mes').count(), 2);
+    await card.locator('.dd-mes').nth(1).click();   // octubre quedó abierto de antes: se pliega
+    assert.equal(await card.locator('.dd-tab').count(), 0);
+    await card.screenshot({path: 'tests/capturas/detalle-dias-rango.png'});
+    await page.selectOption('#ddmodo', 'mes');
+    assert.equal(await page.locator('#dddesde').count(), 0, 'los selectores se esconden');
+    // El gráfico sigue con los últimos 31 días.
+    assert.equal(await page.locator('#resumen .chart').last().locator('.col').count(), 31);
+    assert.deepEqual(errores, []);
+  } finally {
+    const [d, mm] = JSON.parse(antes); R.dias = d; if (mm === null || mm === undefined) delete R.margenMes; else R.margenMes = mm;
+    await ctx.close();
+  }
+});
