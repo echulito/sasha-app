@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=228;
+var APP_V=229;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -703,6 +703,8 @@ function variacion(a,b){if(!b)return '';var v=a/b-1;return '<b class="'+(v>=0?'p
 // v228 (ECHU 7.33): margen del mes contra el anterior (en puntos) y contra lo que hace falta.
 function ptsTxt(x){return (Math.abs(x)*100).toFixed(1).replace('.',',')+' pts'}
 function flechaPts(a,b){if(a==null||b==null)return '';var d=a-b;return '<b class="'+(d>=0?'pos':'neg')+'">'+(d>=0?'▲ ':'▼ ')+ptsTxt(d)+'</b>'}
+// v229 (ECHU 7.34): margen de un día, en rojo si no llega al mínimo para no perder y en verde si llega al objetivo.
+function margenDia(mg,mm){if(mg==null)return '-';mm=mm||{};var c=mm.minimo!=null&&mg<mm.minimo?'neg':(mm.objetivo&&mg>=mm.objetivo?'pos':'');return '<b'+(c?' class="'+c+'"':'')+'>'+pct(mg)+'</b>'}
 function filasMargen(mg,ant,antNom,minimo,objetivo,cerrado,titulo){
   if(mg==null)return '';
   var dist=function(meta){var d=mg-meta;return '<b class="'+(d>=0?'pos':'neg')+'">'+(d>=0?(cerrado?'lo pasó por ':'lo pasás por '):(cerrado?'faltaron ':'faltan '))+ptsTxt(d)+'</b>'};
@@ -1349,6 +1351,7 @@ function pintarResumen(d){
     h+='<div class="card"><h2>Último día · '+esc(ult.etiqueta)+'</h2><div class="big">'+pesos(ult.ventas)+'</div>'+
       '<div class="row"><span>Contra el objetivo del día ('+pesos(m.objetivoDia)+')</span><span>'+variacion(ult.ventas,m.objetivoDia)+'</span></div>'+
       (ult.semanaAnterior!==null?'<div class="row"><span>Mismo día de la semana pasada</span><span>'+pesos(ult.semanaAnterior)+' '+variacion(ult.ventas,ult.semanaAnterior)+'</span></div>':'<div class="row"><span>Mismo día semana pasada</span><span class="note" style="margin:0">todavía sin datos</span></div>')+
+      (ult.margen!=null?'<div class="row"><span>Margen del día</span><span>'+margenDia(ult.margen,d.margenMes)+'</span></div>':'')+
       '<div class="row"><span>Tickets · promedio</span><span>'+$$(ult.tickets)+' · '+pesos(ult.ticketPromedio)+'</span></div>'+
       '<div class="row"><span>Efectivo / electrónico</span><span>'+pesos(ult.efectivo)+' / '+pesos(ult.electronico)+'</span></div></div>';
   } else {
@@ -1397,9 +1400,10 @@ function pintarResumen(d){
     if(m.objetivoDia)h+='<div class="meta" style="bottom:'+(m.objetivoDia/maxd*140+20)+'px"><span>objetivo '+pesos(m.objetivoDia)+'</span></div>';
     dm.forEach(function(x){h+='<div class="col"><b style="height:'+(x.ventas/maxd*140)+'px;background:'+(x.ventas>=m.objetivoDia?'var(--verde)':'var(--azul2)')+'" title="'+esc(x.etiqueta)+': '+pesos(x.ventas)+'"></b><small>'+esc(x.etiqueta.slice(4,9))+'</small></div>'});
     h+='</div></div>';
-    h+='<div class="card" style="margin-top:12px"><h2>Detalle por día</h2><table><tr><th>Día</th><th>Ventas</th><th>Tickets</th><th>vs sem. ant.</th></tr>';
-    dm.slice().reverse().forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+'</td><td>'+pesos(x.ventas)+'</td><td>'+$$(x.tickets)+'</td><td>'+(x.semanaAnterior!==null?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
-    h+='</table></div>';
+    var conMg=dm.some(function(x){return x.margen!=null});
+    h+='<div class="card" style="margin-top:12px"><h2>Detalle por día</h2><table><tr><th>Día</th><th>Ventas</th>'+(conMg?'<th>Margen</th>':'')+'<th>Tickets</th><th>vs sem. ant.</th></tr>';
+    dm.slice().reverse().forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+'</td><td>'+pesos(x.ventas)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+'</td>':'')+'<td>'+$$(x.tickets)+'</td><td>'+(x.semanaAnterior!==null?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
+    h+='</table>'+(conMg?'<div class="note">Margen: lo cobrado contra lo que costaba cada producto ese día. Rojo = no llega al mínimo para no perder · verde = llega a tu objetivo.</div>':'')+'</div>';
   }
   h+='<div class="grid" style="margin-top:12px"><div class="card"><h2>De cuándo son los datos</h2>'+
     '<div class="row"><span>Última actualización completa</span><span>'+esc(dt.completa||'-')+'</span></div>'+

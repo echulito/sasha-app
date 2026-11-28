@@ -1830,3 +1830,26 @@ test('v228: sin margen guardado no aparecen las filas de margen', async () => {
   assert.doesNotMatch(await page.locator('#resumen').innerText(), /Margen del mes/);
   await ctx.close();
 });
+
+test('v229 (ECHU 7.34): margen de cada día (detalle por día y último día)', async () => {
+  const R = DATOS.resumen, antes = JSON.stringify([R.dias, R.margenMes]);
+  R.dias[0].margen = 0.62; R.dias[1].margen = 0.351;
+  R.margenMes = {margen: 0.366, minimo: 0.571, anterior: 0.352, objetivo: 0.6};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#resumen .grid > .card').first().waitFor();
+    const ult = await page.locator('#resumen .grid > .card').nth(2).innerText();
+    assert.match(ult, /Margen del día\s+35,1%/);
+    assert.equal(await page.locator('#resumen .grid > .card').nth(2).locator('b.neg', {hasText: '35,1%'}).count(), 1, 'abajo del mínimo: rojo');
+    const tabla = page.locator('#resumen table').filter({hasText: 'Margen'});
+    assert.deepEqual(await tabla.locator('tr').nth(0).locator('th').allTextContents(), ['Día', 'Ventas', 'Margen', 'Tickets', 'vs sem. ant.']);
+    assert.match(await tabla.locator('tr').nth(1).innerText(), /35,1%/);
+    assert.equal(await tabla.locator('tr').nth(2).locator('b.pos').innerText(), '62,0%', 'llega al objetivo: verde');
+    assert.match(await page.locator('#resumen').innerText(), /Margen del mes \(hasta hoy\)\s+36,6%/);
+    assert.deepEqual(errores, []);
+  } finally {
+    const [d, mm] = JSON.parse(antes); R.dias = d; if (mm === null || mm === undefined) delete R.margenMes; else R.margenMes = mm;
+    await ctx.close();
+  }
+});
