@@ -1787,3 +1787,46 @@ test('v227: sin ofertas cargadas no aparece el botón', async () => {
   assert.equal(await page.locator('#inicio .iof').count(), 0);
   await ctx.close();
 });
+
+test('v228 (ECHU 7.33): margen del mes cerrado y del mes en curso, contra el anterior, el de no perder plata y el objetivo', async () => {
+  const R = DATOS.resumen, antes = JSON.stringify([R.meses[8], R.meses[9], R.margenMes]);
+  Object.assign(R.meses[8], {margen: 0.339});
+  Object.assign(R.meses[9], {margen: 0.352, margenMinimo: 0.4685});
+  R.margenMes = {margen: 0.399, minimo: 0.571, anterior: 0.352, objetivo: 0.6};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#resumen .grid > .card').first().waitFor();
+    const cards = page.locator('#resumen .grid > .card');
+    const cer = await cards.nth(0).innerText(), act = await cards.nth(1).innerText();
+    assert.match(cer, /Margen del mes\s+35,2%\s+▲ 1,3 pts/);
+    assert.match(cer, /Margen de septiembre\s+33,9%/);
+    assert.match(cer, /Mínimo para no perder\s+46,9% · faltaron 11,7 pts/);
+    assert.match(cer, /Margen objetivo\s+60,0% · faltaron 24,8 pts/);
+    assert.match(act, /Margen del mes \(hasta hoy\)\s+39,9%\s+▲ 4,7 pts/);
+    assert.match(act, /Mínimo para no perder\s+57,1% · faltan 17,2 pts/);
+    assert.match(act, /Margen objetivo\s+60,0% · faltan 20,1 pts/);
+    assert.equal(await cards.nth(0).locator('.msep b.pos').count(), 1, 'subió: verde');
+    // Si bajó, flecha roja; si pasa el objetivo, verde.
+    R.margenMes = {margen: 0.62, minimo: 0.571, anterior: 0.65, objetivo: 0.6};
+    await page.evaluate(() => cargar());
+    await page.waitForFunction(() => /62,0%/.test(document.querySelectorAll('#resumen .grid > .card')[1].innerText));
+    const a2 = await cards.nth(1).innerText();
+    assert.match(a2, /62,0%\s+▼ 3,0 pts/);
+    assert.match(a2, /Margen objetivo\s+60,0% · lo pasás por 2,0 pts/);
+    assert.equal(await cards.nth(1).locator('.msep b.neg').count(), 1, 'bajó: rojo');
+    await page.screenshot({path: 'tests/capturas/margen-mes.png', fullPage: false});
+    assert.deepEqual(errores, []);
+  } finally {
+    const [a, b, mm] = JSON.parse(antes); R.meses[8] = a; R.meses[9] = b; if (mm === null || mm === undefined) delete R.margenMes; else R.margenMes = mm;
+    await ctx.close();
+  }
+});
+
+test('v228: sin margen guardado no aparecen las filas de margen', async () => {
+  const {ctx, page} = await abrir();
+  await page.click('#bnav button[data-b="resumen"]');
+  await page.locator('#resumen .grid > .card').first().waitFor();
+  assert.doesNotMatch(await page.locator('#resumen').innerText(), /Margen del mes/);
+  await ctx.close();
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=227;
+var APP_V=228;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -35,6 +35,7 @@ main{max-width:980px;margin:0 auto;padding:14px 16px 40px}
 .mid{font-size:18px;font-weight:600}
 .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--linea)}
 .row:last-child{border-bottom:0}
+.row.msep{border-top:1px solid var(--linea);margin-top:8px;padding-top:9px}
 .row span:first-child{color:var(--gris)}
 .row span:last-child{font-weight:600;text-align:right}
 .pos{color:var(--verde)}.neg{color:var(--rojo)}.warn{color:var(--amar)}
@@ -699,6 +700,17 @@ function pct(n,d){if(n===null||n===undefined||isNaN(n))return '-';return (n*100)
 function esc(s){return String(s===undefined||s===null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function variacion(a,b){if(!b)return '';var v=a/b-1;return '<b class="'+(v>=0?'pos':'neg')+'">'+(v>=0?'▲ ':'▼ ')+pct(Math.abs(v),0)+'</b>'}
 // v95: flecha con 1 decimal (verde ▲ mejor, rojo ▼ peor)
+// v228 (ECHU 7.33): margen del mes contra el anterior (en puntos) y contra lo que hace falta.
+function ptsTxt(x){return (Math.abs(x)*100).toFixed(1).replace('.',',')+' pts'}
+function flechaPts(a,b){if(a==null||b==null)return '';var d=a-b;return '<b class="'+(d>=0?'pos':'neg')+'">'+(d>=0?'▲ ':'▼ ')+ptsTxt(d)+'</b>'}
+function filasMargen(mg,ant,antNom,minimo,objetivo,cerrado,titulo){
+  if(mg==null)return '';
+  var dist=function(meta){var d=mg-meta;return '<b class="'+(d>=0?'pos':'neg')+'">'+(d>=0?(cerrado?'lo pasó por ':'lo pasás por '):(cerrado?'faltaron ':'faltan '))+ptsTxt(d)+'</b>'};
+  return '<div class="row msep"><span>'+titulo+'</span><span><b>'+pct(mg)+'</b>'+(ant!=null?' '+flechaPts(mg,ant):'')+'</span></div>'+
+    (ant!=null?'<div class="row"><span>'+esc(antNom)+'</span><span>'+pct(ant)+'</span></div>':'')+
+    (minimo!=null?'<div class="row"><span>Mínimo para no perder</span><span style="white-space:nowrap">'+pct(minimo)+' · '+dist(minimo)+'</span></div>':'')+
+    (objetivo?'<div class="row"><span>Margen objetivo</span><span style="white-space:nowrap">'+pct(objetivo)+' · '+dist(objetivo)+'</span></div>':'');
+}
 function flecha(a,b){if(!(b>0))return '';var v=a/b-1;return '<b class="'+(v>=0?'pos':'neg')+'">'+(v>=0?'▲ ':'▼ ')+pct(Math.abs(v),1)+'</b>'}
 function err(e){return '<div class="card"><b class="neg">Error:</b> '+esc(e&&e.message||e)+'</div>'}
 
@@ -1317,7 +1329,8 @@ function pintarResumen(d){
     h+='<div class="card"><h2>'+esc(nom.charAt(0).toUpperCase()+nom.slice(1))+' '+cy+' · cerrado</h2><div class="big">'+pesos(cer.fact)+'</div>'+
       (fPrev?'<div class="row"><span>vs '+MN[pm-1]+(py!==cy?' '+py:'')+' ('+pesos(fPrev)+')</span><span>'+flecha(cer.fact,fPrev)+'</span></div>':'')+
       (fAnio?'<div class="row"><span>vs '+nom+' '+(cy-1)+' ('+pesos(fAnio)+')</span><span>'+flecha(cer.fact,fAnio)+'</span></div>':'<div class="row"><span>vs '+nom+' '+(cy-1)+'</span><span class="note" style="margin:0">sin datos</span></div>')+
-      '<div class="row"><span>Resultado del mes'+(cer.estimado?' (estimado)':'')+'</span><span class="'+(cer.ganancia>=0?'pos':'neg')+'">'+pesos(cer.ganancia)+'</span></div></div>';
+      '<div class="row"><span>Resultado del mes'+(cer.estimado?' (estimado)':'')+'</span><span class="'+(cer.ganancia>=0?'pos':'neg')+'">'+pesos(cer.ganancia)+'</span></div>'+
+      filasMargen(cer.margen,(((d.meses||[]).filter(function(x){return x.mes===py+'-'+String(pm).padStart(2,'0')})[0]||{}).margen),'Margen de '+MN[pm-1]+(py!==cy?' '+py:''),cer.margenMinimo,(d.margenMes||{}).objetivo||(d.admin||{}).deseado,true,'Margen del mes')+'</div>';
   }
   h+='<div class="card"><h2>Este mes · '+esc(d.mesActual)+'</h2><div class="big">'+pesos(m.fact)+'</div>'+
      '<div class="note" style="margin-top:2px">'+m.diasConVenta+' días con venta de '+m.abiertos+' · promedio '+pesos(m.promedioDia)+' por día</div>'+
@@ -1327,6 +1340,8 @@ function pintarResumen(d){
      '<div class="note">'+(m.objetivo?(llega?'<b class="pos">Vas camino a cubrir los gastos.</b>':'<b class="neg">A este ritmo te faltan '+pesos(m.objetivo-m.proyeccion)+'.</b> Necesitás '+pesos(m.objetivoDia)+' por día.'):'')+'</div>';
   if(m.prev){h+='<div class="row"><span>'+esc(m.prev.etiqueta)+' a la misma altura (estimado)</span><span>'+pesos(m.prevMismaAltura)+' '+variacion(m.fact,m.prevMismaAltura)+'</span></div>'+
      '<div class="row"><span>'+esc(m.prev.etiqueta)+' completo</span><span>'+pesos(m.prev.fact)+'</span></div>'}
+  var mgm=d.margenMes||{};
+  h+=filasMargen(mgm.margen,mgm.anterior,'Margen de '+(m.prev?m.prev.etiqueta:'el mes anterior'),mgm.minimo,mgm.objetivo||(d.admin||{}).deseado,false,'Margen del mes (hasta hoy)');
   h+='</div>';
 
   var ult=d.dias[d.dias.length-1];
