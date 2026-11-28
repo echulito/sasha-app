@@ -1937,3 +1937,37 @@ test('v231 (ECHU 7.36): descarga de ofertas terminada: el PDF de ofertas ahí mi
     assert.deepEqual(errores, []);
   } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_crear_orden: antes.c, ofertas_pdf: antes.o}); await ctx.close(); }
 });
+
+test('Ficha v232 (ECHU 7.38): con oferta activa, la ganancia y el margen salen del precio con la oferta', async () => {
+  DATOS.producto = {codigo: '40541', producto: 'AYUDIN LIMP COCINA GAT X 500', proveedor: 'X', codigoProveedor: '1', precio: 4499, costo: 3817.44, costoSistema: 3817.44, margen: 0.151, stock: 5,
+    ventaDiaria: 0.2, ventaMensual: 6, evaluacion: {nivel: 'ok', texto: 'ACEPTABLE'}, ficha: {}, mejorCosto: 0, bultos: [], ventas: {meses: [], ultimas: []},
+    oferta: {texto: '30% de descuento', pct: 30, precio: 3149.3, llevando: 1, lista: 'Activos', margenReal: -21.2, desde: '27/11/2026'}};
+  const {ctx, page, errores} = await abrir();
+  await page.evaluate(() => verProducto('40541'));
+  await page.locator('#bsim').waitFor();
+  const t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
+  assert.match(t, /Con la oferta · 30% de descuento\s*\$ 3\.149/);
+  assert.match(t, /Ganancia por unidad \(precio con la oferta − costo\)\s*-\$ 668|Ganancia por unidad \(precio con la oferta − costo\)\s*\$ -668/);
+  assert.match(t, /Margen \(con la oferta\)\s*-21,2%/);
+  assert.match(t, /Margen sin la oferta\s*15,1%/);
+  assert.doesNotMatch(t, /Margen real/);
+  assert.match(t, /MAL: con las comisiones, cada venta pierde plata/);
+  assert.deepEqual(errores, []);
+  delete DATOS.producto;
+  await ctx.close();
+});
+
+test('Ficha v232: sin oferta, el margen de siempre (precio de venta)', async () => {
+  DATOS.producto = {codigo: '40541', producto: 'AYUDIN LIMP COCINA GAT X 500', proveedor: 'X', codigoProveedor: '1', precio: 4499, costo: 3817.44, costoSistema: 3817.44, margen: 0.151, stock: 5,
+    ventaDiaria: 0.2, ventaMensual: 6, evaluacion: {nivel: 'ok', texto: 'ACEPTABLE'}, ficha: {}, mejorCosto: 0, bultos: [], ventas: {meses: [], ultimas: []}};
+  const {ctx, page, errores} = await abrir();
+  await page.evaluate(() => verProducto('40541'));
+  await page.locator('#bsim').waitFor();
+  const t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
+  assert.match(t, /Ganancia por unidad \(precio − costo\)\s*\$ 682/);
+  assert.match(t, /Margen\s*15,1%/);
+  assert.doesNotMatch(t, /con la oferta|sin la oferta/);
+  assert.deepEqual(errores, []);
+  delete DATOS.producto;
+  await ctx.close();
+});
