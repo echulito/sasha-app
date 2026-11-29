@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=233;
+var APP_V=234;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -884,6 +884,67 @@ function cajSec(s){
 // v137: cuánto va en efectivo y cuánto por Mercado Pago (ECHU 6.32 lo manda; si no, sale del medio de cada pago).
 function plParte(x){if(x&&x.ef!=null)return {ef:x.ef||0,mp:x.mp||0,cual:x.cual||0};var m=x&&x.medio,v=Number(x&&x.monto)||0;return {ef:m==='EFECTIVO'?v:0,mp:m==='MERCADO PAGO'?v:0,cual:m==='EFECTIVO'||m==='MERCADO PAGO'?0:v}}
 function plSplit(pg){if(pg&&pg.ef!=null)return {ef:pg.ef||0,mp:pg.mp||0,cual:pg.cual||0};var t={ef:0,mp:0,cual:0};((pg&&pg.items)||[]).forEach(function(x){var p=plParte(x);t.ef+=p.ef;t.mp+=p.mp;t.cual+=p.cual});return t}
+/* v234 (ECHU 7.40) · PLATA, etapa 1 del cash flow: efectivo y Mercado Pago (hay / apartado / libre), contar la plata y retiros. */
+var PL={form:''};
+function plFecha(k){k=String(k||'');return k?k.slice(8,10)+'/'+k.slice(5,7):''}
+function plDiaSem(k){var d=new Date(Number(k.slice(0,4)),Number(k.slice(5,7))-1,Number(k.slice(8,10)));return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()]+' '+plFecha(k)}
+function plCuentas(pl){
+  var h='<div class="card"><h2>Plata</h2>';
+  if(pl.sinDatos)h+='<div class="note" style="margin-top:0">'+esc(pl.motivo||'Sin datos.')+'</div>';
+  else{
+    var c=pl.porCuenta||{ef:{hay:pl.efectivo,apartado:0,libre:pl.efectivo},mp:{hay:pl.mp,apartado:0,libre:pl.mp}};
+    var col=function(t,x,que){return '<div class="card pl-cta" style="margin:0"><b>'+t+'</b><div class="rk">Hay</div><b>'+pesos(x.hay)+'</b>'+
+      '<div class="rk" style="margin-top:6px">Apartado</div><b class="neg">'+pesos(x.apartado)+'</b><div class="rk">'+que+'</div>'+
+      '<div class="rk" style="margin-top:6px">Libre</div><b class="'+(x.libre>=0?'pos':'neg')+'">'+pesos(x.libre)+'</b></div>'};
+    h+='<div class="g2" style="gap:8px">'+col('Efectivo',c.ef,'gastos fijos y retiros')+col('Mercado Pago',c.mp,'gastos fijos')+'</div>'+
+      '<div class="note">Contada el '+esc(pl.fechaSaldo)+(pl.cajasHasta?' · + lo que entró por las cajas hasta el '+esc(pl.cajasHasta):'')+
+      (pl.salioRetiros||pl.salioGastos?' · − retiros '+pesos(pl.salioRetiros||0)+' y gastos pagados '+pesos(pl.salioGastos||0):'')+'.</div>'+
+      (pl.diasDesdeRecuento>7?'<div class="note neg">Hace '+pl.diasDesdeRecuento+' días que no contás la plata: contala para que sea exacto.</div>':'');
+  }
+  if(!esConsulta())h+='<div class="btns"><button class="btn sec" data-plform="contar">Contar la plata</button></div>'+(PL.form==='contar'?plFormContar(pl):'');
+  h+='</div>';
+  return h;
+}
+function plRetiros(pl){
+  var rs=pl.retiros||[];if(!rs.length&&!(pl.duenos||[]).length)return '';
+  var sem0=rs.length?rs[0].semana:'',h='<div class="card"><h2>Retiros de los dueños</h2>';
+  rs.forEach(function(x){var esta=x.semana===sem0;
+    h+='<div class="row"><span>'+esc(plDiaSem(x.sabado))+' · '+esc(x.quien)+(esta&&x.ya?'<br><span class="rk">'+pesos(x.corresponde)+' de la semana − '+pesos(x.ya)+' ya sacados</span>':'')+
+      (!x.corresponde?'<br><span class="rk">5ta semana del mes: no hay retiro</span>':'')+'</span><span class="'+(x.pendiente?'neg':'rk')+'" style="white-space:nowrap">'+(x.pendiente?pesos(x.pendiente):'—')+'</span></div>'});
+  if(!esConsulta())h+='<div class="btns"><button class="btn sec" data-plform="retiro">+ Retiré plata</button></div>'+(PL.form==='retiro'?plFormRetiro(pl):'');
+  var ult=pl.ultimosRetiros||[];
+  if(ult.length)h+='<div class="note">Últimos retiros: '+ult.map(function(x){return esc(plFecha(x.fecha))+' '+esc(x.quien)+' '+pesos(x.importe)+(x.cuenta==='MERCADO PAGO'?' (MP)':'')+
+    (esConsulta()?'':' <a href="#" class="rk" data-plborrar="'+x.fila+'" title="Borrar este retiro">borrar</a>')}).join(' · ')+'</div>';
+  return h+'</div>';
+}
+function plHoy(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function plFormContar(pl){var c=pl.contado||{};
+  return '<div class="card" style="margin-top:8px;background:#f8fafd"><div class="note" style="margin-top:0">Contá lo que hay hoy: la caja fuerte y la plata de las cajas, y el saldo de Mercado Pago/banco.</div>'+
+    '<div class="g2"><div><label>Efectivo</label><input id="pl_ef" data-pesos inputmode="decimal" placeholder="$ 0"></div><div><label>Mercado Pago / banco</label><input id="pl_mp" data-pesos inputmode="decimal" placeholder="$ 0"></div></div>'+
+    '<div class="btns"><button class="btn" id="pl_ok">Guardar</button><button class="btn sec" data-plform="">Cancelar</button></div><div id="pl_msg"></div></div>'}
+function plFormRetiro(pl){var ds=pl.duenos||[];
+  return '<div class="card" style="margin-top:8px;background:#f8fafd"><div class="g2"><div><label>Quién</label><select id="pl_q">'+ds.map(function(d){return '<option>'+esc(d.quien)+'</option>'}).join('')+'</select></div>'+
+    '<div><label>Cuánto</label><input id="pl_imp" data-pesos inputmode="decimal" placeholder="$ 0"></div></div>'+
+    '<div class="g2"><div><label>De dónde</label><select id="pl_cta"><option>EFECTIVO</option><option>MERCADO PAGO</option></select></div><div><label>Fecha</label><input id="pl_fe" type="date" max="'+plHoy()+'" value="'+plHoy()+'"></div></div>'+
+    '<div class="note">Lo que sacás antes del sábado se descuenta del retiro del sábado.</div>'+
+    '<div class="btns"><button class="btn" id="pl_ok">Guardar</button><button class="btn sec" data-plform="">Cancelar</button></div><div id="pl_msg"></div></div>'}
+function plGuardar(){
+  var b=$('pl_ok'),msg=$('pl_msg'),acc,datos;
+  if(PL.form==='contar'){var e=$('pl_ef').value.trim(),m=$('pl_mp').value.trim();if(!e&&!m){msg.innerHTML='<span class="neg">Poné cuánto hay en efectivo y en Mercado Pago.</span>';return}
+    acc='plata_recuento';datos={efectivo:e?parsePesos(e):0,mp:m?parsePesos(m):0}}
+  else{var i=parsePesos($('pl_imp').value);if(!(i>0)){msg.innerHTML='<span class="neg">Poné cuánto retiraste.</span>';return}
+    acc='plata_retiro';datos={quien:$('pl_q').value,importe:i,cuenta:$('pl_cta').value,fecha:$('pl_fe').value}}
+  b.disabled=true;msg.innerHTML='<div class="note">Guardando…</div>';
+  lPost(acc,{datos:JSON.stringify(datos)}).then(function(r){var dif=r&&r.diferencia;PL.form='';if(INI)INI.plata=r;pintarPlata();
+    if(acc==='plata_recuento'&&dif!=null&&Math.abs(dif)>=1)alert('Guardado. ECHU estimaba '+pesos(r.total-dif)+': '+(dif>0?'había '+pesos(dif)+' más':'había '+pesos(-dif)+' menos')+'.')})
+    .catch(function(e){b.disabled=false;msg.innerHTML='<span class="neg">'+esc(/ACCI|desconoc/i.test(e.message)?'Falta pegar ECHU 7.40.':e.message)+'</span>'});
+}
+document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest;if(!t)return;
+  var f=ev.target.closest('[data-plform]');if(f){ev.preventDefault();PL.form=f.getAttribute('data-plform');pintarPlata();var x=$('pl_ef')||$('pl_imp');if(x){x.focus();x.scrollIntoView({behavior:'smooth',block:'center'})}return}
+  if(ev.target.id==='pl_ok'){ev.preventDefault();plGuardar();return}
+  var d=ev.target.closest('[data-plborrar]');if(d){ev.preventDefault();if(!confirm('¿Borrar este retiro?'))return;
+    lPost('plata_retiro_borrar',{datos:JSON.stringify({fila:Number(d.getAttribute('data-plborrar'))})}).then(function(r){if(INI)INI.plata=r;pintarPlata()}).catch(function(e){alert(e.message)})}
+});
 function plReparto(pl,pg,mes){
   var p7=plSplit(pg),fila=function(t,ef,mp,cls){return '<tr'+(cls?' class="'+cls+'"':'')+'><td>'+t+'</td><td style="text-align:right">'+ef+'</td><td style="text-align:right">'+mp+'</td></tr>'},
     neg=function(v){return v>0?'− '+pesos(v):pesos(0)},col=function(v){return '<span class="'+(v<0?'neg':'')+'">'+pesos(v)+'</span>'};
@@ -1004,14 +1065,7 @@ function pintarPlata(){
   if(INI_ERR){el.innerHTML='<div class="card"><b class="neg">No se pudo traer la plata.</b> <span class="note">'+esc(INI_ERR)+'</span></div>';return}
   if(!INI){el.innerHTML='<div class="cargando">Cargando…</div>';return}
   var pl=INI.plata||{},pg=INI.pagos||{items:[],total:0},h='';
-  if(pl.sinDatos)h+='<div class="card"><h2>Plata</h2><div class="note" style="margin-top:0">'+esc(pl.motivo||'Sin datos.')+'</div></div>';
-  else h+='<div class="card"><h2>Plata · saldos del '+esc(pl.fechaSaldo)+(pl.cajasHasta?' + lo que entró hasta el '+esc(pl.cajasHasta):'')+'</h2>'+
-    '<div class="row"><span>Efectivo</span><span>'+pesos(pl.efectivo)+'</span></div>'+
-    '<div class="row"><span>Mercado Pago / banco</span><span>'+pesos(pl.mp)+'</span></div>'+
-    '<div class="row"><span>Total estimado</span><span>'+pesos(pl.total)+'</span></div>'+
-    '<div class="row"><span>Apartado para gastos fijos</span><span>'+pesos(pl.reservado)+'</span></div>'+
-    '<div class="row"><span><b>Libre para mercadería</b></span><span class="'+(pl.libre>=0?'pos':'neg')+'">'+pesos(pl.libre)+'</span></div>'+
-    '<div class="note">Es una estimación: los saldos que cargaste más lo que entró por las cajas, menos lo que ya tendría que estar apartado para cada vencimiento. No es la contabilidad oficial.</div></div>';
+  h+=plCuentas(pl)+plRetiros(pl);
   h+=plReparto(pl,pg,INI.mes);
   h+='<div class="card"><h2>Pagos de los próximos 7 días · '+pesos(pg.total)+'</h2>';
   if(!pg.items.length)h+='<div class="note" style="margin-top:0">No vence nada en los próximos 7 días.</div>';
@@ -1022,7 +1076,7 @@ function pintarPlata(){
         // v193: Pagar ahora (Mercado Pago) si no va en efectivo; "Ya lo pagué" registra el pago con su comprobante.
         ((p.mp+p.cual)>0?'<button class="btn" style="padding:4px 12px;font-size:13px;margin-top:4px" data-mp-pagar="'+esc(JSON.stringify({n:x.nombre,m:Math.round(p.mp+p.cual),c:x.codigoPago||''}))+'">Pagar ahora</button><br>':'')+
         '<button class="btn sec" style="padding:4px 12px;font-size:13px;margin-top:4px" data-pagar="'+esc(x.nombre)+'">'+((p.mp+p.cual)>0?'Ya lo pagué':'Pagar')+'</button>')+'</span></div>'});
-  h+='</div><div class="note">Los saldos y los vencimientos se cargan en ECHU › ADMINISTRACION › Reparto de la plata. Los pagos, desde acá abajo con su comprobante.</div>';
+  h+='</div><div class="note">La plata se cuenta acá arriba ("Contar la plata"). Los vencimientos se cargan en ECHU › ADMINISTRACION. Los pagos, desde acá abajo con su comprobante.</div>';
   el.innerHTML=h;
 }
 document.querySelectorAll('#cajsec button').forEach(function(b){b.onclick=function(){cajSec(b.dataset.s)}});

@@ -464,7 +464,8 @@ test('Inicio (modelo A): números, avisos y cada botón lleva al lugar para reso
   // Ver pagos -> Plata y pagos
   await page.click('#bnav button[data-b="inicio"]'); await page.click('#inicio .iav button[data-ir="pagos"]');
   const pl = await page.locator('#caja-plata').innerText();
-  assert.match(pl, /Libre para mercadería\s*\$ 412\.000[\s\S]*Alquiler · 04\/11\s*MP \$ 180\.000\s*\$ 180\.000/);
+  // v234: efectivo y Mercado Pago por separado (sin los datos nuevos de ECHU, sin apartado por cuenta).
+  assert.match(pl, /Efectivo\s*Hay\s*\$ 250\.000[\s\S]*Mercado Pago\s*Hay\s*\$ 480\.000[\s\S]*Alquiler · 04\/11\s*MP \$ 180\.000\s*\$ 180\.000/);
   // v137: cuánto va en efectivo y cuánto por Mercado Pago (sin los datos nuevos de ECHU sale del medio de cada pago)
   assert.match(pl, /Hay ahora\s*\$ 250\.000\s*\$ 480\.000\s*Pagos 7 días\s*\$ 0\s*− \$ 180\.000\s*Queda\s*\$ 250\.000\s*\$ 300\.000/);
   assert.match(pl, /cualquiera de los dos: \$ 58\.500 de los 7 días/);
@@ -1970,4 +1971,51 @@ test('Ficha v232: sin oferta, el margen de siempre (precio de venta)', async () 
   assert.deepEqual(errores, []);
   delete DATOS.producto;
   await ctx.close();
+});
+
+test('v234 (ECHU 7.40): Plata por cuenta, contar la plata y retiros de los dueños', async () => {
+  const antes = DATOS.inicio.plata;
+  const enviados = [];
+  const base = {efectivo: 1350000, mp: 2700000, total: 4050000, reservado: 300000, retirosSemana: 600000, libre: 3150000, fechaSaldo: '30/11/2026', diasDesdeRecuento: 3,
+    cajasHasta: '02/12', salioRetiros: 150000, salioGastos: 100000,
+    porCuenta: {ef: {hay: 1350000, apartado: 700000, libre: 650000}, mp: {hay: 2700000, apartado: 200000, libre: 2500000}},
+    duenos: [{quien: 'Ezequiel', semanal: 750000, cuenta: 'EFECTIVO'}, {quien: 'Gastón', semanal: 250000, cuenta: 'EFECTIVO'}],
+    retiros: [{quien: 'Ezequiel', semana: '2026-11-30', sabado: '2026-12-05', corresponde: 750000, ya: 150000, pendiente: 600000, cuenta: 'EFECTIVO'},
+      {quien: 'Gastón', semana: '2026-11-30', sabado: '2026-12-05', corresponde: 250000, ya: 0, pendiente: 250000, cuenta: 'EFECTIVO'},
+      {quien: 'Ezequiel', semana: '2026-12-07', sabado: '2026-12-12', corresponde: 750000, ya: 0, pendiente: 750000, cuenta: 'EFECTIVO'}],
+    ultimosRetiros: [{fila: 2, fecha: '2026-12-02', quien: 'Ezequiel', cuenta: 'EFECTIVO', importe: 150000}]};
+  DATOS.inicio.plata = base;
+  DATOS.plata_recuento = p => { const d = JSON.parse(p.datos); enviados.push(['recuento', d]);
+    return Object.assign({}, base, {efectivo: d.efectivo, porCuenta: {ef: {hay: d.efectivo, apartado: 700000, libre: d.efectivo - 700000}, mp: base.porCuenta.mp}, diferencia: d.efectivo - 1350000, total: d.efectivo + 2700000}); };
+  DATOS.plata_retiro = p => { const d = JSON.parse(p.datos); enviados.push(['retiro', d]);
+    return Object.assign({}, base, {retiros: [Object.assign({}, base.retiros[0], {ya: 250000, pendiente: 500000})].concat(base.retiros.slice(1))}); };
+  const {ctx, page, errores} = await abrir();
+  page.on('dialog', d => d.accept());
+  try {
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
+    await page.locator('#caja-plata .pl-cta').first().waitFor();
+    const t = await page.locator('#caja-plata').innerText();
+    assert.match(t, /Efectivo\s*Hay\s*\$ 1\.350\.000\s*Apartado\s*\$ 700\.000\s*gastos fijos y retiros\s*Libre\s*\$ 650\.000/);
+    assert.match(t, /Mercado Pago\s*Hay\s*\$ 2\.700\.000\s*Apartado\s*\$ 200\.000\s*gastos fijos\s*Libre\s*\$ 2\.500\.000/);
+    assert.match(t, /Contada el 30\/11\/2026 · \+ lo que entró por las cajas hasta el 02\/12 · − retiros \$ 150\.000 y gastos pagados \$ 100\.000/);
+    assert.match(t, /sáb 05\/12 · Ezequiel\s*\$ 750\.000 de la semana − \$ 150\.000 ya sacados\s*\$ 600\.000/);
+    assert.match(t, /sáb 05\/12 · Gastón\s*\$ 250\.000/);
+    assert.match(t, /sáb 12\/12 · Ezequiel\s*\$ 750\.000/);
+    // Contar la plata
+    await page.click('[data-plform="contar"]');
+    await page.fill('#pl_ef', '$ 1.400.000'); await page.fill('#pl_mp', '$ 2.700.000');
+    await page.click('#pl_ok');
+    await page.locator('#caja-plata', {hasText: '$ 1.400.000'}).waitFor();
+    assert.deepEqual(enviados[0], ['recuento', {efectivo: 1400000, mp: 2700000}]);
+    assert.equal(await page.locator('#pl_ef').count(), 0, 'el formulario se cierra');
+    // Retiré plata
+    await page.click('[data-plform="retiro"]');
+    await page.selectOption('#pl_q', 'Ezequiel'); await page.fill('#pl_imp', '$ 100.000');
+    await page.click('#pl_ok');
+    await page.locator('#caja-plata', {hasText: '$ 250.000 ya sacados'}).waitFor();
+    assert.equal(enviados[1][0], 'retiro'); assert.equal(enviados[1][1].quien, 'Ezequiel'); assert.equal(enviados[1][1].importe, 100000); assert.equal(enviados[1][1].cuenta, 'EFECTIVO');
+    assert.match(enviados[1][1].fecha, /^\d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio.plata = antes; delete DATOS.plata_recuento; delete DATOS.plata_retiro; await ctx.close(); }
 });
