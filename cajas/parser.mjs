@@ -59,7 +59,8 @@ export function parseTicketProducts(text){
   if(current){const item=line.match(/^(\d{1,10})\s+(.+?)\s+(-?[\d.,]+)\s+(-?[\d.,]+)\s+([\d.,]+)%$/);if(item){const quantity=Number(item[3].replace(',','.'));if(!Number.isFinite(quantity)||quantity===0)throw Error('Cantidad inválida');const gross=cents(item[4]);if(gross!==0&&Math.sign(gross)!==Math.sign(quantity))throw Error('Signo de producto inconsistente');current.items.push({code:item[1],name:item[2],quantity,gross,bonusPercent:Number(item[5].replace(',','.'))});}else if(/^\d{1,10}\s/.test(line))throw Error('No se pudo leer una línea de producto');}
  }
  if(current)throw Error('El último ticket está incompleto');
- if(rows.length!==Number(top[1])||Math.abs(rows.reduce((a,r)=>a+r.amount,0)-cents(top[2]))>1)throw Error('Tickets leídos no coinciden con el total del reporte');
+ // v233: Civil redondea el total de cada caja ("Redondeo de Ley"): se acepta 1 centavo por caja (28/11: 2 cajas, 2 centavos).
+ if(rows.length!==Number(top[1])||Math.abs(rows.reduce((a,r)=>a+r.amount,0)-cents(top[2]))>Math.max(1,summary.length))throw Error('Tickets leídos no coinciden con el total del reporte');
  const keys=new Set();for(const row of rows){const key=row.box+'|'+row.ticket;if(keys.has(key))throw Error('Ticket repetido en el reporte');keys.add(key);}
  for(const box of summary){const rs=rows.filter(r=>r.box===box.box);if(rs.length!==box.count||Math.abs(rs.reduce((a,r)=>a+r.amount,0)-box.amount)>1)throw Error('Total por caja inconsistente');}
  return {type:'tickets',date,branch:rows[0].branch,rows,total:rows.reduce((n,r)=>n+r.amount,0),summaryTotal:cents(top[2]),roundingDifference:rows.reduce((n,r)=>n+r.amount,0)-cents(top[2]),ticketCount:rows.length};
