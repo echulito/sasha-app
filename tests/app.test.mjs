@@ -2046,3 +2046,21 @@ test('v235 (ECHU 7.43): estado del Agente Echulito en el Inicio (trabajando, dis
     assert.deepEqual(b.errores, []);
   } finally { await b.ctx.close(); DATOS.inicio.agente = antes; }
 });
+
+test('v236 (ECHU 7.44): aviso de precios sin pasar a las cajas y "Ya hice la transferencia"', async () => {
+  const antes = DATOS.inicio.avisos;
+  const pedidos = [];
+  DATOS.inicio.avisos = [{nivel: 'rojo', ir: 'transf', id: 'A26112923060214', titulo: 'Precios sin pasar a las cajas',
+    detalle: '117 productos cambiados en Civil el 30/11 00:18 que en las cajas siguen con el precio viejo: hacé la transferencia en Civil (Envío Datos del Sistema).'}].concat(antes || []);
+  DATOS.costos_transf_hecha = p => { pedidos.push(p.id); DATOS.inicio.avisos = antes; return {ok: true}; };
+  const {ctx, page, errores} = await abrir();
+  page.on('dialog', d => d.accept());
+  try {
+    await page.locator('[data-transf]').waitFor();
+    assert.match(await page.locator('#inicio').innerText(), /Precios sin pasar a las cajas\s*117 productos cambiados en Civil el 30\/11 00:18/);
+    await page.click('[data-transf]');
+    await page.locator('[data-transf]').waitFor({state: 'detached'});
+    assert.deepEqual(pedidos, ['A26112923060214']);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.costos_transf_hecha; }
+});

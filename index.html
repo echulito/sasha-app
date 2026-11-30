@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=235;
+var APP_V=236;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -823,6 +823,8 @@ function iniAgenteSeguir(){
   },30000);
 }
 function iniBoton(a){
+  // v236 (ECHU 7.44): precios cambiados en Civil que no se pasaron a las cajas.
+  if(a.ir==='transf')return '<button class="btn" data-transf="'+esc(a.id||'')+'">Ya hice la transferencia</button><div class="note oculto" data-transfmsg></div>';
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
 }
@@ -842,7 +844,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
@@ -859,6 +861,12 @@ function pintarInicio(){
   el.innerHTML=h;
   el.querySelectorAll('[data-ir]').forEach(function(x){x.onclick=function(ev){ev.stopPropagation();iniIr(x.dataset.ir,x)}});
   iniAgenteSeguir();
+  el.querySelectorAll('[data-transf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();
+    if(!confirm('¿Ya hiciste en Civil la transferencia a las cajas (Envío Datos del Sistema)?'))return;
+    var msg=b.parentNode.querySelector('[data-transfmsg]');b.disabled=true;b.textContent='Guardando…';
+    api('costos_transf_hecha',{id:b.dataset.transf}).then(function(){cargarInicio()})
+      .catch(function(e){b.disabled=false;b.textContent='Ya hice la transferencia';msg.textContent=e.message;msg.classList.remove('oculto')});
+  }});
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
 }
