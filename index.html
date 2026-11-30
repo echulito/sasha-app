@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=236;
+var APP_V=237;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -3582,6 +3582,7 @@ function lLeer(){
     LMP.nombre=r.name||'';LMP.notas=r.notes||'';
     if(!r.year){lManual();lEstado(esc(r.mensaje||'No se pudo leer el mes: elegilo y revisá los días.'));return}
     LMP.y=r.year;LMP.m=r.month;LMP.days=r.days;lPintar();
+    if(r.mensaje)lEstado(esc(r.mensaje));   // v237 (ECHU 7.45): el mes se dedujo (por los domingos): revisalo
   }).catch(function(e){LMP.ocupado=false;lManual();lEstado('<span class="neg">'+esc(e.message)+'</span> Cargá los días a mano.')});
 }
 function lManual(y,m){
