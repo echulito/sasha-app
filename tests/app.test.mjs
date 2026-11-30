@@ -2064,3 +2064,26 @@ test('v236 (ECHU 7.44): aviso de precios sin pasar a las cajas y "Ya hice la tra
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.costos_transf_hecha; }
 });
+
+test('v238: Limpieza › Registro: "Bajar los 5 para imprimir" baja un solo PDF con los 5', async () => {
+  const dias = Array.from({length: 30}, (_, i) => ({day: i + 1, status: i % 7 === 0 ? 'domingo' : (i % 2 ? 'no_viene' : 'asistencia')}));
+  const plan = {year: 2026, month: 12, days: Array.from({length: 31}, (_, i) => ({day: i + 1, status: 'firma', print: ''}))};
+  DATOS.limpieza_recibos = [{id: 'R1', sheets: 'registrado', data: {name: 'Lita', payer: 'Sasha', year: 2026, month: 11, rate: 26000, count: 9, total: 234000, paid: true, method: 'Efectivo', paymentDate: '2026-11-30', days: dias, plan: plan}}];
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="lim"]');
+    await page.click('#lsub button[data-s="registro"]');
+    await page.getByText('Ver los PDF').click();
+    const b = page.getByRole('button', {name: 'Bajar los 5 para imprimir'});
+    await b.waitFor();
+    const [descarga] = await Promise.all([page.waitForEvent('download'), b.click()]);
+    assert.equal(descarga.suggestedFilename(), 'Limpieza_Lita_Noviembre-2026_para-imprimir.pdf');
+    const bytes = fs.readFileSync(await descarga.path());
+    assert.equal(bytes.slice(0, 5).toString(), '%PDF-');
+    const PL = createRequire(import.meta.url)('../pdf-lib.min.js');
+    const doc = await PL.PDFDocument.load(bytes);
+    assert.equal(doc.getPageCount(), 5, 'una página por cada uno de los 5');
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); delete DATOS.limpieza_recibos; }
+});

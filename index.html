@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=237;
+var APP_V=238;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -3715,7 +3715,9 @@ function lArmarYMostrar(rec){
     var box=$('lpdf-'+rec.id);if(!box)return;
     var ks=Object.keys(LPDFN).filter(function(k){return files[k]});
     box.innerHTML='<div class="lpdfs">'+ks.map(function(k){return '<button class="btn sec" onclick="lAbrirPDF(\''+rec.id+'\',\''+k+'\')">'+LPDFN[k]+'</button>'}).join('')+
-      '<button class="btn" onclick="lCompartirTodos(\''+rec.id+'\')">Compartir los '+ks.length+'</button></div>';
+      '<button class="btn" onclick="lCompartirTodos(\''+rec.id+'\')">Compartir los '+ks.length+'</button>'+
+      // v238: los 5 en un solo PDF, para imprimir desde el celular de una vez
+      '<button class="btn" style="grid-column:1/-1" onclick="lBajarParaImprimir(\''+rec.id+'\',this)">Bajar los '+ks.length+' para imprimir</button></div>';
   }).catch(function(e){var box=$('lpdf-'+rec.id);if(box)box.innerHTML='<div class="note neg">'+esc(e.message)+'</div>'});
 }
 function lAbrirPDF(id,k){var rec=LMP.recById[id],f=LMP.pdfs[id];if(!f||!f[k])return;ULT_PDF={bytes:f[k],nombre:lNombrePDF(rec,k)};compartirPDF()}
@@ -3724,6 +3726,23 @@ function lCompartirTodos(id){
   var arch=Object.keys(LPDFN).filter(function(k){return f[k]}).map(function(k){try{return new File([f[k]],lNombrePDF(rec,k),{type:'application/pdf'})}catch(e){return null}}).filter(Boolean);
   if(arch.length&&navigator.canShare&&navigator.canShare({files:arch})){navigator.share({files:arch,title:'Limpieza '+LMESES[rec.data.month-1]+' '+rec.data.year}).catch(function(){});return}
   Object.keys(LPDFN).forEach(function(k,i){if(f[k])setTimeout(function(){bajarArchivo(f[k],lNombrePDF(rec,k))},i*600)});
+}
+// v238: junta los PDF del recibo en uno solo (en el orden de los botones) y lo baja, para imprimirlo de una vez.
+function lUnirPDFs(lista){
+  return cargarLibPDF().then(function(PL){return PL.PDFDocument.create().then(function(junto){
+    return lista.reduce(function(p,bytes){return p.then(function(){return PL.PDFDocument.load(bytes).then(function(doc){
+      return junto.copyPages(doc,doc.getPageIndices()).then(function(pags){pags.forEach(function(pg){junto.addPage(pg)})})})})},Promise.resolve())
+      .then(function(){return junto.save()});
+  })});
+}
+function lBajarParaImprimir(id,b){
+  var rec=LMP.recById[id],f=LMP.pdfs[id];if(!f)return;
+  var ks=Object.keys(LPDFN).filter(function(k){return f[k]}),txt=b.textContent;
+  b.disabled=true;b.textContent='Armando…';
+  lUnirPDFs(ks.map(function(k){return f[k]})).then(function(bytes){
+    var d=rec.data;bajarArchivo(bytes,'Limpieza_'+String(d.name||'Lita').replace(/[^A-Za-z0-9]+/g,'-')+'_'+LMESES[d.month-1]+'-'+d.year+'_para-imprimir.pdf');
+    b.disabled=false;b.textContent=txt;
+  }).catch(function(e){b.disabled=false;b.textContent=txt;alert('No se pudo armar el PDF: '+e.message)});
 }
 /* ---- Registro ---- */
 function lRegistro(forzar){
