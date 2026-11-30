@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=234;
+var APP_V=235;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -171,6 +171,12 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
 .iav .ic.rojo{background:var(--rojoF);color:var(--rojo)}.iav .ic.amarillo{background:var(--amarF);color:var(--amar)}.iav .ic.azul{background:var(--celeste);color:var(--azul2)}
 .iav b{font-size:14px}.iav p{margin:2px 0 8px;font-size:13px;color:var(--gris)}
 .iav .btn{padding:7px 14px;font-size:13px}.iav .btn.sec{background:var(--celeste);color:var(--azul2);border:0}
+/* v235: estado del Agente Echulito en el Inicio (modelo B) */
+.iag{cursor:pointer;margin-bottom:10px}.iag .iagt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.iag .iagl{font-size:11px;font-weight:700;color:var(--gris);letter-spacing:.4px;text-transform:uppercase}
+.iag .iagk{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px}.iag .iagq{font-size:20px;font-weight:700}
+.iag .iagbar{height:6px;background:#e8eaed;border-radius:99px;overflow:hidden;margin:8px 0 6px}.iag .iagbar i{display:block;height:100%;background:var(--azul2);border-radius:99px}
+.iag .iags{font-size:12px;color:var(--gris);margin-top:2px}.iag .iags b{color:var(--txt)}
 .idat{font-size:12px;color:var(--gris);margin:0 0 10px}.idat i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:0}
 .mas .card{display:flex;justify-content:space-between;align-items:center;cursor:pointer;margin-bottom:8px}.mas .card small{display:block;color:var(--gris);font-size:12px;margin-top:2px}
 .seg4c button{font-size:12px;padding:8px 2px}
@@ -784,13 +790,45 @@ function iniDatosAlDia(){
   else{col='var(--amar)';txt='Todavía no hay una actualización completa'}
   return '<div class="idat"><i style="background:'+col+'"></i>'+esc(txt)+'</div>';
 }
+/* v235 (ECHU 7.43): estado del Agente Echulito (modelo B): qué hace, cuántos lleva, el producto de ahora y a qué hora termina.
+   Mientras trabaja se actualiza solo cada 30 segundos (solo esta tarjeta). */
+var IAG_T=0;
+function iniDur(s){s=Math.max(0,Math.round(Number(s)||0));var h=Math.floor(s/3600),m=Math.round((s%3600)/60);if(m===60){h++;m=0}
+  return h?h+' h'+(m?' '+m+' min':''):(m?m+' min':'menos de 1 min')}
+function iniAgente(a){
+  if(!a)return '';
+  var chip={TRABAJANDO:['c','Trabajando'],'POR EMPEZAR':['a','Por empezar'],DISPONIBLE:['v','Disponible'],'NO DISPONIBLE':['r','No disponible']}[a.estado]||['c',a.estado];
+  var h='<div class="card iag" data-ir="agentes"><div class="iagt"><span class="iagl">Agente Echulito</span><span class="chip '+chip[0]+'">'+esc(chip[1])+'</span></div>';
+  if(a.titulo&&(a.estado==='TRABAJANDO'||a.estado==='POR EMPEZAR')){
+    var pc=a.total?Math.min(100,Math.round(a.hechos/a.total*100)):0;
+    h+='<div class="iagk"><span class="iagq">'+esc(a.titulo)+'</span>'+(a.total?'<b>'+a.hechos+' / '+a.total+'</b>':'')+'</div>'+
+      '<div class="iagbar"><i style="width:'+pc+'%"></i></div>'+
+      (a.ahora?'<div class="iags">Ahora: '+esc(a.ahora)+'</div>':'')+
+      (a.termina?'<div class="iags" style="margin-top:4px">Termina <b>~'+esc(a.termina)+'</b> (faltan '+iniDur(a.faltaSeg)+')'+
+        (a.porItemSeg?' · ~'+a.porItemSeg+' s por producto':'')+(a.basadoEn?', según '+(a.basadoEn===1?'la última orden':'las últimas '+a.basadoEn+' órdenes'):', estimado (todavía sin órdenes anteriores)')+'</div>':'');
+  }else{
+    var u=a.ultima;
+    h+='<div class="iags" style="margin-top:6px">'+(u?'Última orden: '+esc(u.titulo)+' '+esc(u.fin)+(u.hechos!=null?' · '+u.hechos+(u.hechos===1?' hecho':' hechos'):'')+(u.estado==='ERROR'?' · <span class="neg">con error</span>':u.estado==='CANCELADA'?' · cancelada':''):'Sin órdenes todavía.')+
+      (a.estado==='NO DISPONIBLE'?'<br>La computadora del local no está avisando: fijate que esté prendida.':'')+'</div>';
+  }
+  return h+'</div>';
+}
+function iniAgenteSeguir(){
+  clearTimeout(IAG_T);var a=INI&&INI.agente;
+  if(!a||(a.estado!=='TRABAJANDO'&&a.estado!=='POR EMPEZAR'))return;
+  IAG_T=setTimeout(function(){
+    var sec=$('inicio');if(!sec||sec.offsetParent===null||document.hidden){iniAgenteSeguir();return}
+    api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c){c.innerHTML=iniAgente(d);c.querySelectorAll('[data-ir]').forEach(function(x){x.onclick=function(ev){ev.stopPropagation();iniIr(x.dataset.ir,x)}})}iniAgenteSeguir()})
+      .catch(function(){iniAgenteSeguir()});
+  },30000);
+}
 function iniBoton(a){
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
 }
 function pintarInicio(){
   var el=$('inicio-c');if(!el)return;
-  var h=iniDatosAlDia(),m=D&&D.mes,ult=D&&D.dias&&D.dias[D.dias.length-1],pl=INI&&INI.plata,pg=INI&&INI.pagos;
+  var h=iniDatosAlDia()+'<div id="iag">'+iniAgente(INI&&INI.agente)+'</div>',m=D&&D.mes,ult=D&&D.dias&&D.dias[D.dias.length-1],pl=INI&&INI.plata,pg=INI&&INI.pagos;
   h+='<div class="ikp">'+
     '<div class="card" data-ir="ventas"><div class="lbl">'+(ult?'Último día · '+esc(ult.etiqueta):'Último día')+'</div><div class="big">'+(ult?pesos(ult.ventas):'…')+'</div></div>'+
     '<div class="card" data-ir="ventas"><div class="lbl">Ventas del mes</div><div class="big">'+(m?pesos(m.fact):'…')+'</div></div>'+
@@ -820,6 +858,7 @@ function pintarInicio(){
   }
   el.innerHTML=h;
   el.querySelectorAll('[data-ir]').forEach(function(x){x.onclick=function(ev){ev.stopPropagation();iniIr(x.dataset.ir,x)}});
+  iniAgenteSeguir();
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
 }
@@ -848,6 +887,7 @@ function iniPdfContar(b){
 }
 function iniIr(ir,btn){
   if(ir==='ventas')return irA('resumen');
+  if(ir==='agentes'){irA('mas');return agAbrir()}   // v235
   // v220 (ECHU 7.17): lista nueva en la carpeta de un proveedor: se actualiza ECHU desde acá.
   if(ir==='listas')return iniActualizarListas(btn);
   if(ir==='caja'){cajSec('cajas');return irA('caja')}

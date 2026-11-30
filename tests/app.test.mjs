@@ -2019,3 +2019,30 @@ test('v234 (ECHU 7.40): Plata por cuenta, contar la plata y retiros de los dueñ
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio.plata = antes; delete DATOS.plata_recuento; delete DATOS.plata_retiro; await ctx.close(); }
 });
+
+test('v235 (ECHU 7.43): estado del Agente Echulito en el Inicio (trabajando, disponible, toca y abre Agentes)', async () => {
+  const antes = DATOS.inicio.agente;
+  DATOS.inicio.agente = {estado: 'TRABAJANDO', titulo: 'Cambiando precios', hechos: 37, total: 254, ahora: '50742 DONCELLA HISOPOS X 100',
+    termina: '01:45', faltaSeg: 4320, porItemSeg: 20, basadoEn: 4, ultima: null};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('#iag .iag').waitFor();
+    const t = await page.locator('#iag').innerText();
+    assert.match(t, /AGENTE ECHULITO\s*Trabajando\s*Cambiando precios\s*37 \/ 254/i);
+    assert.match(t, /Ahora: 50742 DONCELLA HISOPOS X 100/);
+    assert.match(t, /Termina ~01:45 \(faltan 1 h 12 min\) · ~20 s por producto, según las últimas 4 órdenes/);
+    assert.equal(await page.locator('#iag .iagbar i').getAttribute('style'), 'width:15%');
+    if (process.env.CAPTURA_AG) await page.screenshot({path: process.env.CAPTURA_AG});
+    await page.click('#iag .iag');
+    assert.equal(await page.locator('#agpanel').isVisible(), true);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+  // libre: la última orden
+  DATOS.inicio.agente = {estado: 'DISPONIBLE', titulo: '', hechos: 0, total: 0, ultima: {titulo: 'cambios de precios', fin: '30/11 00:18', estado: 'COMPLETADO', hechos: 117}};
+  const b = await abrir();
+  try {
+    await b.page.locator('#iag .iag').waitFor();
+    assert.match(await b.page.locator('#iag').innerText(), /Disponible\s*Última orden: cambios de precios 30\/11 00:18 · 117 hechos/);
+    assert.deepEqual(b.errores, []);
+  } finally { await b.ctx.close(); DATOS.inicio.agente = antes; }
+});
