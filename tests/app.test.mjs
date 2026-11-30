@@ -2098,6 +2098,27 @@ test('v239 (ECHU 7.48): tareas sin precio de la competencia: buscar a mano y peg
   } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.comp_sin_precio; delete DATOS.comp_manual; }
 });
 
+test('v240: PDF para las cajeras: aparecen "Descargar para imprimir" y "Compartir por WhatsApp"', async () => {
+  const antes = DATOS.inicio.avisos;
+  DATOS.inicio.avisos = [{nivel: 'amarillo', ir: 'tareas', titulo: '88 productos para contar', detalle: 'El stock no da bien: contalos y corregilo en el sistema.'}].concat(antes || []);
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF\n');
+  DATOS.lista_contar = () => ({base64: pdf.toString('base64'), nombre: 'Productos para contar 30-11.pdf', cantidad: 88, url: 'https://drive.google.com/file/d/x/view'});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-contar]').waitFor();
+    await page.click('[data-contar]');
+    await page.locator('[data-contarbajar]').waitFor();
+    assert.match(await page.locator('[data-contarmsg]:not(.oculto)').innerText(), /Descargar para imprimir\s*Compartir por WhatsApp\s*88 productos\. Abrir en Drive/);
+    const [desc] = await Promise.all([page.waitForEvent('download'), page.click('[data-contarbajar]')]);
+    assert.equal(desc.suggestedFilename(), 'Productos para contar 30-11.pdf');
+    // En la computadora no se pueden compartir archivos: abre WhatsApp con el link del Drive.
+    await page.evaluate(() => { window.__abierto = ''; window.open = u => { window.__abierto = u; return null; }; });
+    await page.click('[data-contarwsp]');
+    assert.equal(decodeURIComponent(await page.evaluate(() => window.__abierto)), 'https://wa.me/?text=Productos para contar: https://drive.google.com/file/d/x/view');
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.lista_contar; }
+});
+
 test('v238: Limpieza › Registro: "Bajar los 5 para imprimir" baja un solo PDF con los 5', async () => {
   const dias = Array.from({length: 30}, (_, i) => ({day: i + 1, status: i % 7 === 0 ? 'domingo' : (i % 2 ? 'no_viene' : 'asistencia')}));
   const plan = {year: 2026, month: 12, days: Array.from({length: 31}, (_, i) => ({day: i + 1, status: 'firma', print: ''}))};

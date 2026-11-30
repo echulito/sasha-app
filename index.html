@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=239;
+var APP_V=240;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -921,16 +921,29 @@ function iniPdfOfertas(b){
   }).catch(function(e){b.disabled=false;b.textContent='Bajar PDF de ofertas';msg.classList.remove('oculto');msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
 }
 // v176 (ECHU 6.86): arma el PDF de la lista para contar (stock negativo y no coincide) y lo comparte (WhatsApp) o lo abre.
+// v240: el PDF se arma esperando a ECHU y después el celular ya no deja abrir el menú de compartir (hace falta un toque
+// nuevo): no pasaba nada. Ahora, armado el PDF, aparecen "Descargar para imprimir" y "Compartir por WhatsApp".
+var CONTAR_PDF=null;
 function iniPdfContar(b){
   var msg=b.parentNode.querySelector('[data-contarmsg]');b.disabled=true;b.textContent='Armando el PDF…';msg.classList.add('oculto');
   api('lista_contar').then(function(d){
     var bin=atob(d.base64),arr=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
-    var blob=new Blob([arr],{type:'application/pdf'}),f=null;try{f=new File([blob],d.nombre,{type:'application/pdf'})}catch(e){f=null}
+    CONTAR_PDF={bytes:arr,nombre:d.nombre||'Productos para contar.pdf',url:d.url||''};
     b.disabled=false;b.textContent='PDF para las cajeras';
-    msg.classList.remove('oculto');msg.innerHTML=d.cantidad+' productos. '+(d.url?'<a href="'+esc(d.url)+'" target="_blank" rel="noopener">Abrir en Drive</a>':'');
-    if(f&&navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:d.nombre}).catch(function(){});
-    else{var u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=d.nombre;document.body.appendChild(l);l.click();l.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}
+    msg.classList.remove('oculto');
+    msg.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 6px"><button class="btn" data-contarbajar="1">Descargar para imprimir</button>'+
+      '<button class="btn sec" data-contarwsp="1">Compartir por WhatsApp</button></div>'+
+      d.cantidad+' productos. '+(d.url?'<a href="'+esc(d.url)+'" target="_blank" rel="noopener">Abrir en Drive</a>':'');
+    msg.querySelector('[data-contarbajar]').onclick=function(ev){ev.stopPropagation();bajarArchivo(CONTAR_PDF.bytes,CONTAR_PDF.nombre)};
+    msg.querySelector('[data-contarwsp]').onclick=function(ev){ev.stopPropagation();contarCompartir()};
   }).catch(function(e){b.disabled=false;b.textContent='PDF para las cajeras';msg.classList.remove('oculto');msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
+}
+function contarCompartir(){
+  var z=CONTAR_PDF;if(!z)return;
+  var f=null;try{f=new File([z.bytes],z.nombre,{type:'application/pdf'})}catch(e){f=null}
+  if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:z.nombre,text:'Productos para contar'}).catch(function(){});return}
+  // Sin compartir archivos (computadora): WhatsApp con el link del PDF en el Drive.
+  window.open('https://wa.me/?text='+encodeURIComponent('Productos para contar: '+(z.url||z.nombre)),'_blank','noopener');
 }
 function iniIr(ir,btn){
   if(ir==='ventas')return irA('resumen');
