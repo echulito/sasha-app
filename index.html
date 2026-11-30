@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=238;
+var APP_V=239;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -172,6 +172,7 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
 .iav b{font-size:14px}.iav p{margin:2px 0 8px;font-size:13px;color:var(--gris)}
 .iav .btn{padding:7px 14px;font-size:13px}.iav .btn.sec{background:var(--celeste);color:var(--azul2);border:0}
 /* v235: estado del Agente Echulito en el Inicio (modelo B) */
+.scp{border-top:1px solid var(--borde,#e5e7eb);padding:10px 0}.scp:first-child{border-top:0}.scp .scpl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:4px 0 6px;font-size:13px}.scp .scpf{display:flex;gap:6px}.scp .scpf input{flex:1;min-width:0}
 .iag{cursor:pointer;margin-bottom:10px}.iag .iagt{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .iag .iagl{font-size:11px;font-weight:700;color:var(--gris);letter-spacing:.4px;text-transform:uppercase}
 .iag .iagk{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px}.iag .iagq{font-size:20px;font-weight:700}
@@ -825,6 +826,8 @@ function iniAgenteSeguir(){
 function iniBoton(a){
   // v236 (ECHU 7.44): precios cambiados en Civil que no se pasaron a las cajas.
   if(a.ir==='transf')return '<button class="btn" data-transf="'+esc(a.id||'')+'">Ya hice la transferencia</button><div class="note oculto" data-transfmsg></div>';
+  // v239 (ECHU 7.48): tareas de Echulito sin precio de la competencia: se buscan a mano y se pega el link.
+  if(a.ir==='sincomp')return '<button class="btn" data-sincomp="1">Buscar a mano</button><div data-sincompbox></div>';
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
 }
@@ -844,7 +847,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
@@ -867,8 +870,44 @@ function pintarInicio(){
     api('costos_transf_hecha',{id:b.dataset.transf}).then(function(){cargarInicio()})
       .catch(function(e){b.disabled=false;b.textContent='Ya hice la transferencia';msg.textContent=e.message;msg.classList.remove('oculto')});
   }});
+  el.querySelectorAll('[data-sincomp]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();scAbrir(b)}});
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
+}
+// v239 (ECHU 7.48): lista de tareas sin precio de la competencia. Por cada una: buscarla (Google, en cada tienda) y pegar
+// el link del producto: ECHU lo guarda en COMPETENCIA (se vuelve a leer solo) y lo busca en el momento.
+function scGoogle(q,base){var h=base?String(base).replace(/^https?:\/\//,''):'';return 'https://www.google.com/search?q='+encodeURIComponent((h?'site:'+h+' ':'')+q)}
+function scItem(x,tiendas){
+  return '<div class="scp" data-scp="'+esc(x.codigo)+'"><b>'+esc(x.producto||x.codigo)+'</b>'+
+    '<div class="chico">'+esc(x.codigo)+(x.barras?' · '+esc(x.barras):' · sin código de barras')+(x.precioNuevo?' · precio nuevo '+pesos(x.precioNuevo):'')+'</div>'+
+    (x.tiendas?'<div class="chico">'+esc(x.tiendas)+'</div>':'')+
+    '<div class="scpl"><a href="'+scGoogle((x.producto||'')+' precio')+'" target="_blank" rel="noopener">Buscar en Google</a>'+
+    (tiendas||[]).map(function(t){return '<a href="'+scGoogle(x.producto||x.barras||'',t.base)+'" target="_blank" rel="noopener">'+esc(t.nombre)+'</a>'}).join('')+'</div>'+
+    '<div class="scpf"><input type="url" inputmode="url" placeholder="Pegá el link del producto en la tienda"><button class="btn" data-scg="'+esc(x.codigo)+'">Guardar</button></div>'+
+    '<div class="note oculto" data-scmsg></div></div>';
+}
+function scAbrir(b){
+  var box=b.parentNode.querySelector('[data-sincompbox]');if(!box)return;
+  if(box.dataset.abierto){box.innerHTML='';delete box.dataset.abierto;b.textContent='Buscar a mano';return}
+  box.dataset.abierto='1';b.textContent='Cerrar';box.innerHTML='<div class="note">Buscando las tareas…</div>';
+  api('comp_sin_precio',{}).then(function(d){
+    var it=(d&&d.items)||[];
+    if(!it.length){box.innerHTML='<div class="note pos">✓ Ya tienen todas precio de la competencia.</div>';return}
+    box.innerHTML='<div class="note">Abrí el producto en la página de la tienda, copiá la dirección y pegala acá. Queda guardado: la próxima vez ECHU lo lee solo.</div>'+it.map(function(x){return scItem(x,d.tiendas)}).join('');
+    box.querySelectorAll('[data-scg]').forEach(function(g){g.onclick=function(ev){ev.stopPropagation();scGuardar(g)}});
+    box.querySelectorAll('input,a').forEach(function(i){i.onclick=function(ev){ev.stopPropagation()}});
+  }).catch(function(e){box.innerHTML='<div class="note neg">'+esc(/ACCION|no conoce|desconocida/i.test(e.message)?'Se ve cuando ECHU esté en la versión 7.48.':e.message)+'</div>'});
+}
+function scGuardar(g){
+  var it=g.closest('[data-scp]'),inp=it.querySelector('input'),msg=it.querySelector('[data-scmsg]'),v=(inp.value||'').trim();
+  msg.classList.remove('oculto');msg.className='note';
+  if(!v){msg.textContent='Pegá primero el link del producto.';return}
+  g.disabled=true;g.textContent='Buscando…';
+  api('comp_manual',{codigo:g.dataset.scg,valor:v}).then(function(r){
+    g.disabled=false;g.textContent='Guardar';
+    if(r&&r.encontrado){msg.className='note pos';msg.textContent='✓ '+pesos(r.min)+(r.tienda?' en '+r.tienda:'')+'. Quedó guardado y cargado en la tarea.';inp.value=''}
+    else msg.textContent=(r&&r.mensaje)||((r&&r.yaEstaba?'Ese link ya estaba cargado':'Quedó guardado')+', pero con ese link no apareció un precio con stock. Revisá que sea la página del producto.');
+  }).catch(function(e){g.disabled=false;g.textContent='Guardar';msg.className='note neg';msg.textContent=e.message});
 }
 // v227 (ECHU 7.32): arma el PDF de OFERTAS y lo deja para abrir, compartir o guardar (igual que el de la simulación).
 function iniPdfOfertas(b){

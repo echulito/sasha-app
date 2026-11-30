@@ -2065,6 +2065,39 @@ test('v236 (ECHU 7.44): aviso de precios sin pasar a las cajas y "Ya hice la tra
   } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.costos_transf_hecha; }
 });
 
+test('v239 (ECHU 7.48): tareas sin precio de la competencia: buscar a mano y pegar el link', async () => {
+  const antes = DATOS.inicio.avisos;
+  const pedidos = [];
+  DATOS.inicio.avisos = [{nivel: 'amarillo', ir: 'sincomp', titulo: '2 tareas de Echulito sin precio de la competencia',
+    detalle: 'Las tiendas no los tienen (o no por ese código). Buscalos a mano en las páginas y pegá el link del producto: queda guardado y la próxima vez se lee solo.'}].concat(antes || []);
+  DATOS.comp_sin_precio = () => ({items: [
+    {codigo: '26708', producto: 'HENO DE PRAVIA JAB CRE. X 150', barras: '7790396000434', precioNuevo: 5000, tiendas: 'DIA $5.100 sin stock'},
+    {codigo: '999', producto: 'SIN BARRAS', barras: '', precioNuevo: 0, tiendas: ''}],
+    tiendas: [{nombre: 'PIGMENTO', base: 'https://www.perfumeriaspigmento.com.ar'}]});
+  DATOS.comp_manual = p => { pedidos.push([p.codigo, p.valor]); return {guardado: true, encontrado: true, min: 5200, tienda: 'PIGMENTO'}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-sincomp]').waitFor();
+    assert.match(await page.locator('#inicio').innerText(), /2 tareas de Echulito sin precio de la competencia/);
+    await page.click('[data-sincomp]');
+    await page.locator('[data-scp="26708"]').waitFor();
+    const t = await page.locator('[data-scp="26708"]').innerText();
+    assert.match(t, /HENO DE PRAVIA JAB CRE\. X 150\s*26708 · 7790396000434 · precio nuevo \$\s?5\.000/);
+    assert.match(t, /DIA \$5\.100 sin stock/);
+    const href = await page.locator('[data-scp="26708"] .scpl a', {hasText: 'PIGMENTO'}).getAttribute('href');
+    assert.match(href, /google\.com\/search\?q=site%3Awww\.perfumeriaspigmento\.com\.ar%20HENO/);
+    assert.match(await page.locator('[data-scp="999"]').innerText(), /sin código de barras/);
+    await page.click('[data-scg="26708"]');
+    assert.match(await page.locator('[data-scp="26708"] [data-scmsg]').innerText(), /Pegá primero el link/);
+    await page.fill('[data-scp="26708"] input', 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p');
+    await page.click('[data-scg="26708"]');
+    await page.locator('[data-scp="26708"] [data-scmsg].pos').waitFor();
+    assert.match(await page.locator('[data-scp="26708"] [data-scmsg]').innerText(), /✓ \$\s?5\.200 en PIGMENTO\. Quedó guardado/);
+    assert.deepEqual(pedidos, [['26708', 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p']]);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.comp_sin_precio; delete DATOS.comp_manual; }
+});
+
 test('v238: Limpieza › Registro: "Bajar los 5 para imprimir" baja un solo PDF con los 5', async () => {
   const dias = Array.from({length: 30}, (_, i) => ({day: i + 1, status: i % 7 === 0 ? 'domingo' : (i % 2 ? 'no_viene' : 'asistencia')}));
   const plan = {year: 2026, month: 12, days: Array.from({length: 31}, (_, i) => ({day: i + 1, status: 'firma', print: ''}))};
