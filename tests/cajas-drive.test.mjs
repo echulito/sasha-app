@@ -235,7 +235,8 @@ test('v241 (ECHU 7.51): los PDF de Drive los lee ECHU; la app no los baja ni los
   const antes = {e: DATOS.cajas_estado, n: DATOS.cajas_pdf_nuevos, b: DATOS.cajas_pdf_bajar, i: DATOS.cajas_pdf_importar};
   let importado = false, bajados = 0;
   DATOS.cajas_estado = () => ({state: {reports: importado ? [cierre] : [], manual: []}, revision: importado ? 2 : 1, sheetUrl: ''});
-  DATOS.cajas_pdf_importar = () => { importado = true; return {nuevos: 1, leidos: 2, errores: 1, quedan: 0,
+  let vueltas = 0;
+  DATOS.cajas_pdf_importar = () => { importado = true; vueltas++; if (vueltas > 1) return {nuevos: 0, leidos: 0, errores: 0, quedan: 0, resultados: []}; return {nuevos: 1, leidos: 2, errores: 1, quedan: 3,
     resultados: [{nombre: cierre.filename, fecha: '2026-12-02', resultado: 'CARGADO'}, {nombre: 'raro.pdf', fecha: '2026-12-02', resultado: 'NO SE PUDO LEER', detalle: 'Formato no reconocido'}]}; };
   DATOS.cajas_pdf_nuevos = () => { throw new Error('no se tendría que pedir'); };
   DATOS.cajas_pdf_bajar = () => { bajados++; return {}; };
@@ -251,6 +252,8 @@ test('v241 (ECHU 7.51): los PDF de Drive los lee ECHU; la app no los baja ni los
     const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sashaControlCajasV1')));
     assert.ok(st.reports.some(r => r.filename === cierre.filename), 'quedó en la app lo que cargó ECHU');
     assert.equal(bajados, 0, 'el celular no bajó ningún PDF');
+    await page.waitForFunction(() => true); await new Promise(r => setTimeout(r, 4500));
+    assert.equal(vueltas, 2, 'v242: si quedaron PDF, pide la vuelta siguiente enseguida');
     assert.equal(echu.pedidos.filter(p => /"accion":"cajas_guardar"/.test(p.cuerpo || '')).length, 0, 'ni volvió a subir Cajas');
     assert.deepEqual(errores, []);
   } finally {

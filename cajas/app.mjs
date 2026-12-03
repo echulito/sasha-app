@@ -499,7 +499,7 @@ async function importarServidor(){
   }catch(e){msg('ECHU cargó los PDF pero no se pudieron traer: '+e.message+'. Tocá Reintentar.');return true;}
  }
  if(r.nuevos||malos.length)msg((r.nuevos?r.nuevos+(r.nuevos===1?' PDF cargado':' PDF cargados')+' de Drive':'')+(malos.length?(r.nuevos?' · ':'')+malos.map(x=>x.nombre+': '+(x.detalle||x.resultado)).join(' · '):''),!malos.length);
- if(r.quedan)setTimeout(()=>importarDrive(true),5000);
+ if(r.quedan)setTimeout(()=>{DRIVE_ULTIMO=0;importarDrive(true);},3000);   // v242: lo que quedó, enseguida (antes esperaba 1 minuto y no volvía)
  return true;
 }
 export async function importarDrive(forzar){const espera=forzar===true?60000:300000;
