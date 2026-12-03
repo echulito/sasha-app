@@ -25,7 +25,7 @@ export function answerGuidedQuestion(original,key,amount,note='',receipt=null){
   if(amount!==t.opening)addClosingCorrection(s,{...q,field:'opening',after:amount,note:reason,...(receipt?{receipt}:{})});
   recordAlert(s,q.key,reason+' Apertura confirmada: '+(amount/100).toFixed(2),receipt);
  }else if(q.kind==='closing'){
-  if(!note.trim())throw Error('Contá brevemente qué verificaste antes de aceptar la diferencia.');recordAlert(s,q.key,note.trim());
+  if(!note.trim())throw Error('Contá brevemente qué verificaste antes de aceptar la diferencia.');recordAlert(s,q.key,note.trim(),receipt);
  }else if(q.kind==='coupons'){
   const r=s.couponReviews.find(r=>r.date===q.date);r.verified=true;r.signature=couponSignature(s,q.date);
  }
