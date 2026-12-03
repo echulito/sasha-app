@@ -239,6 +239,8 @@ test('gastos v188: cada gasto en su categoría (el desglose con su gasto), total
     const inputs = page.locator('#c-gas [data-gf]');
     await inputs.nth(2).fill('650');
     await page.locator('#c-gas .cmp', {hasText: 'Sueldos y cargas sociales'}).locator('button.btn', {hasText: 'Guardar'}).click();
+    await page.locator('#gmsg', {hasText: '¿A qué mes corresponde'}).waitFor();   // v246: por defecto, desde este mes
+    await page.click('#gmsg button:has-text("Guardar")');
     await page.waitForTimeout(300);
     assert.deepEqual(guardados[0].valores, [{fila: 51, label: 'Sueldo', valor: 650}], 'el Sueldo de Vanesa, por renglón');
     // v198: sin el selector de categoría en cada gasto (confundía)
@@ -2167,4 +2169,31 @@ test('v238: Limpieza › Registro: "Bajar los 5 para imprimir" baja un solo PDF 
     assert.equal(doc.getPageCount(), 5, 'una página por cada uno de los 5');
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); delete DATOS.limpieza_recibos; }
+});
+
+test('v246 (ECHU 7.55): gastos pregunta a qué mes corresponde el cambio y arriba muestra el margen para ser rentable', async () => {
+  const antes = DATOS.gastos_guardar, enviados = [];
+  DATOS.gastos_guardar = p => { enviados.push(JSON.parse(p.datos)); return DATOS.gastos_datos; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await irAGastos(page);
+    const top = page.locator('#c-gas .card', {hasText: 'Margen para ser rentable'});
+    await top.waitFor();
+    assert.match(await top.innerText(), /Margen para ser rentable\s*30/);
+    assert.match(await top.innerText(), /próximo Actualizar/);
+    await page.locator('#c-gas .cmp', {hasText: 'Alquiler'}).locator('.t').first().click();
+    await page.locator('#c-gas [data-gf]').first().waitFor();
+    const idx = await page.evaluate(() => GA.D.filas.findIndex(f => f.label === 'Alquiler'));
+    await page.fill('#c-gas [data-gf="' + idx + '"]', '1.600.000');
+    await page.click('#c-gas button[onclick^="gGuardar("]');
+    await page.locator('#gmsg', {hasText: '¿A qué mes corresponde este cambio?'}).waitFor();
+    assert.equal(enviados.length, 0, 'todavía no guarda');
+    await page.check('input[name="gmescam"][value="ant"]');
+    await page.click('#gmsg button:has-text("Guardar")');
+    for (let i = 0; i < 20 && !enviados.length; i++) await new Promise(r => setTimeout(r, 150));
+    assert.equal(enviados[0].mes, '2026-10');
+    assert.equal(enviados[0].tambienAhora, false);
+    assert.deepEqual(enviados[0].valores.map(v => [v.label, v.valor]), [['Alquiler', 1600000]]);
+    assert.deepEqual(errores, []);
+  } finally { if (antes === undefined) delete DATOS.gastos_guardar; else DATOS.gastos_guardar = antes; await ctx.close(); }
 });

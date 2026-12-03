@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=245;
+var APP_V=246;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -4937,16 +4937,23 @@ function gAumForm(i){var f=GA.M.filas[i],a=f.aumento||{},cada=a.cada||1;
 function gAumGuardar(i,b,borrar){var f=GA.M.filas[i];b.disabled=true;
   var d=borrar?{label:f.label,borrar:true,mes:GA.M.mes}:{label:f.label,cada:Number($('ga_c'+i).value),pct:gPctTxt($('ga_p'+i).value),desde:$('ga_d'+i).value,mes:GA.M.mes};
   lPost('gastos_aumento',{datos:JSON.stringify(d)}).then(function(r){GA.M=r;gPintarMes()}).catch(function(e){b.disabled=false;$('ga_m'+i).innerHTML='<span class="neg">'+esc(e.message)+'</span>'})}
+// v246 (punto 24): arriba de todo, el margen que hace falta para ser rentable con los gastos de hoy.
+function gRentable(R){if(!R||!(R.minimo>0))return '';var ok=R.actual>=R.minimo;
+  return '<div class="card" style="margin-bottom:8px;border-left:4px solid '+(ok?'var(--verde)':'var(--rojo)')+'"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>Margen para ser rentable</b><b style="font-size:24px">'+pct(R.minimo)+'</b></div>'+
+    '<div class="rowb"><span>Tu margen hoy</span><b class="'+(ok?'pos':'neg')+'">'+pct(R.actual)+'</b></div>'+
+    (R.deseado>0?'<div class="rowb"><span>Margen deseado</span><b>'+pct(R.deseado)+'</b></div>':'')+
+    '<div class="note" style="margin-top:4px">Gastos fijos '+pesos(R.fijos||0)+(R.ventasMes?' ÷ venta por mes '+pesos(R.ventasMes)+' ('+pct(R.fijosPct)+')':'')+(R.porVenta?' + '+pct(R.porVenta)+' por cada venta':'')+
+    '. Si cambiás un gasto, los márgenes de todo el sistema se recalculan en el próximo Actualizar.</div></div>'}
 function gPintar(){
   if(GA.mes&&GA.M){return gPintarMes()}
   var d=GA.D,R=d.resultado,u=d.ultimo,h=gSelMes()+(esConsulta()?'':gSolicitudes());
+  h+=gRentable(R);
   // B: el resultado
   if(u){var gano=u.ganancia>=0;
     h+='<div class="card"><h2>'+cMesTxt(u.mes)+'</h2><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:700">'+(gano?'Ganaste':'Perdiste')+'</span><b style="font-size:26px" class="'+(gano?'pos':'neg')+'">'+pesos(Math.abs(u.ganancia))+'</b></div>'+
       '<div class="rk">Facturación '+pesos(u.fact)+(u.margen!=null?' · margen '+pct(u.margen):'')+'</div>'+
       (R.ventasMinimas?'<div class="rowb"><span>Para no perder plata en '+LMESES[Number(d.proximo.slice(5,7))-1].toLowerCase()+'</span><b>'+pesos(R.ventasMinimas)+'</b></div>':'')+
-      (R.porDia?'<div class="rowb"><span>Por día abierto (26)</span><b>'+pesos(R.porDia)+'</b></div>':'')+
-      '<div class="rowb"><span>Margen mínimo / tu margen</span><b class="'+(R.actual>=R.minimo?'pos':'neg')+'">'+pct(R.minimo)+' / '+pct(R.actual)+'</b></div></div>';
+      (R.porDia?'<div class="rowb"><span>Por día abierto (26)</span><b>'+pesos(R.porDia)+'</b></div>':'')+'</div>';
   }else h+='<div class="card"><div class="note" style="margin-top:0">El resultado del mes aparece cuando ECHU tenga un mes completo de ventas.</div></div>';
   h+=gInflacion();
   // C: a dónde va lo que facturás
@@ -5183,9 +5190,22 @@ function gGuardar(b){
   document.querySelectorAll('#c-gas [data-gf]').forEach(function(i){if(i.readOnly)return;var f=d.filas[Number(i.dataset.gf)],v=i.value.trim()===''?'':parsePesos(i.value);if(String(v)!==String(f.valor))valores.push({fila:f.fila,label:f.label,valor:v})});
   document.querySelectorAll('#c-gas [data-gp]').forEach(function(i){var x=d.pct[Number(i.dataset.gp)],v=parsePesos(i.value)/100;if(Math.abs(v-x.pct)>1e-6)pc.push({label:x.label,pct:v})});
   if(!valores.length&&!pc.length){$('gmsg').textContent='No cambiaste nada.';return}
-  b.disabled=true;b.textContent='Guardando…';
-  lPost('gastos_guardar',{datos:JSON.stringify({valores:valores,pct:pc})}).then(function(r){GA.D=r;gPintar()}).catch(function(e){b.disabled=false;b.textContent='Guardar';$('gmsg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
+  // v246 (punto 1): los importes cambiados, ¿a qué mes corresponden?
+  if(valores.length&&!GA.mesElegido){GA.pend={valores:valores,pct:pc};$('gmsg').innerHTML=gMesCambioHtml();return}
+  var dat={valores:valores,pct:pc};if(GA.mesElegido){var me=GA.mesElegido;dat.mes=me.mes;dat.tambienAhora=!!me.ambos}
+  GA.mesElegido=null;b.disabled=true;b.textContent='Guardando…';
+  lPost('gastos_guardar',{datos:JSON.stringify(dat)}).then(function(r){GA.D=r;gPintar();var n=$('gmsg');if(n&&dat.mes)n.innerHTML='<span class="pos">'+esc(gMesCambioTxt(dat))+'</span>'}).catch(function(e){b.disabled=false;b.textContent='Guardar';$('gmsg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
 }
+function gMesCambioOps(){var hoy=GA.D.mes,ant=gSumMes(hoy,-1),sig=gSumMes(hoy,1);
+  return [{k:'hoy',mes:'',t:'Desde este mes ('+cMesTxt(hoy).toLowerCase()+')'},{k:'ant',mes:ant,t:'Solo '+cMesTxt(ant).toLowerCase()+' (corrige ese mes, no cambia el de hoy)'},
+    {k:'ambos',mes:ant,ambos:true,t:cMesTxt(ant)+' y también desde este mes'},{k:'sig',mes:sig,t:'Desde '+cMesTxt(sig).toLowerCase()+' (queda programado)'}]}
+function gMesCambioHtml(){return '<div class="card" style="margin-top:6px;background:var(--amarF)"><b>¿A qué mes corresponde este cambio?</b>'+
+  gMesCambioOps().map(function(o,i){return '<label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:400"><input type="radio" name="gmescam" value="'+o.k+'"'+(i?'':' checked')+'> '+esc(o.t)+'</label>'}).join('')+
+  '<div class="btns"><button class="btn" onclick="gMesCambioOk()">Guardar</button><button class="btn sec" onclick="GA.pend=null;$(\'gmsg\').innerHTML=\'\'">Cancelar</button></div></div>'}
+function gMesCambioOk(){var r=document.querySelector('input[name="gmescam"]:checked'),o=gMesCambioOps().filter(function(x){return x.k===(r?r.value:'hoy')})[0];
+  GA.mesElegido={mes:o.mes,ambos:!!o.ambos};var b=document.querySelector('#c-gas button[onclick^="gGuardar("]');if(b)gGuardar(b);else GA.mesElegido=null}
+function gMesCambioTxt(d){if(!d.mes)return 'Guardado.';var m=cMesTxt(d.mes).toLowerCase();
+  return d.mes>GA.D.mes?'Programado: cambia cuando empiece '+m+'.':(d.tambienAhora?'Corregido '+m+' y cambiado desde este mes.':'Corregido '+m+': el resultado de ese mes se recalcula en el próximo Actualizar.')}
 function gPagado(i,el){var f=GA.D.filas[i];el.disabled=true;
   lPost('gasto_pagado',{datos:JSON.stringify({fila:f.fila,label:f.label,pagado:el.checked})}).then(function(r){GA.D=r;INI=null;gPintar()}).catch(function(e){el.disabled=false;el.checked=!el.checked;alert(e.message)});
 }

@@ -22,7 +22,7 @@ export const DATOS = {
       {fila: 13, label: 'Alquiler', col: 2, valor: 1500000, grupo: '', antes: 1428571}, {fila: 14, label: 'Luz', col: 2, valor: 180000, grupo: '', antes: 180000},
       {fila: 15, label: 'Internet y teléfono', col: 2, valor: 60000, grupo: '', antes: null}, {fila: 16, label: 'Ingresos brutos', col: 2, valor: 420000, grupo: '', antes: 400000}],
     pct: [{fila: 30, label: 'Tarjetas y Mercado Pago (comisión)', pct: 0.035}],
-    resultado: {ventasMes: 25e6, fijosPct: 0.26, minimo: 0.30, deseado: 0.45, actual: 0.42, ventasMinimas: 21600000, porDia: 830000, proyectado: 1e6, estado: ''},
+    resultado: {ventasMes: 25e6, fijosPct: 0.26, porVenta: 0.04, fijos: 6480000, minimo: 0.30, deseado: 0.45, actual: 0.42, ventasMinimas: 21600000, porDia: 830000, proyectado: 1e6, estado: ''},
     ultimo: {mes: '2026-10', fact: 25289737, ganancia: 1850000, margen: 0.418}, meses: [], dist: {fact: 24e6, repo: 14e6, porVenta: 1.08e6, ganancia: 1.8e6},
     inflacion: [
       {mes: '2026-11', inflacion: null, precios: 0.012, costos: 0.009, gastos: 0.021, ventasReales: null, enCurso: true, texto: 'Tus precios subieron más que tus costos: el margen mejoró.'},
