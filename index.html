@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=244;
+var APP_V=245;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -4859,7 +4859,8 @@ function kMandar(){
   var d=KD.D;
   if(d.faltan&&!d.enviado&&!KD.mandar){KD.mandar=1;$('kmail').textContent='Faltan '+d.faltan+': tocá de nuevo para mandar igual';return}
   var b=$('kmail');b.disabled=true;kMsg('Armando el ZIP y mandando el mail…');
-  lPost('contador_enviar',{periodo:KD.per}).then(function(env){return kCargar().then(function(){kMsg('Listo: se mandó a '+env.a+' ('+String(env.mb).replace('.',',')+' MB).')})})
+  // v245 (ECHU 7.54): si las percepciones no salieron, el mail sale igual y se avisa qué faltó.
+  lPost('contador_enviar',{periodo:KD.per}).then(function(env){return kCargar().then(function(){var f=env.faltaron||[];kMsg('Listo: se mandó a '+env.a+' ('+String(env.mb).replace('.',',')+' MB).'+(f.length?' Faltó (va con una nota en el ZIP; mandalo aparte cuando salga): '+f.join(' · '):''),!!f.length)})})
     .catch(function(e){b.disabled=false;kMsg(e.message,true)});
 }
 // WhatsApp: el celular necesita el ZIP ya bajado para abrir "Compartir"; la primera vez se baja y se comparte.
