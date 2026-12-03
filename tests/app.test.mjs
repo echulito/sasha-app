@@ -1545,6 +1545,33 @@ test('v173: elegir qué cambia el agente (subir, bajar, solo costo) y pedir solo
   } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_crear_orden: antes.c, agente_costos_tipos: antes.t}); }
 });
 
+test('v244 (ECHU 7.53): "Subir solo precio" y "Bajar solo precio" son filtros separados', async () => {
+  const antes = {e: DATOS.agente_estado, t: DATOS.agente_costos_tipos};
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    const tipos = [];
+    const base = {tieneClave: true, agente: {disponible: true, hace: 8, civil: true, sesion: 'ok'}, activa: null, ultima: null, historial: [],
+      prog: {activo: true, hora: '23:00', horaAct: 'YA'}, proximo: '', tipos: [], ahora: '2026-12-03 12:00:00', ayer: '2026-12-02',
+      costos: {pendientes: 30, revisar: 0, conStock: 0, tildados: 0, soloPrecio: 0, porTipo: {SUBIR: 5, BAJAR: 0, 'SOLO COSTO': 0, 'SUBIR SOLO PRECIO': 20, 'BAJAR SOLO PRECIO': 19, 'SOLO PRECIO': 39, 'CAMBIAR PROVEEDOR': 0},
+        tipos: ['SUBIR', 'SUBIR SOLO PRECIO'], prog: {activo: false, desde: '01:00', hasta: '09:00'}, ultimo: null}};
+    DATOS.agente_estado = () => base;
+    DATOS.agente_costos_tipos = p => { tipos.push(p.tipos); base.costos.tipos = p.tipos.split(','); return base; };
+    await page.click('#bnav button[data-b="mas"]');
+    await page.click('#mas [data-ir="agentes"]');
+    await page.locator('#agcostipos label', {hasText: 'Bajar solo precio'}).waitFor();
+    const t = await page.locator('#agcostipos').innerText();
+    assert.match(t, /Subir solo precio\s*20/); assert.match(t, /Bajar solo precio\s*19/); assert.doesNotMatch(t, /(^|\n)Solo precio/);
+    assert.equal(await page.locator('#agcostipos input[data-t="BAJAR SOLO PRECIO"]').isChecked(), false);
+    assert.equal(await page.locator('#agcostipos input[data-t="SUBIR SOLO PRECIO"]').isChecked(), true);
+    await page.click('#agcostipos input[data-t="SUBIR SOLO PRECIO"]');
+    await page.waitForFunction(() => true); for (let i = 0; i < 20 && !tipos.length; i++) await new Promise(r => setTimeout(r, 200));
+    assert.equal(tipos[0], 'SUBIR');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_costos_tipos: antes.t}); }
+});
+
 test('v214: con ECHU 7.06 aparece "Solo precio" en qué cambia el agente y no dice "por ahora a mano"', async () => {
   const antes = {e: DATOS.agente_estado, t: DATOS.agente_costos_tipos};
   try {
