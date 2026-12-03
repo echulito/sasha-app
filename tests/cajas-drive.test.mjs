@@ -227,3 +227,34 @@ test('v211: un cierre de hoy o ayer que no está cargado se vuelve a probar aunq
     DATOS.cajas_estado = antes.e; for (const [k, v] of [['cajas_pdf_nuevos', antes.n], ['cajas_pdf_bajar', antes.b], ['cajas_pdf_hechos', antes.h]]) { if (v === undefined) delete DATOS[k]; else DATOS[k] = v; }
   }
 });
+
+test('v241 (ECHU 7.51): los PDF de Drive los lee ECHU; la app no los baja ni los lee, y trae lo cargado', async () => {
+  const cierre = {type: 'turnClose', date: '2026-12-02', branch: '01', filename: 'cierre caja 0001 vuelco 2542 02.12.26.pdf', rows: [{date: '2026-12-02', branch: '01', box: '0001', batch: '2542', scope: 'Turno PDF',
+    openTime: '09:00', closeTime: '15:00', opening: 0, sales: 100000, grossSales: 100000, credits: 0, remainder: 0, closingWithdrawal: 0, withdrawals: 0, cash: 100000, digital: 0, sourceCouponDeclared: 0,
+    sourceMercadoPagoDeclared: 0, extraDigitalDeclared: 0, expenses: [], cashier: 'VANESA'}]};
+  const antes = {e: DATOS.cajas_estado, n: DATOS.cajas_pdf_nuevos, b: DATOS.cajas_pdf_bajar, i: DATOS.cajas_pdf_importar};
+  let importado = false, bajados = 0;
+  DATOS.cajas_estado = () => ({state: {reports: importado ? [cierre] : [], manual: []}, revision: importado ? 2 : 1, sheetUrl: ''});
+  DATOS.cajas_pdf_importar = () => { importado = true; return {nuevos: 1, leidos: 2, errores: 1, quedan: 0,
+    resultados: [{nombre: cierre.filename, fecha: '2026-12-02', resultado: 'CARGADO'}, {nombre: 'raro.pdf', fecha: '2026-12-02', resultado: 'NO SE PUDO LEER', detalle: 'Formato no reconocido'}]}; };
+  DATOS.cajas_pdf_nuevos = () => { throw new Error('no se tendría que pedir'); };
+  DATOS.cajas_pdf_bajar = () => { bajados++; return {}; };
+  const b = await chromium.launch(), web = await servir();
+  try {
+    const ctx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block', locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires'});
+    const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+    await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+    const page = await ctx.newPage(); const errores = []; page.on('pageerror', e => errores.push(e.message));
+    await page.goto(web.url + 'cajas/index.html');
+    await page.waitForFunction(() => /1 PDF cargado de Drive/.test(document.getElementById('message')?.textContent || ''), null, {timeout: 20000});
+    assert.match(await page.locator('#message').innerText(), /raro\.pdf: Formato no reconocido/);
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('sashaControlCajasV1')));
+    assert.ok(st.reports.some(r => r.filename === cierre.filename), 'quedó en la app lo que cargó ECHU');
+    assert.equal(bajados, 0, 'el celular no bajó ningún PDF');
+    assert.equal(echu.pedidos.filter(p => /"accion":"cajas_guardar"/.test(p.cuerpo || '')).length, 0, 'ni volvió a subir Cajas');
+    assert.deepEqual(errores, []);
+  } finally {
+    await b.close(); web.cerrar();
+    DATOS.cajas_estado = antes.e; for (const [k, v] of [['cajas_pdf_nuevos', antes.n], ['cajas_pdf_bajar', antes.b], ['cajas_pdf_importar', antes.i]]) { if (v === undefined) delete DATOS[k]; else DATOS[k] = v; }
+  }
+});

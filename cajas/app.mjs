@@ -483,7 +483,27 @@ function fallos(){try{return JSON.parse(localStorage.getItem(FALLOS_K)||'{}')||{
 function anotarFallo(id){try{const f=fallos();f[id]=LECTOR_V;const k=Object.keys(f);if(k.length>200)delete f[k[0]];localStorage.setItem(FALLOS_K,JSON.stringify(f));}catch{}}
 // v207: el agente sube los cierres de a uno (tarda 1-2 min): si una importación trajo PDF nuevos, se vuelve a mirar Drive a los 90 s
 // sin esperar los 5 min, así no queda afuera el último cierre que llegó mientras se importaba.
-export async function importarDrive(forzar){const espera=forzar===true?60000:300000;if(busy&&online&&Date.now()-DRIVE_ULTIMO>=espera){setTimeout(()=>importarDrive(forzar),1500);return;}if(!online||busy||Date.now()-DRIVE_ULTIMO<espera)return;DRIVE_ULTIMO=Date.now();let lista;try{lista=(await echu('cajas_pdf_nuevos',undefined,{todos:'1'})).archivos||[];}catch{return;}
+// v241 (ECHU 7.51): los PDF de Drive los lee ECHU y los guarda en Cajas: acá solo se le pide que lea lo nuevo y se trae lo
+// cargado. El celular ya no baja ni lee PDF ni vuelve a subir todo Cajas (con varios días juntos se trababa). Si ECHU es
+// viejo (no conoce cajas_pdf_importar), sigue el camino de antes.
+let SERVIDOR_PDF=true;
+async function importarServidor(){
+ let r;try{r=await echu('cajas_pdf_importar');}catch(e){if(e.status===404||/desconocida/i.test(e.message||'')){SERVIDOR_PDF=false;return false;}msg('No se pudieron leer los PDF de Drive: '+e.message);return true;}
+ if(!r||r.leidos===undefined){SERVIDOR_PDF=false;return false;}
+ const malos=(r.resultados||[]).filter(x=>x.resultado==='NO SE PUDO LEER'||x.resultado==='NO SE REEMPLAZÓ');
+ if(r.nuevos){
+  try{const check=await fetch('./api/state',{cache:'no-store'}),remote=await apiJSON(check);if(!check.ok)throw Error(remote.error);
+   if(localStorage.getItem('cajasPending')==='true'){const merged=mergeRemoteReviews(state,remote.state);state=merged.state;if(merged.sameData){revision=remote.revision;localStorage.setItem('cajasRevision',revision);localStorage.removeItem('cajasPending');}else{saveFeedback=combineWithGoogle(remote,revision);online=true;syncGoogle();}}
+   else{state=normalizeState(remote.state);revision=remote.revision;rememberBase(normalizeState(structuredClone(remote.state)),revision);storeLocal();localStorage.setItem('cajasRevision',revision);}
+   render();
+  }catch(e){msg('ECHU cargó los PDF pero no se pudieron traer: '+e.message+'. Tocá Reintentar.');return true;}
+ }
+ if(r.nuevos||malos.length)msg((r.nuevos?r.nuevos+(r.nuevos===1?' PDF cargado':' PDF cargados')+' de Drive':'')+(malos.length?(r.nuevos?' · ':'')+malos.map(x=>x.nombre+': '+(x.detalle||x.resultado)).join(' · '):''),!malos.length);
+ if(r.quedan)setTimeout(()=>importarDrive(true),5000);
+ return true;
+}
+export async function importarDrive(forzar){const espera=forzar===true?60000:300000;
+ if(SERVIDOR_PDF&&online&&!busy){if(Date.now()-DRIVE_ULTIMO<espera)return;DRIVE_ULTIMO=Date.now();busy=true;let hecho;try{hecho=await importarServidor();}finally{busy=false;}if(hecho)return;DRIVE_ULTIMO=0;}if(busy&&online&&Date.now()-DRIVE_ULTIMO>=espera){setTimeout(()=>importarDrive(forzar),1500);return;}if(!online||busy||Date.now()-DRIVE_ULTIMO<espera)return;DRIVE_ULTIMO=Date.now();let lista;try{lista=(await echu('cajas_pdf_nuevos',undefined,{todos:'1'})).archivos||[];}catch{return;}
  const yaFallo=fallos(),cargados=new Set(state.reports.map(r=>r.filename).filter(Boolean));const recien=new Date(Date.now()-2*86400000).toISOString().slice(0,10);
  // v211: los de hoy y ayer que no están cargados se prueban siempre (aunque tengan marca): así entra un cierre que falló una vez.
  lista=lista.filter(a=>!(a.hecho&&(cargados.has(a.nombre)||(yaFallo[a.id]>=LECTOR_V&&!(a.fecha>=recien)))));if(!lista.length)return;
