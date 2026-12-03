@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=246;
+var APP_V=247;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1361,7 +1361,7 @@ function agCosPintar(d){
     rp.innerHTML='<label class="'+(c.reporte?'on':'')+'"><input type="checkbox" id="agcosrepchk"'+(c.reporte?' checked':'')+'>Al terminar, hacer el reporte (bajar PRODUCTOS y actualizar ECHU)</label>';
     $('agcosrepchk').onchange=agCosReporte;
   }
-  $('agcosest').innerHTML=(c.soloPrecio&&!(pt&&'SOLO PRECIO' in pt)?'<b>'+c.soloPrecio+'</b> '+(c.soloPrecio===1?'cambio':'cambios')+' de solo precio (el costo ya está bien): por ahora a mano.<br>':'')+(c.conStock?'<b>'+c.conStock+'</b> '+(c.conStock===1?'baja espera':'bajas esperan')+': tienen stock (no se baja precio ni costo hasta que se agoten).<br>':'')+(c.pendientes?'Para cambiar: <b>'+c.pendientes+'</b> '+(c.pendientes===1?'producto':'productos')+(c.revisar?' · '+c.revisar+' para revisar a mano (el agente no los toca)':'')
+  $('agcosest').innerHTML=(c.soloPrecio&&!(pt&&'SOLO PRECIO' in pt)?'<b>'+c.soloPrecio+'</b> '+(c.soloPrecio===1?'cambio':'cambios')+' de solo precio (el costo ya está bien): por ahora a mano.<br>':'')+(c.conStock?'<b>'+c.conStock+'</b> '+(c.conStock===1?'cambio espera':'cambios esperan')+': tienen stock (no se cambia precio ni costo hasta que se agoten o estén por agotarse).<br>':'')+(c.pendientes?'Para cambiar: <b>'+c.pendientes+'</b> '+(c.pendientes===1?'producto':'productos')+(c.revisar?' · '+c.revisar+' para revisar a mano (el agente no los toca)':'')
     :'No hay cambios de costos pendientes'+(c.revisar?' (quedan '+c.revisar+' para revisar a mano)':'')+'.');
   var b=$('agcosya');b.disabled=!!d.activa||!c.pendientes||!d.tieneClave;
   b.textContent=o?'Cambiando precios…':otra?'Esperando a que termine la descarga…':'Cambiar costos ahora';
@@ -1909,7 +1909,7 @@ function verProducto(c){
             '<td>'+pesos(x.cobrado)+(x.oferta&&x.lista>x.cobrado?'<br><s class="note" style="margin:0">'+pesos(x.lista)+'</s>':'')+'</td>'+
             '<td>'+(x.costo?pesos(x.costo):'-')+'</td><td class="'+(x.margen===null?'':(x.margen<(p.minimo||0)?'neg':'pos'))+'">'+(x.margen===null?'-':pct(x.margen))+'</td></tr>';
         });
-        hv+='</table>';
+        hv+='</table><div class="note">Precio de lista con la oferta del día (o la bonificación de la línea). Sin el descuento general del ticket.</div>';
       }
       if(vt.meses&&vt.meses.length){
         hv+='<div class="note">Por mes (archivos de VENTAS: precio y costo promedio de lo vendido)</div><table><tr><th>Mes</th><th>U.</th><th>Precio prom.</th><th>Costo prom.</th><th>Margen</th></tr>';
