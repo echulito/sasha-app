@@ -2271,3 +2271,27 @@ test('v249 (ECHU 7.59): resumen del mes y oferta terminada en Inicio, con PDF; e
     delete DATOS.seg_pdf; delete DATOS.resumen_mes_pdf; delete DATOS.seg_visto;
   }
 });
+
+test('v250 (punto 8, modelo A): KPI de Inicio, cada uno contra el mes pasado (importe y %)', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('#inicio-c').waitFor();
+    const t = await page.evaluate(() => {
+      const hoy = new Date(), k = (d, n) => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-0' + n;
+      const ant = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+      const viejo = D;
+      D = {mes: {fact: 2100000, proyeccion: 27100000, objetivo: 26000000, prev: {fact: 25000000}, prevMismaAltura: 1900000},
+        margenMes: {margen: 0.40, anterior: 0.417, minimo: 0.364},
+        dias: [{dia: k(ant, 1), ventas: 1000000, tickets: 200}, {dia: k(ant, 2), ventas: 900000, tickets: 180},
+          {dia: k(hoy, 1), ventas: 1100000, tickets: 210}, {dia: k(hoy, 2), ventas: 1000000, tickets: 205}]};
+      const div = document.createElement('div'); div.innerHTML = iniKpis(); D = viejo;
+      return div.innerText;
+    });
+    assert.match(t, /Cómo viene el mes · contra el mes pasado/);
+    assert.match(t, /Facturación a hoy\s*\$\s?2\.100\.000\s*mes pasado \$\s?1\.900\.000 ▲ 10,5%/);
+    assert.match(t, /Proyección del mes\s*\$\s?27\.100\.000\s*mes pasado \$\s?25\.000\.000 ▲ 8,4%\s*104% del mínimo/);
+    assert.match(t, /Margen del mes\s*40,0%\s*mes pasado 41,7% ▼ 4,1%\s*mínimo 36,4%/);
+    assert.match(t, /Ticket promedio\s*\$\s?5\.060\s*mes pasado \$\s?5\.000 ▲ 1,2%\s*415 tickets \(antes 380\) ▲ 9,2%/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});

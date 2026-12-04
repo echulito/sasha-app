@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=249;
+var APP_V=250;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -846,6 +846,7 @@ function pintarInicio(){
     '<div class="card" data-ir="pagos"><div class="lbl">Plata libre</div>'+(pl&&!pl.sinDatos?'<div class="big '+(pl.libre>=0?'pos':'neg')+'">'+pesos(pl.libre)+'</div><div class="chico">saldos del '+esc(pl.fechaSaldo)+'</div>':'<div class="big" style="font-size:16px;color:var(--gris)">'+(INI?'Sin datos':'…')+'</div>')+'</div>'+
     '<div class="card" data-ir="pagos"><div class="lbl">Pagos 7 días</div><div class="big">'+(pg?pesos(pg.total):'…')+'</div>'+(pg&&pg.items.length?'<div class="chico">'+pg.items.length+' '+(pg.items.length===1?'vencimiento':'vencimientos')+'</div><div class="chico">'+(function(){var t=plSplit(pg);return 'Efectivo '+pesos(t.ef)+' · MP '+pesos(t.mp)+(t.cual>0?' · cualquiera '+pesos(t.cual):'')})()+'</div>':'')+'</div>'+
   '</div>';
+  h+=iniKpis();
   if(INI_ERR)h+='<div class="card"><b class="neg">No se pudieron traer los avisos.</b> <span class="note">'+esc(INI_ERR)+'</span></div>';
   else if(!INI)h+='<div class="cargando">Buscando lo que hay que resolver…</div>';
   else{
@@ -961,6 +962,26 @@ function pdPintar(box){
     api('prov_datos_guardar',{datos:JSON.stringify(d)}).then(function(){PD.i++;pdPintar(box)})
       .catch(function(e){b.disabled=false;b.textContent='Guardar y seguir';var m=$('pdmsg');m.classList.remove('oculto');m.className='note neg';m.textContent=e.message});
   };
+}
+// v250 (punto 8, modelo A): cómo viene el mes, cada número contra el mes pasado (importe y %).
+function iniKpis(){
+  if(!D||!D.mes)return '';
+  var M=D.mes,mm=D.margenMes||{},dias=D.dias||[],hoy=new Date(),k=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)};
+  var mAct=k(hoy),mAnt=k(new Date(hoy.getFullYear(),hoy.getMonth()-1,1));
+  var act=dias.filter(function(d){return d.dia.slice(0,7)===mAct}),n=act.length;
+  var ant=dias.filter(function(d){return d.dia.slice(0,7)===mAnt}).slice(0,n);   // los mismos días de venta del mes pasado
+  var sum=function(l,c){return l.reduce(function(a,d){return a+(Number(d[c])||0)},0)};
+  var tA=sum(act,'tickets'),tP=sum(ant,'tickets'),vA=sum(act,'ventas'),vP=sum(ant,'ventas');
+  var flecha=function(a,b,bueno){if(!(b>0)||a==null)return '';var p=(a-b)/Math.abs(b),ok=bueno===false?p<0:p>0;
+    return ' <span class="'+(Math.abs(p)<0.0005?'':ok?'pos':'neg')+'">'+(p>0?'▲ ':p<0?'▼ ':'')+String(Math.abs(Math.round(p*1000)/10)).replace('.',',')+'%</span>'};
+  var tile=function(lbl,big,linea,ir){return '<div class="card" data-ir="'+(ir||'ventas')+'"><div class="lbl">'+lbl+'</div><div class="big">'+big+'</div><div class="chico">'+linea+'</div></div>'};
+  var prevTotal=M.prev&&M.prev.fact>0?M.prev.fact:0,minimo=M.objetivo||0;
+  var h='<div class="itit">Cómo viene el mes · contra el mes pasado</div><div class="ikp">';
+  h+=tile('Facturación a hoy',pesos(vA||M.fact),(vP>0||M.prevMismaAltura>0)?'mes pasado '+pesos(vP||M.prevMismaAltura)+flecha(vA||M.fact,vP||M.prevMismaAltura):'sin datos del mes pasado');
+  h+=tile('Proyección del mes',pesos(M.proyeccion),(prevTotal?'mes pasado '+pesos(prevTotal)+flecha(M.proyeccion,prevTotal):'')+(minimo>0?(prevTotal?'<br>':'')+'<span class="'+(M.proyeccion>=minimo?'pos':'neg')+'">'+Math.round(M.proyeccion/minimo*100)+'% del mínimo</span>':''));
+  h+=tile('Margen del mes',mm.margen!=null?pct(mm.margen):'-',(mm.anterior!=null?'mes pasado '+pct(mm.anterior)+flecha(mm.margen,mm.anterior):'')+(mm.minimo?(mm.anterior!=null?'<br>':'')+'<span class="'+(mm.margen>=mm.minimo?'pos':'neg')+'">mínimo '+pct(mm.minimo)+'</span>':''));
+  h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
+  return h+'</div>';
 }
 // v249 (ECHU 7.59): el resumen del mes pasado como un aviso más (corto arriba; el desglose va en el PDF).
 function iniAvisoResumen(r){
