@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=251;
+var APP_V=252;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -456,7 +456,7 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
     <div class="card solo-completo" id="echucard">
       <h2>Actualizar ECHU</h2>
       <div id="echuest" class="note" style="margin-top:0">Cargando el estado…</div>
-      <div class="btns"><button class="btn" id="bact">Actualizar</button><button class="btn sec" id="brec">Reconstrucción completa</button></div>
+      <div class="btns"><button class="btn" id="bact">Actualizar</button><button class="btn sec" id="brec">Reconstrucción completa</button><button class="btn sec oculto" id="bcanc">Cancelar actualización</button></div>
       <div id="echumsg" class="note"></div>
       <div class="lbl" style="margin-top:14px">Actualización automática</div>
       <div class="two"><div><label>Todos los días a las</label><input id="acthora" type="time" value="00:00"></div><div></div></div>
@@ -3332,6 +3332,7 @@ function pintarEstadoEchu(e){
     :'Estado: <b>'+esc(e.estado||'-')+'</b>'+(e.ultima?' · última: '+esc(e.ultima):'')+(e.estado==='ERROR'&&e.detalle?'<br><span class="neg">'+esc(e.detalle)+'</span>':'');
   $('echuest').innerHTML=txt;
   $('bact').disabled=!!e.enCurso;$('brec').disabled=!!e.enCurso;
+  $('bcanc').classList.toggle('oculto',!e.enCurso);$('bcanc').disabled=false;   // v252
   clearTimeout(ECHUPOLL);
   if(e.enCurso)ECHUPOLL=setTimeout(function(){if(!$('ajustes').classList.contains('oculto'))cargarEstadoEchu()},15000);
   else if(window.__echuCorria){window.__echuCorria=false;$('echumsg').innerHTML='Terminó. Tocá <b>↻ Actualizar</b> arriba para ver los datos nuevos.'}
@@ -3370,6 +3371,17 @@ $('brec').onclick=function(){
   var b=$('brec');
   if(!b.dataset.seguro){b.dataset.seguro='1';b.textContent='¿Seguro? tocá de nuevo';setTimeout(function(){if(b.isConnected){delete b.dataset.seguro;b.textContent='Reconstrucción completa'}},4000);return}
   delete b.dataset.seguro;b.textContent='Reconstrucción completa';pedirActualizacionEchu('completa');
+};
+// v252 (ECHU 7.67): cancelar la actualización en curso (se toca dos veces, como la Reconstrucción).
+$('bcanc').onclick=function(){
+  var b=$('bcanc');
+  if(!b.dataset.seguro){b.dataset.seguro='1';b.textContent='¿Cancelar? tocá de nuevo';setTimeout(function(){if(b.isConnected){delete b.dataset.seguro;b.textContent='Cancelar actualización'}},4000);return}
+  delete b.dataset.seguro;b.textContent='Cancelar actualización';b.disabled=true;$('echumsg').textContent='Cancelando…';
+  api('cancelar_actualizacion').then(function(r){
+    window.__echuCorria=false;
+    $('echumsg').innerHTML=r.cancelada?'<b>Cancelada.</b> El paso que estaba corriendo termina solo (unos minutos) y no sigue. Los datos son los de la última actualización; podés tocar Actualizar de nuevo.':'No había ninguna actualización en curso.';
+    pintarEstadoEchu(r.estado);
+  }).catch(function(err){b.disabled=false;$('echumsg').innerHTML='<b class="neg">'+esc(/desconocida/i.test(err.message)?'Se puede cuando ECHU esté en la versión 7.67.':err.message)+'</b>'});
 };
 document.querySelector('nav button[data-tab="ajustes"]').addEventListener('click',cargarEstadoEchu);
 /* ---------------- v67: ARMAR PEDIDO (varios productos con un presupuesto) ---------------- */

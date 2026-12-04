@@ -2357,3 +2357,26 @@ test('v251: en Contabilidad › IVA cada factura muestra su importe (y el IVA ab
     assert.deepEqual(errores, []);
   } finally { delete DATOS.compras_excel; await ctx.close(); }
 });
+
+test('v252 (ECHU 7.67): Ajustes › Cancelar actualización: solo se ve mientras ECHU actualiza y se toca dos veces', async () => {
+  const antes = DATOS.estado_echu; let llamadas = 0;
+  DATOS.estado_echu = Object.assign({}, antes, {enCurso: true, estado: 'EN PROCESO', pct: 40, detalle: '40% · faltan 12 min'});
+  DATOS.cancelar_actualizacion = () => { llamadas++; return {cancelada: true, estado: Object.assign({}, antes, {enCurso: false, estado: 'CANCELADA'})}; };
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.evaluate(() => { irA('ajustes'); cargarEstadoEchu(); });
+    await page.locator('#bcanc:not(.oculto)').waitFor();
+    assert.equal(await page.locator('#bact').isDisabled(), true);
+    await page.click('#bcanc');
+    assert.equal(await page.locator('#bcanc').innerText(), '¿Cancelar? tocá de nuevo');
+    assert.equal(llamadas, 0, 'el primer toque no cancela');
+    await page.click('#bcanc');
+    await page.locator('#echumsg', {hasText: 'Cancelada'}).waitFor();
+    assert.equal(llamadas, 1);
+    assert.equal(await page.locator('#bcanc').isVisible(), false);
+    assert.equal(await page.locator('#bact').isDisabled(), false);
+    assert.match(await page.locator('#echuest').innerText(), /CANCELADA/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.estado_echu = antes; delete DATOS.cancelar_actualizacion; }
+});
