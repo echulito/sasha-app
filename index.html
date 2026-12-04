@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=248;
+var APP_V=249;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -437,7 +437,7 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
     <div class="card" id="sprop" style="margin-top:12px">
       <h2>Órdenes de compra</h2>
       <div class="note solo-consulta" style="margin-top:0">Tus órdenes de compra guardadas, con su número. Las podés bajar en PDF, editar o borrar.</div>
-      <div class="note solo-completo" style="margin-top:0">Las órdenes guardadas que todavía no pediste, con su número. Cuando la pidas, tocá <b>✔ La pedí</b> (o tildá “¿Se pidió?” en la planilla): pasa a <b>Seguimientos</b>. Si antes de pedirla cambia la lista de ese proveedor y el costo del producto cambia (sube o baja) o ya no está, la orden se anula sola.</div>
+      <div class="note solo-completo" style="margin-top:0">Las órdenes guardadas que todavía no pediste, con su número. Cuando la pidas, tocá <b>✔ La pedí</b> (o tildá “¿Se pidió?” en la planilla): pasa a <b>Seguimiento de ofertas</b>. Si antes de pedirla cambia la lista de ese proveedor y el costo del producto cambia (sube o baja) o ya no está, la orden se anula sola; y si pasan 45 días sin que llegue, también.</div>
       <input id="pbus" type="search" placeholder="Buscar orden: N° (ej. 7), fecha (21/10), producto, código…" autocomplete="off" style="margin:8px 0 4px">
       <div id="pbusinfo" class="note" style="margin:0 0 4px"></div>
       <button class="btn sec" id="tprop" style="width:100%;margin:4px 0">Mostrar órdenes</button>
@@ -445,9 +445,9 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
       <div id="lanul"></div>
     </div>
     <div class="card solo-completo" id="sseg" style="margin-top:12px">
-      <h2>Seguimientos (compras pedidas)</h2>
+      <h2>Seguimiento de ofertas</h2>
       <div class="note" style="margin-top:0">Desde que la compra entra en los movimientos de stock, ECHU cuenta cuántas se vendieron, en cuántos días, cuánto ganaste y si se cumplió el objetivo. El buscador de arriba también busca acá.</div>
-      <button class="btn sec" id="tseg" style="width:100%;margin:4px 0">Mostrar seguimientos</button>
+      <button class="btn sec" id="tseg" style="width:100%;margin:4px 0">Mostrar seguimiento de ofertas</button>
       <div id="lseg" class="note">Cargando…</div>
     </div>
   </section>
@@ -829,6 +829,10 @@ function iniBoton(a){
   // v239 (ECHU 7.48): tareas de Echulito sin precio de la competencia: se buscan a mano y se pega el link.
   if(a.ir==='sincomp')return '<button class="btn" data-sincomp="1">Buscar a mano</button><div data-sincompbox></div>';
   // v248 (ECHU 7.58, punto 11): completar los datos de los proveedores, uno por uno.
+  // v249 (ECHU 7.59, punto 22): una oferta que terminó: el PDF con el resultado.
+  if(a.ir==='segpdf')return '<button class="btn" data-segpdf="'+esc(a.id||'')+'">Bajar PDF del resultado</button><button class="btn sec" data-segvisto="'+esc(a.id||'')+'">Ya lo vi</button><div class="note oculto" data-segmsg></div>';
+  // v249 (punto 19): el resumen del mes pasado.
+  if(a.ir==='resumenmes')return '<button class="btn" data-respdf="'+esc(a.mes||'')+'">Bajar PDF del resumen</button><button class="btn sec" data-resvisto="'+esc(a.mes||'')+'">Ya lo vi</button><div class="note oculto" data-resmsg></div>';
   if(a.ir==='provdatos')return '<button class="btn" data-provdatos="1">Actualizar datos de proveedores</button><div data-provbox></div>';
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
@@ -845,11 +849,12 @@ function pintarInicio(){
   if(INI_ERR)h+='<div class="card"><b class="neg">No se pudieron traer los avisos.</b> <span class="note">'+esc(INI_ERR)+'</span></div>';
   else if(!INI)h+='<div class="cargando">Buscando lo que hay que resolver…</div>';
   else{
-    var av=INI.avisos||[];
+    var av=(INI.avisos||[]).slice();
+    var rm=INI.resumenMes;if(rm&&rm.filas)av.unshift(iniAvisoResumen(rm));
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'?'≡':a.ir==='segpdf'?'%':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
@@ -874,6 +879,10 @@ function pintarInicio(){
   }});
   el.querySelectorAll('[data-sincomp]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();scAbrir(b)}});
   el.querySelectorAll('[data-provdatos]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();pdAbrir(b)}});
+  el.querySelectorAll('[data-segpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'seg_pdf',{id:b.dataset.segpdf},'[data-segmsg]')}});
+  el.querySelectorAll('[data-respdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'resumen_mes_pdf',{mes:b.dataset.respdf},'[data-resmsg]')}});
+  el.querySelectorAll('[data-segvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('seg_visto',{id:b.dataset.segvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
+  el.querySelectorAll('[data-resvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('resumen_mes_visto',{mes:b.dataset.resvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
 }
@@ -952,6 +961,29 @@ function pdPintar(box){
     api('prov_datos_guardar',{datos:JSON.stringify(d)}).then(function(){PD.i++;pdPintar(box)})
       .catch(function(e){b.disabled=false;b.textContent='Guardar y seguir';var m=$('pdmsg');m.classList.remove('oculto');m.className='note neg';m.textContent=e.message});
   };
+}
+// v249 (ECHU 7.59): el resumen del mes pasado como un aviso más (corto arriba; el desglose va en el PDF).
+function iniAvisoResumen(r){
+  var f=function(k){return (r.filas||[]).filter(function(x){return x.clave===k})[0]||{}},v=function(x){return x.pct===null||x.pct===undefined?'':' ('+(x.pct>0?'+':'')+String(Math.round(x.pct*1000)/10).replace('.',',')+'%)'};
+  var fa=f('fact'),ga=f('ganancia'),ma=f('margen');
+  return {nivel:r.alcanzo===false?'rojo':'azul',ir:'resumenmes',mes:r.clave,titulo:'Resumen de '+r.mes,
+    detalle:'Facturaste '+(fa.valor!=null?pesos(fa.valor):'-')+v(fa)+' · margen '+(ma.valor!=null?pct(ma.valor):'-')+(r.alcanzo===false?' (no alcanzó)':r.alcanzo?' (alcanzó)':'')+
+      ' · '+(ga.valor!=null?(ga.valor>=0?'ganaste ':'perdiste ')+pesos(Math.abs(ga.valor)):'')+'. El detalle, comparado con '+r.anterior+', en el PDF.'};
+}
+// v249 (punto 7): cualquier PDF que arma ECHU queda con la barra de Abrir / imprimir, Compartir (WhatsApp) y Guardar.
+function iniPdfApi(b,accion,params,sel){
+  var msg=b.parentNode.querySelector(sel),t=b.textContent;b.disabled=true;b.textContent='Armando el PDF…';if(msg)msg.classList.add('oculto');
+  api(accion,params).then(function(d){
+    var bin=atob(d.base64),arr=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    ULT_PDF={bytes:arr,nombre:d.nombre||'informe.pdf'};b.disabled=false;b.textContent=t;compartirPDF();
+  }).catch(function(e){b.disabled=false;b.textContent=t;if(msg){msg.classList.remove('oculto');msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'}});
+}
+function pdfDeDrive(url,b){
+  var t=b?b.textContent:'';if(b){b.disabled=true;b.textContent='Bajando el PDF…'}
+  api('pdf_bytes',{url:url}).then(function(d){
+    var bin=atob(d.base64),arr=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
+    ULT_PDF={bytes:arr,nombre:d.nombre||'cambios de precios.pdf'};if(b){b.disabled=false;b.textContent=t}compartirPDF();
+  }).catch(function(){if(b){b.disabled=false;b.textContent=t}window.open(url,'_blank','noopener')});
 }
 // v227 (ECHU 7.32): arma el PDF de OFERTAS y lo deja para abrir, compartir o guardar (igual que el de la simulación).
 function iniPdfOfertas(b){
@@ -1342,7 +1374,7 @@ function agDetalle(id){
             (!bien&&p.detalle?'<br><span class="neg">'+esc(p.detalle)+'</span>':'')+'</span></span><span class="chip '+(bien?'v':/^Error/.test(p.resultado)?'r':'c')+'">'+esc(p.resultado)+'</span></div>'}).join('')||'<div class="note">Sin productos anotados.</div>';
     }else h=agLista({estado:x.estado,pasos:x.pasos||{}});
     el.innerHTML=h;
-    el.querySelectorAll('[data-pdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();window.open(b.dataset.pdf,'_blank','noopener')}});
+    el.querySelectorAll('[data-pdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();pdfDeDrive(b.dataset.pdf,b)}});   // v249
   }).catch(function(e){el.innerHTML='<div class="note neg">'+esc(e.message)+'</div>'});
 }
 function agCancelar(id,estado){
@@ -1433,7 +1465,7 @@ function agCosPintar(d){
         :u.ok&&u.ok>0?'<div class="btns"><button class="btn sec" id="agcosarmar" onclick="agCosArmarPdf(\''+esc(u.id)+'\')">Armar PDF de cambios de precios</button></div>':'');
   }
   $('agcosorden').innerHTML=h;
-  var pdf=$('agcospdf');if(pdf)pdf.onclick=function(){window.open(pdf.dataset.url,'_blank','noopener')};
+  var pdf=$('agcospdf');if(pdf)pdf.onclick=function(){pdfDeDrive(pdf.dataset.url,pdf)};   // v249
   var g=c.prog||{};
   if(document.activeElement!==$('agcosdesde'))$('agcosdesde').value=g.desde||'01:00';
   if(document.activeElement!==$('agcoshasta'))$('agcoshasta').value=g.hasta||'09:00';
@@ -2620,7 +2652,7 @@ function pdfBarra(){
     b.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:9999;background:var(--card,#fff);border:1px solid var(--linea,#dde3ea);border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:10px 12px';
     document.body.appendChild(b)}
   b.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">PDF listo · '+esc(ULT_PDF.nombre)+'</b><button class="lnk" id="pdfcerrar" aria-label="Cerrar">✕</button></div>'+
-    '<div class="btns" style="margin-top:8px"><button class="btn" id="pdfabrir">Abrir / imprimir</button><button class="btn sec" id="pdfcomp">Compartir</button><button class="btn sec" id="pdfguardar">Guardar</button></div>';
+    '<div class="btns" style="margin-top:8px"><button class="btn" id="pdfabrir">Abrir / imprimir</button><button class="btn sec" id="pdfcomp">Compartir (WhatsApp)</button><button class="btn sec" id="pdfguardar">Guardar</button></div>';
   $('pdfcerrar').onclick=function(){b.remove()};
   $('pdfabrir').onclick=function(){var url=URL.createObjectURL(new Blob([ULT_PDF.bytes],{type:'application/pdf'}));var w=window.open(url,'_blank');if(!w)bajarArchivo(ULT_PDF.bytes,ULT_PDF.nombre)};
   $('pdfguardar').onclick=function(){bajarArchivo(ULT_PDF.bytes,ULT_PDF.nombre)};
@@ -2782,7 +2814,7 @@ function armarPDFDesde(f,id){
         D.fila('Proyección de ventas',f.proy.toFixed(1).replace('.',',')+' u.');D.fila('Ganancia proyectada',$f(f.ganProy),f.ganProy<0);
         var falta=Math.max(0,f.objU-f.proy);D.fila('¿Se cumple el objetivo?',falta>0?'NO: faltan '+Math.ceil(falta)+' u.':'SÍ',falta>0);
         if(falta>0)D.fila('Plata parada si no se vende',$f(falta*f.c),true);}
-      D.sub('');D.parrafo('Seguimiento: queda en ECHU (SEGUIMIENTO DE COMPRAS Y PROPUESTAS) y en Gestión de Compras 2026. Si antes de pedirla cambia la lista del proveedor y el producto sube, la orden se anula sola. Cuando la pidas, tocá "La pedí" en la app (o tildá "¿Se pidió?"): desde que la compra entra en los movimientos de stock, ECHU cuenta cuántas se vendieron y en cuántos días.');
+      D.sub('');D.parrafo('Seguimiento: queda en ECHU (SEGUIMIENTO DE OFERTAS) y en Gestión de Compras 2026. Si antes de pedirla cambia la lista del proveedor y el producto sube, la orden se anula sola. Cuando la pidas, tocá "La pedí" en la app (o tildá "¿Se pidió?"): desde que la compra entra en los movimientos de stock, ECHU cuenta cuántas se vendieron y en cuántos días.');
     });
   });
 }
@@ -3003,14 +3035,14 @@ function pintarOrdenes(){
     return f.length;
   };
   var a=lista('prop','lprop','tprop','No hay órdenes de compra sin pedir. Guardá una simulación (o bajá el PDF) y queda acá con su número.','órdenes');
-  var b=lista('seg','lseg','tseg','Todavía no hay compras pedidas. Cuando pidas una orden de compra, tocá <b>✔ La pedí</b>.','seguimientos');
+  var b=lista('seg','lseg','tseg','Todavía no hay compras pedidas. Cuando pidas una orden de compra, tocá <b>✔ La pedí</b>.','seguimiento de ofertas');
   $('pbusinfo').textContent=q?('Encontradas: '+a+' sin pedir y '+b+' en seguimiento.'):'';
 }
 $('pbus').addEventListener('input',pintarOrdenes);
 ['prop','seg'].forEach(function(k){$('t'+k).addEventListener('click',function(){ORD_VER[k]=!ORD_VER[k];try{localStorage.setItem('sasha_ord_ver',JSON.stringify(ORD_VER))}catch(e){}pintarOrdenes()})});
 function marcarPedida(i,valor,btn){
   var x=PROPS[i]; if(!x)return; if(btn)btn.disabled=true;
-  $('pmsg'+i).textContent=valor?'Pasando a Seguimientos…':'Volviendo a Órdenes de compra…';
+  $('pmsg'+i).textContent=valor?'Pasando a Seguimiento de ofertas…':'Volviendo a Órdenes de compra…';
   api('marcar_pedido',{id:x.id,pedido:valor?1:0}).then(function(){cargarPropuestas()})
     .catch(function(e){$('pmsg'+i).innerHTML=/Acci/i.test(e.message)?'<b class="neg">Actualizá ECHU a la versión 5.46 (Nueva versión).</b>':'<b class="neg">'+esc(e.message)+'</b>';if(btn)btn.disabled=false});
 }
@@ -3547,7 +3579,7 @@ function armarPDFPedido(f){
       D.seccion('Para cargar en el sistema');
       if(!cargar.length)D.parrafo('Nada para cargar: mismos proveedores y costos que en el sistema (o productos de una cabecera, que solo se informan).');
       cargar.forEach(function(x){D.fila(x.producto.slice(0,48),'cód. '+x.codigo);D.parrafo(x.queCargar)});
-      D.sub('');D.parrafo('Seguimiento: cada producto queda en ECHU (SEGUIMIENTO DE COMPRAS Y PROPUESTAS) y en Gestión de Compras 2026 (el pedido en una fila y sus productos agrupados). Cuando lo pidas, tocá "Lo pedí" en la app.');
+      D.sub('');D.parrafo('Seguimiento: cada producto queda en ECHU (SEGUIMIENTO DE OFERTAS) y en Gestión de Compras 2026 (el pedido en una fila y sus productos agrupados). Cuando lo pidas, tocá "Lo pedí" en la app.');
     });
   });
 }
@@ -3603,7 +3635,7 @@ function sumarOtrosAlPedido(){
   }).catch(function(e){if(btn)btn.disabled=false;$('ppdfmsg').innerHTML='<b class="neg">'+esc(e.message)+'</b>'});
 }
 function marcarPedidoGrupo(o,valor,btn){
-  if(btn)btn.disabled=true;$('pmsgG'+o).textContent='Pasando a Seguimientos…';
+  if(btn)btn.disabled=true;$('pmsgG'+o).textContent='Pasando a Seguimiento de ofertas…';
   api('marcar_pedido_grupo',{orden:o,pedido:valor?1:0}).then(function(){cargarPropuestas()})
     .catch(function(e){$('pmsgG'+o).innerHTML='<b class="neg">'+esc(e.message)+'</b>';if(btn)btn.disabled=false});
 }

@@ -1494,7 +1494,15 @@ test('v170: Cambiar precios en Civil: desde Inicio, en vivo con Detener, el PDF 
     await page.locator('#agcosorden', {hasText: 'Última vez'}).waitFor();
     assert.match(await page.locator('#agcosorden').innerText(), /3 cambios de precios en el PDF/);
     await page.evaluate(() => { window.__abiertos = []; window.open = u => { window.__abiertos.push(u); return null; }; });
+    // v249 (punto 7): el PDF se baja directo (barra con Abrir / imprimir, Compartir y Guardar); sin ECHU 7.59, se abre el link.
+    DATOS.pdf_bytes = p => ({base64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'), nombre: 'CAMBIOS DE PRECIOS 17-11.pdf', url: p.url});
     await page.click('#agcospdf');
+    await page.locator('#pdfbarra', {hasText: 'CAMBIOS DE PRECIOS 17-11.pdf'}).waitFor();
+    await page.click('#pdfcerrar');
+    delete DATOS.pdf_bytes;
+    await page.evaluate(() => { window.__abiertos = []; });
+    await page.click('#agcospdf');
+    for (let i = 0; i < 20; i++) { if ((await page.evaluate(() => window.__abiertos.length))) break; await new Promise(r => setTimeout(r, 100)); }
     assert.deepEqual(await page.evaluate(() => window.__abiertos), ['https://drive.google.com/file/d/PDF/view']);
     assert.match(await page.locator('#aghist').innerText(), /Cambios de precios[\s\S]*2 cambiados/);
     assert.equal(await page.locator('#agrep').isDisabled(), false);
@@ -2229,4 +2237,37 @@ test('v248 (ECHU 7.58): actualizar datos de proveedores desde Inicio, uno por un
     assert.deepEqual(q, [38, 36, 7]);
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.prov_datos; delete DATOS.prov_datos_guardar; }
+});
+
+test('v249 (ECHU 7.59): resumen del mes y oferta terminada en Inicio, con PDF; el PDF de cambios de precios se baja directo', async () => {
+  const antes = DATOS.inicio.avisos, antesR = DATOS.inicio.resumenMes, pedidos = [];
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64');
+  DATOS.inicio.avisos = [{nivel: 'azul', ir: 'segpdf', id: 'S1', titulo: 'Terminó la oferta: NOSOTRAS PROT.MAMARIOS X 24 UN', detalle: 'Funcionó: vendió 6 de 6 u. en 20 días.'}].concat(antes || []);
+  DATOS.inicio.resumenMes = {mes: 'noviembre 2026', anterior: 'octubre 2026', clave: '2026-11', alcanzo: true, filas: [
+    {clave: 'fact', valor: 26000000, pct: 0.083}, {clave: 'margen', valor: 0.4, pct: -0.04}, {clave: 'ganancia', valor: 2760000, pct: 0.1}]};
+  DATOS.seg_pdf = p => { pedidos.push(['seg', p.id]); return {base64: pdf, nombre: 'Resultado oferta 51113.pdf'}; };
+  DATOS.resumen_mes_pdf = p => { pedidos.push(['res', p.mes]); return {base64: pdf, nombre: 'Resumen noviembre 2026.pdf'}; };
+  DATOS.seg_visto = p => { pedidos.push(['visto', p.id]); return {ok: 1}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-respdf]').waitFor();
+    const t = await page.locator('#inicio').innerText();
+    assert.match(t, /Resumen de noviembre 2026/);
+    assert.match(t, /Facturaste \$\s?26\.000\.000 \(\+8,3%\) · margen 40(,0)?% \(alcanzó\) · ganaste \$\s?2\.760\.000/);
+    assert.match(t, /Terminó la oferta: NOSOTRAS/);
+    await page.click('[data-respdf]');
+    await page.locator('#pdfbarra', {hasText: 'Resumen noviembre 2026.pdf'}).waitFor();
+    assert.match(await page.locator('#pdfbarra').innerText(), /Abrir \/ imprimir\s*Compartir \(WhatsApp\)\s*Guardar/);
+    await page.click('#pdfcerrar');
+    await page.click('[data-segpdf="S1"]');
+    await page.locator('#pdfbarra', {hasText: 'Resultado oferta 51113.pdf'}).waitFor();
+    await page.click('#pdfcerrar');
+    await page.click('[data-segvisto="S1"]');
+    for (let i = 0; i < 20 && !pedidos.some(p => p[0] === 'visto'); i++) await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual(pedidos.slice(0, 3), [['res', '2026-11'], ['seg', 'S1'], ['visto', 'S1']]);
+    assert.deepEqual(errores, []);
+  } finally {
+    await ctx.close(); DATOS.inicio.avisos = antes; if (antesR === undefined) delete DATOS.inicio.resumenMes; else DATOS.inicio.resumenMes = antesR;
+    delete DATOS.seg_pdf; delete DATOS.resumen_mes_pdf; delete DATOS.seg_visto;
+  }
 });
