@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=247;
+var APP_V=248;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -828,6 +828,8 @@ function iniBoton(a){
   if(a.ir==='transf')return '<button class="btn" data-transf="'+esc(a.id||'')+'">Ya hice la transferencia</button><div class="note oculto" data-transfmsg></div>';
   // v239 (ECHU 7.48): tareas de Echulito sin precio de la competencia: se buscan a mano y se pega el link.
   if(a.ir==='sincomp')return '<button class="btn" data-sincomp="1">Buscar a mano</button><div data-sincompbox></div>';
+  // v248 (ECHU 7.58, punto 11): completar los datos de los proveedores, uno por uno.
+  if(a.ir==='provdatos')return '<button class="btn" data-provdatos="1">Actualizar datos de proveedores</button><div data-provbox></div>';
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
 }
@@ -847,7 +849,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
@@ -871,6 +873,7 @@ function pintarInicio(){
       .catch(function(e){b.disabled=false;b.textContent='Ya hice la transferencia';msg.textContent=e.message;msg.classList.remove('oculto')});
   }});
   el.querySelectorAll('[data-sincomp]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();scAbrir(b)}});
+  el.querySelectorAll('[data-provdatos]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();pdAbrir(b)}});
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
 }
@@ -908,6 +911,47 @@ function scGuardar(g){
     if(r&&r.encontrado){msg.className='note pos';msg.textContent='✓ '+pesos(r.min)+(r.tienda?' en '+r.tienda:'')+'. Quedó guardado y cargado en la tarea.';inp.value=''}
     else msg.textContent=(r&&r.mensaje)||((r&&r.yaEstaba?'Ese link ya estaba cargado':'Quedó guardado')+', pero con ese link no apareció un precio con stock. Revisá que sea la página del producto.');
   }).catch(function(e){g.disabled=false;g.textContent='Guardar';msg.className='note neg';msg.textContent=e.message});
+}
+// v248 (ECHU 7.58, puntos 3, 10 y 11): datos de cada proveedor, de a uno: bulto o surtido, pedido mínimo, qué día llega
+// según el día que pedís, forma de pago, contacto y envío (que va a gastos generales).
+var PD={lista:[],i:0},PROVDAT={};
+var PD_DIAS=['LUN','MAR','MIE','JUE','VIE','SAB'];
+function pdAbrir(b){
+  var box=b.parentNode.querySelector('[data-provbox]');if(!box)return;
+  if(box.dataset.abierto){box.innerHTML='';delete box.dataset.abierto;b.textContent='Actualizar datos de proveedores';return}
+  box.dataset.abierto='1';b.textContent='Cerrar';box.innerHTML='<div class="note">Buscando los proveedores…</div>';
+  box.onclick=function(ev){ev.stopPropagation()};
+  api('prov_datos',{}).then(function(d){PD.lista=((d&&d.lista)||[]).filter(function(x){return x.faltan.length});PD.i=0;pdPintar(box)})
+    .catch(function(e){box.innerHTML='<div class="note neg">'+esc(/ACCION|no conoce|desconocida/i.test(e.message)?'Se ve cuando ECHU esté en la versión 7.58.':e.message)+'</div>'});
+}
+function pdSel(nombre,val){return '<select data-pd="'+nombre+'"><option value=""></option>'+PD_DIAS.map(function(d){return '<option'+(d===val?' selected':'')+'>'+d+'</option>'}).join('')+'</select>'}
+function pdFilaCal(a,b){return '<div class="pdcal" style="display:flex;gap:6px;align-items:center;margin-top:4px">Si pedís el '+pdSel('pide',a)+' llega el '+pdSel('llega',b)+'</div>'}
+function pdPintar(box){
+  if(PD.i>=PD.lista.length){box.innerHTML='<div class="note pos">✓ Listo: no quedan proveedores con datos para completar.</div>';cargarInicio();return}
+  var x=PD.lista[PD.i],cal=(x.calendario||'').split(/[;\n]+/).map(function(t){return t.split('>')}).filter(function(p){return p.length===2});
+  var pagos=['Contado','Transferencia','Cheque','Tarjeta'],ya=(x.pago||'').toUpperCase();
+  box.innerHTML='<div class="card" style="margin-top:8px"><div class="chico">'+(PD.i+1)+' de '+PD.lista.length+' · falta: '+esc(x.faltan.join(', '))+'</div><b>'+esc(x.nombre)+'</b>'+
+    '<div class="lbl" style="margin-top:8px">¿Vende por bulto cerrado o surtido?</div>'+
+    '<label><input type="radio" name="pdv" value="BULTO"'+(x.vende==='BULTO'?' checked':'')+'> Bulto cerrado</label> &nbsp; <label><input type="radio" name="pdv" value="SURTIDO"'+(x.vende==='SURTIDO'?' checked':'')+'> Surtido (de a una)</label>'+
+    '<div class="lbl" style="margin-top:8px">Pedido mínimo</div><div style="display:flex;gap:8px;align-items:center"><input id="pdmin" type="number" inputmode="numeric" placeholder="$" value="'+(x.minimo||'')+'" style="max-width:140px"><label><input type="checkbox" id="pdsin"'+(x.sinMinimo?' checked':'')+'> Sin pedido mínimo</label></div>'+
+    '<div class="lbl" style="margin-top:8px">¿Cuándo llega?</div><div id="pdcals">'+(cal.length?cal.map(function(p){return pdFilaCal(p[0].trim(),p[1].trim())}).join(''):pdFilaCal('',''))+'</div>'+
+    '<a href="#" id="pdmas">+ otro día de pedido</a><div style="margin-top:4px">o tarda <input id="pdtiempo" type="text" placeholder="ej. 3 días" value="'+esc(x.tiempo||'')+'" style="max-width:110px"></div>'+
+    '<div class="lbl" style="margin-top:8px">Forma de pago</div>'+pagos.map(function(t){return '<label style="margin-right:10px"><input type="checkbox" data-pdpago="'+t+'"'+(ya.indexOf(t.toUpperCase())>=0?' checked':'')+'> '+t+'</label>'}).join('')+
+    '<div class="lbl" style="margin-top:8px">Contacto</div><input id="pdmail" type="email" placeholder="Mail" value="'+esc(x.mail||'')+'"><input id="pdtel" type="tel" placeholder="Teléfono" value="'+esc(x.telefono||'')+'" style="margin-top:4px"><input id="pdwsp" type="tel" placeholder="WhatsApp" value="'+esc(x.whatsapp||'')+'" style="margin-top:4px">'+
+    '<div class="lbl" style="margin-top:8px">Costo de envío por pedido</div><input id="pdenv" type="number" inputmode="numeric" placeholder="$ (vacío si no cobra)" value="'+(x.envio||'')+'" style="max-width:180px"><div class="note">Va a gastos generales: no se suma al costo de los productos.</div>'+
+    '<div class="btns"><button class="btn" id="pdok">Guardar y seguir</button><button class="btn sec" id="pdsalta">Saltear</button></div><div class="note oculto" id="pdmsg"></div></div>';
+  $('pdmas').onclick=function(ev){ev.preventDefault();$('pdcals').insertAdjacentHTML('beforeend',pdFilaCal('',''))};
+  $('pdsalta').onclick=function(){PD.i++;pdPintar(box)};
+  $('pdok').onclick=function(){
+    var v=box.querySelector('input[name="pdv"]:checked'),cals=[];
+    box.querySelectorAll('.pdcal').forEach(function(f){var a=f.querySelector('[data-pd="pide"]').value,b=f.querySelector('[data-pd="llega"]').value;if(a&&b)cals.push(a+'>'+b)});
+    var pg=[];box.querySelectorAll('[data-pdpago]').forEach(function(c){if(c.checked)pg.push(c.dataset.pdpago)});
+    var d={proveedor:x.nombre,vende:v?v.value:'',sinMinimo:$('pdsin').checked,minimo:$('pdmin').value,calendario:cals.join('; '),tiempo:$('pdtiempo').value.trim(),
+      pago:pg.join(', '),mail:$('pdmail').value.trim(),telefono:$('pdtel').value.trim(),whatsapp:$('pdwsp').value.trim(),envio:$('pdenv').value};
+    var b=$('pdok');b.disabled=true;b.textContent='Guardando…';
+    api('prov_datos_guardar',{datos:JSON.stringify(d)}).then(function(){PD.i++;pdPintar(box)})
+      .catch(function(e){b.disabled=false;b.textContent='Guardar y seguir';var m=$('pdmsg');m.classList.remove('oculto');m.className='note neg';m.textContent=e.message});
+  };
 }
 // v227 (ECHU 7.32): arma el PDF de OFERTAS y lo deja para abrir, compartir o guardar (igual que el de la simulación).
 function iniPdfOfertas(b){
@@ -3299,6 +3343,7 @@ function cargarCandidatos(forzar,prov){
   $('pnota').textContent=prov?'Buscando '+(PMB?'dónde '+prov+' es el más barato':'lo que falta de '+prov)+'… (puede tardar unos segundos)':'Buscando los productos para pedir…';
   var pr=api('candidatos_pedido',prov?{proveedor:prov,masBarato:PMB?1:0}:{}).then(function(r){
     r=r||{lista:[]};
+    if(r.proveedoresDatos)Object.keys(r.proveedoresDatos).forEach(function(k){PROVDAT[k]=r.proveedoresDatos[k]});
     if(prov){CANDP[kp]=r}else{CANDCARGANDO=null;CAND=r;
       var sel=$('pprov').value, L=(r.proveedores&&r.proveedores.length)?r.proveedores:Object.keys((r.lista||[]).reduce(function(a,x){a[x.proveedor]=1;return a},{})).sort();
       $('pprov').innerHTML='<option value="">Todos (mejor precio)</option>'+L.map(function(p){return '<option value="'+esc(p)+'">'+esc(p)+'</option>'}).join('');
@@ -3324,7 +3369,11 @@ document.querySelectorAll('#pmodo button').forEach(function(b){b.onclick=functio
 // abarca muchos productos y no se va todo el presupuesto en uno o dos.
 function metaPedido(x,dias){
   if(!(dias>0))return x.cantidad;
-  return Math.max(0,Math.ceil((x.ventaMensual||0)/30*dias-Math.max(0,x.stock||0)));
+  // v248: los que se agotaron piden un poco más (para medir la venta real) y con proveedor por bulto, bultos cerrados.
+  var q=Math.max(0,Math.ceil((x.ventaMensual||0)/30*dias-Math.max(0,x.stock||0)));
+  if(q>0&&x.pruebaExtra>0)q+=x.pruebaExtra;
+  if(q>0&&x.bulto>1)q=Math.ceil(q/x.bulto)*x.bulto;
+  return q;
 }
 function llenarPedido(ped,resto,lista){
   var dias=ped.dias||0, porCod={};ped.items.forEach(function(x){porCod[x.codigo]=x});
@@ -3381,7 +3430,11 @@ function pintarTotalesPedido(){
     '<div class="note" style="margin:0">'+(pasa?'<b class="neg">Te pasás '+pesos(T.total-pres)+' del presupuesto.</b>':'Queda '+pesos(pres-T.total)+' del presupuesto.')+'</div>':
     (PED.manual?'<div class="note" style="margin:6px 0 0">Elegidos: '+T.n+' de '+PED.items.length+'.</div>':''));
   var porProv={};PED.items.forEach(function(x){porProv[x.proveedor]=(porProv[x.proveedor]||0)+x.cant*x.costo});
-  document.querySelectorAll('[data-psub]').forEach(function(el){el.textContent=pesos(porProv[el.dataset.psub]||0)});
+  // v248 (ECHU 7.58, punto 11): al lado del subtotal, el pedido mínimo del proveedor (y cuánto falta).
+  document.querySelectorAll('[data-psub]').forEach(function(el){var sub=porProv[el.dataset.psub]||0,dp=PROVDAT[el.dataset.psub];
+    var t=pesos(sub);if(dp&&dp.minimo>0)t+=sub>=dp.minimo?' · mínimo '+pesos(dp.minimo)+' ✓':' · faltan '+pesos(dp.minimo-sub)+' para el mínimo';
+    if(dp&&dp.llega)t+=' · '+dp.llega;if(dp&&dp.envio>0)t+=' · envío '+pesos(dp.envio)+' (gasto general)';
+    el.textContent=t;el.className=dp&&dp.minimo>0&&sub<dp.minimo?'neg':''});
   PED.items.forEach(function(x,i){var el=$('psub'+i);if(el)el.textContent=pesos(x.cant*x.costo)});
   var cambio=PED.orden&&PED.firmaGuardada&&PED.firmaGuardada!==firmaPed();
   $('pguardado').innerHTML=PED.orden?(cambio?'<div class="eval bajo" style="margin:8px 0 0">Cambiaste el pedido: al guardar o bajar el PDF se reemplaza la orden N° '+esc(PED.orden)+'.</div>':'<div class="eval ok" style="margin:8px 0 0">Guardado como <b>orden de compra N° '+esc(PED.orden)+'</b>. Lo ves abajo, en Órdenes de compra.</div>'):'';
@@ -3404,6 +3457,7 @@ function pintarPedido(){
         (x.stock>0?'stock '+$$(x.stock):'sin stock')+(x.vendidasMes!=null?' · este mes vendió '+$$(x.vendidasMes):'')+(m!==null?' · margen <b>'+pct(m)+'</b>':'')+'</div>'+
         // v68: precio de venta. Sin stock: el que mantiene el margen de hoy con el costo nuevo; con stock, el de hoy.
         (x.cambiaPrecio?'<div class="rk">Precio de venta <b>'+pesos(x.precio)+'</b> (hoy '+pesos(x.precioHoy)+') · '+esc(x.motivoPrecio||'')+'</div>':'')+
+        (x.prueba?'<div class="rk" style="color:#b06000">'+esc(x.prueba)+'</div>':'')+(x.bultoNota?'<div class="rk">'+esc(x.bultoNota)+'</div>':'')+
         (x.compara==='barato'?'<div class="rk"><span class="pos">Más barato que '+esc(x.compDonde)+' ('+pesos2(x.compCosto)+')</span></div>':
           x.compara==='caro'?'<div class="rk"><span class="neg">Más caro que '+esc(x.compDonde)+' ('+pesos2(x.compCosto)+'): conviene comprarlo allá</span></div>':
           (x.compara==='igual'?'<div class="rk">Mismo costo que '+esc(x.compDonde)+'</div>':''))+

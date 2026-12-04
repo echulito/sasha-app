@@ -2197,3 +2197,36 @@ test('v246 (ECHU 7.55): gastos pregunta a qué mes corresponde el cambio y arrib
     assert.deepEqual(errores, []);
   } finally { if (antes === undefined) delete DATOS.gastos_guardar; else DATOS.gastos_guardar = antes; await ctx.close(); }
 });
+
+test('v248 (ECHU 7.58): actualizar datos de proveedores desde Inicio, uno por uno; pedido con prueba de demanda y bultos', async () => {
+  const antes = DATOS.inicio.avisos, guardados = [];
+  DATOS.inicio.avisos = [{nivel: 'azul', ir: 'provdatos', titulo: '2 proveedores sin datos', detalle: 'Actualizar datos de proveedores.'}].concat(antes || []);
+  DATOS.prov_datos = () => ({faltan: 2, lista: [
+    {nombre: 'DAI NIPPON', faltan: ['pedido mínimo', 'cuándo entrega'], vende: 'SURTIDO', minimo: 0, sinMinimo: false, calendario: '', tiempo: '', pago: 'Transferencia', mail: '', telefono: '', whatsapp: '', envio: 0},
+    {nombre: 'ROCKET', faltan: ['vende por bulto o surtido'], vende: '', minimo: 100000, sinMinimo: false, calendario: '', tiempo: '', pago: '', mail: '', telefono: '', whatsapp: '', envio: 0}]});
+  DATOS.prov_datos_guardar = p => { guardados.push(JSON.parse(p.datos)); return {lista: [], faltan: 0}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-provdatos]').waitFor();
+    await page.click('[data-provdatos]');
+    await page.locator('#pdok').waitFor();
+    assert.match(await page.locator('[data-provbox]').innerText(), /1 de 2 · falta: pedido mínimo, cuándo entrega\s*DAI NIPPON/);
+    await page.fill('#pdmin', '200000');
+    await page.selectOption('.pdcal [data-pd="pide"]', 'LUN');
+    await page.selectOption('.pdcal [data-pd="llega"]', 'JUE');
+    await page.click('#pdmas');
+    await page.locator('.pdcal').nth(1).locator('[data-pd="pide"]').selectOption('JUE');
+    await page.locator('.pdcal').nth(1).locator('[data-pd="llega"]').selectOption('MAR');
+    await page.fill('#pdenv', '8000');
+    await page.click('#pdok');
+    await page.locator('[data-provbox]', {hasText: '2 de 2'}).waitFor();
+    await page.click('#pdsalta');
+    await page.locator('[data-provbox]', {hasText: 'no quedan proveedores'}).waitFor();
+    assert.equal(guardados.length, 1);
+    const g = guardados[0];
+    assert.deepEqual([g.proveedor, g.vende, g.minimo, g.sinMinimo, g.calendario, g.pago, g.envio], ['DAI NIPPON', 'SURTIDO', '200000', false, 'LUN>JUE; JUE>MAR', 'Transferencia', '8000']);
+    const q = await page.evaluate(() => [metaPedido({ventaMensual: 30, stock: 0, pruebaExtra: 8}, 30), metaPedido({ventaMensual: 30, stock: 0, bulto: 12}, 30), metaPedido({cantidad: 7}, 0)]);
+    assert.deepEqual(q, [38, 36, 7]);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.prov_datos; delete DATOS.prov_datos_guardar; }
+});
