@@ -302,8 +302,8 @@ test('versión de consulta: es la misma app (Resumen, Productos y Simular) sin A
   await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
   assert.equal(await page.evaluate(() => document.body.classList.contains('consulta')), true);
   const visibles = await page.$$eval('#bnav button', bs => bs.filter(b => b.offsetParent).map(b => b.dataset.b));
-  assert.deepEqual(visibles, ['resumen', 'productos', 'admin']);
-  for (const t of visibles.filter(x => x !== 'admin')) { await page.click('#bnav button[data-b="' + t + '"]'); await page.waitForTimeout(300); }
+  assert.deepEqual(visibles, ['resumen', 'productos', 'admin', 'facturas']);
+  for (const t of visibles.filter(x => x !== 'admin' && x !== 'facturas')) { await page.click('#bnav button[data-b="' + t + '"]'); await page.waitForTimeout(300); }
   await page.click('#productos .bcomp button[data-t="simulador"]'); await page.waitForTimeout(300);
   // Con el PIN de consulta no se pide el Inicio (muestra plata y cajas).
   assert.ok(!echu.pedidos.some(p => /"accion":"inicio"|accion=inicio/.test((p.cuerpo || '') + p.url)));
@@ -2294,4 +2294,66 @@ test('v250 (punto 8, modelo A): KPI de Inicio, cada uno contra el mes pasado (im
     assert.match(t, /Ticket promedio\s*\$\s?5\.060\s*mes pasado \$\s?5\.000 ▲ 1,2%\s*415 tickets \(antes 380\) ▲ 9,2%/);
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
+});
+
+test('v251: app de consultas › Facturas: facturas y remitos con número, proveedor e importe; filtra fechas y baja el Excel', async () => {
+  const pedidos = [];
+  DATOS.compras_lista = p => { pedidos.push(['lista', p.desde, p.hasta]);
+    return {desde: p.desde || '2026-11-01', hasta: p.hasta || '2026-11-24', total: 158900, facturas: 2, remitos: 2, items: [
+      {fecha: '2026-11-04', tipoTxt: 'Nota de crédito', letra: 'A', numero: '0001-00000007', proveedor: 'PROVEEDOR UNO', total: -12100, conFactura: false},
+      {fecha: '2026-11-03', tipoTxt: 'Factura', letra: 'A', numero: '00055-00087130', proveedor: 'TREOLAND S.A.', total: 121000, conFactura: false},
+      {fecha: '2026-11-02', tipoTxt: 'Remito', letra: '', numero: '0001-00000055', proveedor: 'PROVEEDOR DOS', total: 50000, conFactura: false},
+      {fecha: '2026-11-01', tipoTxt: 'Remito', letra: '', numero: '0001-00000056', proveedor: 'PROVEEDOR UNO', total: 30000, conFactura: true}]}; };
+  DATOS.compras_excel = p => { pedidos.push(['excel', p.desde, p.hasta]); return {nombre: 'COMPRAS 01.11.2026 AL 24.11.2026.xlsx', b64: Buffer.from('PK prueba').toString('base64'), n: 4}; };
+  const {ctx, page, errores} = await abrir({consulta: true, ruta: '?consulta'});
+  try {
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    await page.click('#bnav button[data-b="facturas"]');
+    await page.locator('#c-fac .cmp').first().waitFor();
+    assert.equal(await page.locator('#bnav button[data-b="facturas"]').getAttribute('class'), 'solo-consulta on');
+    assert.equal(await page.locator('#c-gas').isVisible(), false);
+    const t = await page.locator('#c-fac').innerText();
+    assert.match(t, /Factura A 00055-00087130\s*\$ 121\.000\s*TREOLAND S\.A\. · 03\/11/);
+    assert.match(t, /Nota de crédito A 0001-00000007\s*- \$ 12\.100/);
+    assert.match(t, /Remito 0001-00000056[\s\S]*ya está en su factura/);
+    assert.match(t, /2 facturas · 2 remitos\s*\$ 158\.900/);
+    assert.doesNotMatch(t, /IVA/, 'la app de consultas no ve el IVA');
+    await page.fill('#fqd', '2026-11-10'); await page.dispatchEvent('#fqd', 'change');
+    await page.waitForTimeout(400);
+    assert.deepEqual(pedidos.at(-1).slice(0, 2), ['lista', '2026-11-10']);
+    const bajada = page.waitForEvent('download');
+    await page.click('#fqxls');
+    const d = await bajada;
+    assert.equal(d.suggestedFilename(), 'COMPRAS 01.11.2026 AL 24.11.2026.xlsx');
+    assert.deepEqual(pedidos.at(-1)[0], 'excel');
+    await page.click('#bnav button[data-b="admin"]');
+    await page.locator('#c-gas').waitFor();
+    assert.equal(await page.locator('#c-fac').isVisible(), false);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.compras_lista; delete DATOS.compras_excel; await ctx.close(); }
+});
+
+test('v251: en Contabilidad › IVA cada factura muestra su importe (y el IVA abajo); Excel de compras del mes o de una fecha a otra', async () => {
+  const pedidos = [];
+  DATOS.compras_excel = p => { pedidos.push([p.desde, p.hasta]); return {nombre: 'COMPRAS.xlsx', b64: Buffer.from('PK').toString('base64'), n: 3}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.getByText('Este mes').first().waitFor({state: 'attached'});
+    await page.evaluate(() => { irA('admin'); admSec('conta'); contaSub('iva'); cCargar('2026-11'); });
+    await page.locator('#clista .cmp').first().waitFor();
+    await page.evaluate(() => { CT.seg = 'compras'; cPintar(); });
+    const t = await page.locator('#clista').innerText();
+    assert.match(t, /Factura A 0001-00000101\s*\$ 121\.000\s*IVA \$ 21\.000/);
+    assert.match(t, /Nota de crédito A 0001-00000007\s*- \$ 12\.100\s*IVA - \$ 2\.100/);
+    let bajada = page.waitForEvent('download');
+    await page.click('#cxmes'); await bajada;
+    assert.equal(pedidos[0][0], '2026-11-01');
+    await page.click('#clista button:has-text("otras fechas")');
+    await page.fill('#cxd', '2026-10-15'); await page.fill('#cxh', '2026-11-20');
+    bajada = page.waitForEvent('download');
+    await page.click('#cxrng'); await bajada;
+    assert.deepEqual(pedidos[1], ['2026-10-15', '2026-11-20']);
+    await page.locator('#cxmsg', {hasText: 'Se bajó COMPRAS.xlsx'}).waitFor();
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.compras_excel; await ctx.close(); }
 });

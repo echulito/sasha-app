@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=250;
+var APP_V=251;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -546,6 +546,7 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
     <div id="a-conta" class="oculto">
       <div class="seg" style="margin-top:0" id="csub"><button class="on" data-s="iva">IVA</button><button data-s="sue">Sueldos</button><button data-s="gas">Gastos</button><button data-s="cdor">Contadora</button><button data-s="lim">Limpieza</button></div>
       <div id="c-cdor" class="oculto"></div>
+      <div id="c-fac" class="oculto"></div>
       <div id="c-iva">
       <div class="mes" id="cmes"></div>
       <div class="tiles" id="ctiles"><div class="card"><span class="rk">IVA ventas</span><b>…</b></div><div class="card"><span class="rk">IVA compras</span><b>…</b></div><div class="card"><span class="rk">A pagar</span><b>…</b></div></div>
@@ -573,7 +574,7 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
     </div>
   </section>
 </main>
-<div id="bnav"><button data-b="inicio" class="on solo-completo"><b>⌂</b>Inicio</button><button data-b="resumen"><b>↗</b>Ventas</button><button data-b="caja" class="solo-completo"><b>$</b>Caja y plata</button><button data-b="productos"><b>▦</b>Compras</button><button data-b="mas" class="solo-completo"><b>≡</b>Más</button><button data-b="admin" class="solo-consulta"><b>$</b>Gastos</button></div>
+<div id="bnav"><button data-b="inicio" class="on solo-completo"><b>⌂</b>Inicio</button><button data-b="resumen"><b>↗</b>Ventas</button><button data-b="caja" class="solo-completo"><b>$</b>Caja y plata</button><button data-b="productos"><b>▦</b>Compras</button><button data-b="mas" class="solo-completo"><b>≡</b>Más</button><button data-b="admin" class="solo-consulta"><b>$</b>Gastos</button><button data-b="facturas" class="solo-consulta"><b>▤</b>Facturas</button></div>
 </div>
 
 <script>
@@ -735,10 +736,12 @@ document.querySelectorAll('nav button').forEach(function(b){b.onclick=function()
   window.scrollTo(0,0);
 }});
 // v107: botones de abajo. Ventas = Resumen; Compras = Productos y Simular; Más = Contabilidad, Limpieza y Ajustes.
+var FACQ=false; // v251: en la app de consultas, la solapa Facturas (va dentro de Administración)
 var BNAV_DE={inicio:'inicio',resumen:'resumen',caja:'caja',productos:'productos',simulador:'productos',mas:'mas',admin:'mas',ajustes:'mas'};
-function marcarBnav(tab){var k=esConsulta()&&tab==='admin'?'admin':(BNAV_DE[tab]||tab);document.querySelectorAll('#bnav button').forEach(function(x){x.classList.toggle('on',x.dataset.b===k)})}
+function marcarBnav(tab){var k=esConsulta()&&tab==='admin'?(FACQ?'facturas':'admin'):(BNAV_DE[tab]||tab);document.querySelectorAll('#bnav button').forEach(function(x){x.classList.toggle('on',x.dataset.b===k)})}
 document.querySelectorAll('#bnav button').forEach(function(b){b.onclick=function(){
   var t=b.dataset.b;
+  if(t==='facturas'){FACQ=true;t='admin'}else if(t==='admin')FACQ=false;
   if(t==='productos'){var u='productos';try{u=localStorage.getItem('sasha_compras')||'productos'}catch(e){}t=u==='simulador'?'simulador':'productos'}
   irA(t);
 }});
@@ -2660,8 +2663,8 @@ function armarPDF(PDFLib,arma){
     });
   });
 }
-function bajarArchivo(bytes,nombre){
-  var blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+function bajarArchivo(bytes,nombre,mime){
+  var blob=new Blob([bytes],{type:mime||'application/pdf'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download=nombre;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(url);a.remove()},4000);
 }
 var ULT_PDF=null;
@@ -3970,7 +3973,7 @@ $('limpbtn').onclick=function(){
   lPost('limpieza_importar',{datos:t}).then(function(r){LMP.recs=null;$('limptxt').value='';$('limpmsg').innerHTML='<span class="pos">Listo: se trajeron '+r.importados+' recibos'+(r.total>r.importados?' (los otros '+(r.total-r.importados)+' ya estaban)':'')+'.</span>'})
     .catch(function(e){$('limpmsg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
 };
-document.querySelector('nav button[data-tab="admin"]').addEventListener('click',function(){if(esConsulta()){$('a-limpieza').classList.add('oculto');$('a-cajeras').classList.add('oculto');$('a-conta').classList.remove('oculto');contaSub('gas');return}var s='conta';try{s=localStorage.getItem('sasha_admsec')||'conta'}catch(e){}if(s==='cajeras')s='conta';admSec(s)});
+document.querySelector('nav button[data-tab="admin"]').addEventListener('click',function(){if(esConsulta()){$('a-limpieza').classList.add('oculto');$('a-cajeras').classList.add('oculto');$('a-conta').classList.remove('oculto');contaSub(FACQ?'fac':'gas');return}var s='conta';try{s=localStorage.getItem('sasha_admsec')||'conta'}catch(e){}if(s==='cajeras')s='conta';admSec(s)});
 /* ---------------- v77: ADMINISTRACIÓN › CONTABILIDAD (1ª parte: IVA, facturas, cierres Z y remitos) ---------------- */
 var CT={per:'',mes:null,seg:'compras',form:null,foto:'',mime:'',hash:'',cargando:false};
 var CTIPOS={factura:'Factura',nota_credito:'Nota de crédito',nota_debito:'Nota de débito',remito:'Remito',cierre_z:'Cierre Z',otro:'Otro'};
@@ -4029,13 +4032,71 @@ function cPintar(){
   var totTxt=CT.seg==='compras'&&lista.length?'<div class="note" style="margin:0 0 6px">Total de facturas a la fecha: <b>'+pesos(CT.tot.fac)+'</b> ('+CT.tot.nFac+')'+(cFac.some(function(o){return o.tipo==='nota_credito'})?' · las notas de crédito restan':'')+'</div>':
     CT.seg==='remitos'&&lista.length?'<div class="note" style="margin:0 0 6px">Total de remitos a la fecha: <b>'+pesos(CT.tot.rem)+'</b> ('+CT.tot.nRem+')'+(CT.tot.remSin!==CT.tot.rem?' · sin factura: '+pesos(CT.tot.remSin):'')+'</div>':'';
   var vacio={compras:'Todavía no cargaste facturas de compra de '+cMesTxt(m.periodo)+'. Sacales foto con el botón de abajo.',ventas:'Sacale foto a cada cierre Z del controlador fiscal. Los días sin Z se calculan con las ventas de control de cajas.',remitos:'No hay remitos en este mes.',revisar:'No hay nada para revisar.'};
+  if(CT.seg==='compras'||CT.seg==='remitos')totTxt+=cxHtml();
   $('clista').innerHTML=totTxt+(lista.length?lista.map(function(o){
     var chip=(o.tipo!=='cierre_z'&&!o.numero)?'<span class="chip r">sin número: tocalo y cargalo</span>':o.estado==='revisar'?'<span class="chip r">revisar</span>':o.tipo==='remito'?(o.vinculo?'<span class="chip v">con factura</span>':''):o.tipo==='nota_credito'?'<span class="chip c">descuenta</span>':
       (o.lado==='compra'&&['A','M'].indexOf(o.letra)<0?'<span class="chip a">no da crédito</span>':(o.conRemito?'<span class="chip v">con remito</span>':''));
-    var der=o.tipo==='remito'?(o.total>0?pesos(o.total):'sin importe'):'IVA '+(o.ivaMes<0?'-':'')+pesos(Math.abs(o.ivaMes));
-    return '<div class="cmp" onclick="cAbrir(\''+o.id+'\')"><div class="t"><b>'+esc(cTitulo(o))+'</b><b>'+der+'</b></div><div class="s">'+esc(o.nombre||'')+' · '+cFecha(o.fecha)+(chip?' · '+chip:'')+'</div></div>'}).join(''):
+    // v251: el importe de la factura arriba; el IVA abajo, más chico.
+    var tot=(o.tipo==='nota_credito'?-1:1)*(Number(o.total)||0);
+    var der=o.tipo==='remito'?(o.total>0?pesos(o.total):'sin importe'):o.tipo==='cierre_z'?'IVA '+pesos(Math.abs(o.ivaMes)):(tot<0?'- ':'')+pesos(Math.abs(tot));
+    var ivaTxt=o.tipo!=='remito'&&o.tipo!=='cierre_z'?'<span style="float:right">IVA '+(o.ivaMes<0?'- ':'')+pesos(Math.abs(o.ivaMes))+'</span>':'';
+    return '<div class="cmp" onclick="cAbrir(\''+o.id+'\')"><div class="t"><b>'+esc(cTitulo(o))+'</b><b>'+der+'</b></div><div class="s">'+ivaTxt+esc(o.nombre||'')+' · '+cFecha(o.fecha)+(chip?' · '+chip:'')+'</div></div>'}).join(''):
     '<div class="card"><div class="note" style="margin-top:0">'+vacio[CT.seg]+'</div></div>');
   if(!m.config.cuit&&$('ccfg').classList.contains('oculto'))$('clista').insertAdjacentHTML('afterbegin','<div class="card" style="margin-bottom:8px"><div class="note warn" style="margin-top:0;font-weight:600">Cargá tu CUIT en <button class="lnk" onclick="cVerConfig()">Datos de contabilidad</button> para que la app sepa qué facturas son tuyas (ventas) y cuáles de proveedores (compras).</div></div>');
+}
+/* v251: Excel de todo lo comprado (facturas + remitos): el mes o de una fecha a otra. Lo arma ECHU (7.61). */
+function fqHoy(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function fqFinMes(per){var y=Number(per.slice(0,4)),m=Number(per.slice(5,7)),f=per+'-'+('0'+new Date(y,m,0).getDate()).slice(-2),h=fqHoy();return f>h?h:f}
+function cxHtml(){
+  var per=CT.per||cPerHoy();if(!CT.cx||CT.cx.per!==per)CT.cx={per:per,abierto:CT.cx&&CT.cx.abierto,desde:per+'-01',hasta:fqFinMes(per)};
+  var x=CT.cx;
+  return '<div class="card" style="margin:0 0 8px;padding:10px 14px"><div class="btns" style="margin:0"><button class="btn sec" id="cxmes" onclick="cxBajar(true)">⬇ Excel de compras de '+esc(cMesTxt(per))+'</button><button class="lnk" onclick="CT.cx.abierto=!CT.cx.abierto;cPintar()">'+(x.abierto?'cerrar':'otras fechas')+'</button></div>'+
+    (x.abierto?'<div class="ph2" style="margin-top:8px;gap:8px"><label style="flex:1">Desde<input type="date" id="cxd" value="'+x.desde+'"></label><label style="flex:1">Hasta<input type="date" id="cxh" value="'+x.hasta+'"></label></div><div class="btns"><button class="btn" id="cxrng" onclick="cxBajar(false)">⬇ Bajar Excel</button></div>':'')+
+    '<div class="note" id="cxmsg" style="margin-top:6px">Facturas, notas de crédito y remitos con neto, IVA, percepciones e importe. El remito que ya tiene su factura figura pero no suma dos veces.</div></div>';
+}
+function excelCompras(desde,hasta,btn,msg){
+  if(btn)btn.disabled=true;if(msg)msg.innerHTML='Armando el Excel…';
+  return api('compras_excel',{desde:desde,hasta:hasta}).then(function(z){
+    var by=Uint8Array.from(atob(z.b64),function(c){return c.charCodeAt(0)});
+    bajarArchivo(by,z.nombre,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if(btn)btn.disabled=false;if(msg)msg.innerHTML='<span class="pos">Se bajó '+esc(z.nombre)+' ('+z.n+(z.n===1?' comprobante':' comprobantes')+').</span>';
+  }).catch(function(e){if(btn)btn.disabled=false;if(msg)msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
+}
+function cxBajar(mes){
+  var x=CT.cx;if(!mes){x.desde=$('cxd').value;x.hasta=$('cxh').value;if(!x.desde||!x.hasta){$('cxmsg').innerHTML='<span class="neg">Elegí las dos fechas.</span>';return}}
+  return excelCompras(mes?x.per+'-01':x.desde,mes?fqFinMes(x.per):x.hasta,$(mes?'cxmes':'cxrng'),$('cxmsg'));
+}
+/* v251: APP DE CONSULTAS › Facturas: lo que va entrando (facturas y remitos) con número, proveedor e importe final. */
+var FQ={desde:'',hasta:'',D:null};
+function fqCargar(){
+  if(!FQ.desde){var h=fqHoy();FQ.desde=h.slice(0,8)+'01';FQ.hasta=h}
+  fqPintar(true);
+  return api('compras_lista',{desde:FQ.desde,hasta:FQ.hasta}).then(function(d){FQ.D=d;fqPintar()}).catch(function(e){$('fqlista').innerHTML=err(e)});
+}
+function fqRapido(k){var h=fqHoy(),y=Number(h.slice(0,4)),m=Number(h.slice(5,7));
+  if(k==='mes'){FQ.desde=h.slice(0,8)+'01';FQ.hasta=h}
+  else if(k==='ant'){m--;if(!m){m=12;y--}var p=y+'-'+('0'+m).slice(-2);FQ.desde=p+'-01';FQ.hasta=fqFinMes(p)}
+  else if(k==='7'){var d=new Date(Date.now()-6*864e5);FQ.desde=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);FQ.hasta=h}
+  fqCargar()}
+function fqPintar(cargando){
+  var box=$('c-fac'),d=FQ.D;
+  if(!$('fqlista')){
+    box.innerHTML='<div class="card"><h2 style="margin-top:0">Facturas y remitos</h2>'+
+      '<div class="ph2" style="gap:8px"><label style="flex:1">Desde<input type="date" id="fqd"></label><label style="flex:1">Hasta<input type="date" id="fqh"></label></div>'+
+      '<div class="btns" style="margin-top:6px"><button class="lnk" onclick="fqRapido(\'7\')">últimos 7 días</button><button class="lnk" onclick="fqRapido(\'mes\')">este mes</button><button class="lnk" onclick="fqRapido(\'ant\')">mes pasado</button></div>'+
+      '<div id="fqtot"></div><div class="btns"><button class="btn sec" id="fqxls">⬇ Bajar Excel</button></div><div class="note" id="fqmsg"></div></div><div id="fqlista"></div>';
+    $('fqd').onchange=function(){if(this.value){FQ.desde=this.value;fqCargar()}};
+    $('fqh').onchange=function(){if(this.value){FQ.hasta=this.value;fqCargar()}};
+    $('fqxls').onclick=function(){excelCompras(FQ.desde,FQ.hasta,this,$('fqmsg'))};
+  }
+  $('fqd').value=FQ.desde;$('fqh').value=FQ.hasta;
+  if(cargando||!d){$('fqlista').innerHTML='<div class="cargando">Cargando…</div>';return}
+  FQ.desde=d.desde;FQ.hasta=d.hasta;$('fqd').value=d.desde;$('fqh').value=d.hasta;
+  $('fqtot').innerHTML='<div class="rowb" style="margin-top:8px"><span>'+d.facturas+(d.facturas===1?' factura':' facturas')+' · '+d.remitos+(d.remitos===1?' remito':' remitos')+'</span><b>'+pesos(d.total)+'</b></div>';
+  $('fqlista').innerHTML=d.items.length?d.items.map(function(x){
+    var tit=x.tipoTxt+(x.letra?' '+x.letra:'')+(x.numero?' '+x.numero:'');
+    return '<div class="cmp"><div class="t"><b>'+esc(tit)+'</b><b>'+(x.total<0?'- ':'')+pesos(Math.abs(x.total))+'</b></div><div class="s">'+esc(x.proveedor||'')+' · '+cFecha(x.fecha)+(x.conFactura?' · <span class="chip v">ya está en su factura</span>':'')+'</div></div>'}).join(''):
+    '<div class="card"><div class="note" style="margin-top:0">No entró ninguna factura ni remito en esas fechas.</div></div>';
 }
 function cDetalle(refrescar){
   var m=CT.mes,box=$('cdet');
@@ -4335,10 +4396,10 @@ document.addEventListener('focusout',function(e){var t=e.target;if(!t||(t.id!=='
   var v=String(t.value||'').replace(/\D/g,'');if(!v)return;var n=t.id==='cf_pv'?5:8;if(v.length<n)v=('00000000'+v).slice(-n);t.value=v;});
 function contaSub(s){
   document.querySelectorAll('#csub button').forEach(function(b){b.classList.toggle('on',b.dataset.s===s)});
-  $('c-iva').classList.toggle('oculto',s!=='iva');$('c-sue').classList.toggle('oculto',s!=='sue');$('c-gas').classList.toggle('oculto',s!=='gas');$('c-cdor').classList.toggle('oculto',s!=='cdor');
+  $('c-iva').classList.toggle('oculto',s!=='iva');$('c-sue').classList.toggle('oculto',s!=='sue');$('c-gas').classList.toggle('oculto',s!=='gas');$('c-cdor').classList.toggle('oculto',s!=='cdor');$('c-fac').classList.toggle('oculto',s!=='fac');
   $('a-limpieza').classList.toggle('oculto',s!=='lim');
-  try{localStorage.setItem('sasha_csub',s)}catch(e){}
-  if(s==='lim')lEntrar();else if(s==='sue')sCargar();else if(s==='gas')gCargar();else if(s==='cdor')kCargar();else cCargar();
+  if(s!=='fac')try{localStorage.setItem('sasha_csub',s)}catch(e){}
+  if(s==='lim')lEntrar();else if(s==='sue')sCargar();else if(s==='gas')gCargar();else if(s==='cdor')kCargar();else if(s==='fac')fqCargar();else cCargar();
 }
 document.querySelectorAll('#csub button').forEach(function(b){if(!b.disabled)b.onclick=function(){contaSub(b.dataset.s)}});
 function r2(n){return Math.round((Number(n)||0)*100)/100}
