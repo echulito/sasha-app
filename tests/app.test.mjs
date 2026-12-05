@@ -2380,3 +2380,22 @@ test('v252 (ECHU 7.67): Ajustes › Cancelar actualización: solo se ve mientras
     await ctx.close();
   } finally { DATOS.estado_echu = antes; delete DATOS.cancelar_actualizacion; }
 });
+
+test('v253 (ECHU 7.75): el precio que necesita (producto y gama) es el de ECHU, no una cuenta propia', async () => {
+  const {ctx, page, errores} = await abrir();
+  const r = await page.evaluate(() => {
+    const cg = {porProducto: 5000, porVenta: 0.05, etapa: 1};
+    const p = {precio: 4300, porVenta: 0.1, ventaMensual: 4.9, cuotaGastos: cg, minimo: 0.3, necesario: {precio: 4720}};
+    const a = evaluarRotacion(p, 2498.21);
+    const G = {ms: [{codigo: '1', vm: 2.2}, {codigo: '2', vm: 2.9}], U: 5.1, codigo: '1', costo: 4360};
+    const pg = {precio: 7200, porVenta: 0.1, cuotaGastos: cg, necesario: {precio: 7620, gamaVentas: 15.3}};
+    const b = evaluarGama(pg, 4360, G);
+    return {a: a.filas, b: b.filas + b.texto};
+  });
+  assert.match(r.a, /4\.720/);
+  assert.match(r.b, /7\.620/);
+  assert.match(r.b, /15,3 u\./);
+  assert.doesNotMatch(r.b, /11\.000/);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});

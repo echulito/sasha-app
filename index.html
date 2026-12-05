@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=252;
+var APP_V=253;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1874,10 +1874,12 @@ function evaluarGama(p,costo,G){
   // el costo de la gama para todos; si se simula traer ESTE más barato, ese costo solo para este (el del sistema no cambia)
   var cDe=function(x){return String(x.codigo)===G.codigo?costo:(G.costo||x.costo||0)};
   var conV=G.ms.filter(function(x){return (x.vm||0)>0}), n=conV.length, U=G.U;
-  var C=G.ms.reduce(function(a,x){return a+Math.max(0,x.vm||0)*cDe(x)},0), cProm=C/U;
+  // v253: mismo criterio que ECHU (MARGENES / TAREAS): la venta de la gama y el precio que necesita salen de ahí.
+  var NE=p.necesario||{}; if(NE.gamaVentas>0)U=NE.gamaVentas;
+  var C=G.ms.reduce(function(a,x){return a+Math.max(0,x.vm||0)*cDe(x)},0), cProm=C/G.U; C=cProm*U;
   var PG=cg.etapa===2?'la parte de los gastos y de la ganancia':'la parte de los gastos';
   var parte=fijo*n+k*U*pv, deja=U*pv*(1-com)-C, den=1-com-k;
-  var pNec=den>0?Math.ceil((fijo*n+C)/(U*den)/10)*10:null, libre=pv*den-cProm, necU=libre>0?fijo*n/libre:null;
+  var pNec=NE.precio>0?NE.precio:(den>0?Math.ceil((fijo*n+C)/(U*den)/10)*10:null), libre=pv*den-cProm, necU=libre>0?fijo*n/libre:null;
   var esta=G.ms.filter(function(x){return String(x.codigo)===G.codigo})[0]||{}, part=(esta.vm||0)/U;
   var nivel,texto,quien='La gama ('+G.ms.length+' productos, se analiza junta)';
   if(pv*(1-com)<=cProm){nivel='mal';texto='MAL: '+quien+' pierde plata con las comisiones: el costo promedio según lo que vende cada uno es '+pesos(cProm)+'.'}
@@ -1913,7 +1915,7 @@ function evaluarRotacion(p,costo){
   var k=cg.porVenta||0, fijo=cg.porProducto, parte=fijo+k*vm*pv, deja=gan*vm;
   var porUnidadLibre=gan-k*pv;                       // lo que le queda por unidad después de su % de gastos
   var necesita=porUnidadLibre>0?fijo/porUnidadLibre:null;
-  var pNec=precioParaParte(cg,vm,costo,com), mNec=pNec?1-costo/pNec:null;
+  var pNec=p.necesario&&p.necesario.precio>0?p.necesario.precio:precioParaParte(cg,vm,costo,com), mNec=pNec?1-costo/pNec:null;   // v253: el de ECHU
   var pMinimo=Math.ceil(costo/Math.max(0.01,1-com-k)/10)*10;  // debajo de esto no llega aunque venda mucho
   var nivel, texto;
   if(necesita===null){nivel='mal';texto='NO LLEGA: con este precio no paga '+PG+' aunque venda mucho. Tendría que costar más de '+pesos(pMinimo)+(pNec?' (con lo que vende, '+pesos(pNec)+')':'')+'.'}
