@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=253;
+var APP_V=254;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1096,14 +1096,25 @@ function plCuentas(pl){
     var col=function(t,x,que){return '<div class="card pl-cta" style="margin:0"><b>'+t+'</b><div class="rk">Hay</div><b>'+pesos(x.hay)+'</b>'+
       '<div class="rk" style="margin-top:6px">Apartado</div><b class="neg">'+pesos(x.apartado)+'</b><div class="rk">'+que+'</div>'+
       '<div class="rk" style="margin-top:6px">Libre</div><b class="'+(x.libre>=0?'pos':'neg')+'">'+pesos(x.libre)+'</b></div>'};
-    h+='<div class="g2" style="gap:8px">'+col('Efectivo',c.ef,'gastos fijos y retiros')+col('Mercado Pago',c.mp,'gastos fijos')+'</div>'+
+    h+='<div class="g2" style="gap:8px">'+col('Efectivo',c.ef,'gastos fijos, retiros y deudas')+col('Mercado Pago + Galicia',c.mp,'gastos fijos, cheques y deudas')+'</div>'+
       '<div class="note">Contada el '+esc(pl.fechaSaldo)+(pl.cajasHasta?' · + lo que entró por las cajas hasta el '+esc(pl.cajasHasta):'')+
       (pl.salioRetiros||pl.salioGastos?' · − retiros '+pesos(pl.salioRetiros||0)+' y gastos pagados '+pesos(pl.salioGastos||0):'')+'.</div>'+
       (pl.diasDesdeRecuento>7?'<div class="note neg">Hace '+pl.diasDesdeRecuento+' días que no contás la plata: contala para que sea exacto.</div>':'');
   }
   if(!esConsulta())h+='<div class="btns"><button class="btn sec" data-plform="contar">Contar la plata</button></div>'+(PL.form==='contar'?plFormContar(pl):'');
   h+='</div>';
-  return h;
+  return h+plCompromisos(pl);
+}
+/* v254 (ECHU 7.77): cheques aceptados (ya cuentan como pagados) y deudas con proveedores. */
+function plCompromisos(pl){
+  var ch=pl.cheques,de=pl.deudas;if(!ch&&!de)return '';
+  var h='<div class="card"><h2>Cheques y deudas con proveedores</h2>';
+  if(ch){h+='<div class="row"><span>Cheques aceptados ('+(ch.cantidad||0)+')<br><span class="rk">Ya cuentan como pagados: se apartan del Galicia</span></span><b class="neg">'+pesos(ch.total||0)+'</b></div>';
+    (ch.proximos||[]).forEach(function(x){h+='<div class="row rk"><span>'+esc(plFecha(x.fecha))+' · '+esc(x.proveedor)+'</span><span>'+pesos(x.importe)+'</span></div>'})}
+  if(de){h+='<div class="row" style="margin-top:6px"><span>Deudas con proveedores<br><span class="rk">Se aparta lo vencido y lo que vence en 7 días ('+pesos(de.apartado||0)+')</span></span><b class="neg">'+pesos(de.total||0)+'</b></div>';
+    if(de.vencidas)h+='<div class="note neg">Vencidas: '+(de.vencidasCant||0)+' por '+pesos(de.vencidas)+'</div>';
+    (de.lista||[]).forEach(function(x){var v=x.vence&&x.vence<plHoy();h+='<div class="row rk"><span'+(v?' class="neg"':'')+'>'+esc(plFecha(x.vence))+' · '+esc(x.proveedor)+(v?' (vencida)':'')+'</span><span>'+pesos(x.falta)+'</span></div>'})}
+  return h+'<div class="note">Se cargan en ECHU, solapas CHEQUES y DEUDAS PROVEEDORES. Cuando se debita un cheque, poné "Debitado"; cuando pagás una deuda, "Pagado".</div></div>';
 }
 function plRetiros(pl){
   var rs=pl.retiros||[];if(!rs.length&&!(pl.duenos||[]).length)return '';
@@ -1119,8 +1130,9 @@ function plRetiros(pl){
 }
 function plHoy(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
 function plFormContar(pl){var c=pl.contado||{};
-  return '<div class="card" style="margin-top:8px;background:#f8fafd"><div class="note" style="margin-top:0">Contá lo que hay hoy: la caja fuerte y la plata de las cajas, y el saldo de Mercado Pago/banco.</div>'+
-    '<div class="g2"><div><label>Efectivo</label><input id="pl_ef" data-pesos inputmode="decimal" placeholder="$ 0"></div><div><label>Mercado Pago / banco</label><input id="pl_mp" data-pesos inputmode="decimal" placeholder="$ 0"></div></div>'+
+  return '<div class="card" style="margin-top:8px;background:#f8fafd"><div class="note" style="margin-top:0">Contá la plata: la caja fuerte y la plata de las cajas, el saldo de Mercado Pago y el del Galicia. Si es de otro día, poné la fecha (se toma después del cierre de cajas).</div>'+
+    '<div class="g2"><div><label>Efectivo</label><input id="pl_ef" data-pesos inputmode="decimal" placeholder="$ 0"></div><div><label>Mercado Pago</label><input id="pl_mp" data-pesos inputmode="decimal" placeholder="$ 0"></div></div>'+
+    '<div class="g2"><div><label>Galicia</label><input id="pl_gal" data-pesos inputmode="decimal" placeholder="$ 0"></div><div><label>Fecha (después del cierre)</label><input id="pl_fe" type="date" max="'+plHoy()+'" value="'+plHoy()+'"></div></div>'+
     '<div class="btns"><button class="btn" id="pl_ok">Guardar</button><button class="btn sec" data-plform="">Cancelar</button></div><div id="pl_msg"></div></div>'}
 function plFormRetiro(pl){var ds=pl.duenos||[];
   return '<div class="card" style="margin-top:8px;background:#f8fafd"><div class="g2"><div><label>Quién</label><select id="pl_q">'+ds.map(function(d){return '<option>'+esc(d.quien)+'</option>'}).join('')+'</select></div>'+
@@ -1131,7 +1143,7 @@ function plFormRetiro(pl){var ds=pl.duenos||[];
 function plGuardar(){
   var b=$('pl_ok'),msg=$('pl_msg'),acc,datos;
   if(PL.form==='contar'){var e=$('pl_ef').value.trim(),m=$('pl_mp').value.trim();if(!e&&!m){msg.innerHTML='<span class="neg">Poné cuánto hay en efectivo y en Mercado Pago.</span>';return}
-    acc='plata_recuento';datos={efectivo:e?parsePesos(e):0,mp:m?parsePesos(m):0}}
+    var g=$('pl_gal').value.trim();acc='plata_recuento';datos={efectivo:e?parsePesos(e):0,mp:m?parsePesos(m):0,galicia:g?parsePesos(g):0,fecha:$('pl_fe').value}}
   else{var i=parsePesos($('pl_imp').value);if(!(i>0)){msg.innerHTML='<span class="neg">Poné cuánto retiraste.</span>';return}
     acc='plata_retiro';datos={quien:$('pl_q').value,importe:i,cuenta:$('pl_cta').value,fecha:$('pl_fe').value}}
   b.disabled=true;msg.innerHTML='<div class="note">Guardando…</div>';

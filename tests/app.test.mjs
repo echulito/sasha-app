@@ -467,7 +467,7 @@ test('Inicio (modelo A): números, avisos y cada botón lleva al lugar para reso
   await page.click('#bnav button[data-b="inicio"]'); await page.click('#inicio .iav button[data-ir="pagos"]');
   const pl = await page.locator('#caja-plata').innerText();
   // v234: efectivo y Mercado Pago por separado (sin los datos nuevos de ECHU, sin apartado por cuenta).
-  assert.match(pl, /Efectivo\s*Hay\s*\$ 250\.000[\s\S]*Mercado Pago\s*Hay\s*\$ 480\.000[\s\S]*Alquiler · 04\/11\s*MP \$ 180\.000\s*\$ 180\.000/);
+  assert.match(pl, /Efectivo\s*Hay\s*\$ 250\.000[\s\S]*Mercado Pago \+ Galicia\s*Hay\s*\$ 480\.000[\s\S]*Alquiler · 04\/11\s*MP \$ 180\.000\s*\$ 180\.000/);
   // v137: cuánto va en efectivo y cuánto por Mercado Pago (sin los datos nuevos de ECHU sale del medio de cada pago)
   assert.match(pl, /Hay ahora\s*\$ 250\.000\s*\$ 480\.000\s*Pagos 7 días\s*\$ 0\s*− \$ 180\.000\s*Queda\s*\$ 250\.000\s*\$ 300\.000/);
   assert.match(pl, /cualquiera de los dos: \$ 58\.500 de los 7 días/);
@@ -2033,8 +2033,8 @@ test('v234 (ECHU 7.40): Plata por cuenta, contar la plata y retiros de los dueñ
     await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
     await page.locator('#caja-plata .pl-cta').first().waitFor();
     const t = await page.locator('#caja-plata').innerText();
-    assert.match(t, /Efectivo\s*Hay\s*\$ 1\.350\.000\s*Apartado\s*\$ 700\.000\s*gastos fijos y retiros\s*Libre\s*\$ 650\.000/);
-    assert.match(t, /Mercado Pago\s*Hay\s*\$ 2\.700\.000\s*Apartado\s*\$ 200\.000\s*gastos fijos\s*Libre\s*\$ 2\.500\.000/);
+    assert.match(t, /Efectivo\s*Hay\s*\$ 1\.350\.000\s*Apartado\s*\$ 700\.000\s*gastos fijos, retiros y deudas\s*Libre\s*\$ 650\.000/);
+    assert.match(t, /Mercado Pago \+ Galicia\s*Hay\s*\$ 2\.700\.000\s*Apartado\s*\$ 200\.000\s*gastos fijos, cheques y deudas\s*Libre\s*\$ 2\.500\.000/);
     assert.match(t, /Contada el 30\/11\/2026 · \+ lo que entró por las cajas hasta el 02\/12 · − retiros \$ 150\.000 y gastos pagados \$ 100\.000/);
     assert.match(t, /sáb 05\/12 · Ezequiel\s*\$ 750\.000 de la semana − \$ 150\.000 ya sacados\s*\$ 600\.000/);
     assert.match(t, /sáb 05\/12 · Gastón\s*\$ 250\.000/);
@@ -2044,7 +2044,7 @@ test('v234 (ECHU 7.40): Plata por cuenta, contar la plata y retiros de los dueñ
     await page.fill('#pl_ef', '$ 1.400.000'); await page.fill('#pl_mp', '$ 2.700.000');
     await page.click('#pl_ok');
     await page.locator('#caja-plata', {hasText: '$ 1.400.000'}).waitFor();
-    assert.deepEqual(enviados[0], ['recuento', {efectivo: 1400000, mp: 2700000}]);
+    assert.equal(enviados[0][1].efectivo, 1400000); assert.equal(enviados[0][1].mp, 2700000); assert.equal(enviados[0][1].galicia, 0);
     assert.equal(await page.locator('#pl_ef').count(), 0, 'el formulario se cierra');
     // Retiré plata
     await page.click('[data-plform="retiro"]');
@@ -2398,4 +2398,33 @@ test('v253 (ECHU 7.75): el precio que necesita (producto y gama) es el de ECHU, 
   assert.doesNotMatch(r.b, /11\.000/);
   assert.deepEqual(errores, []);
   await ctx.close();
+});
+
+test('v254 (ECHU 7.77): Plata con Galicia y fecha; cheques aceptados y deudas con proveedores', async () => {
+  const antes = DATOS.inicio.plata; const enviados = [];
+  const base = {efectivo: 620000, mp: 1048817.63, total: 1668817.63, libre: 0, fechaSaldo: '03/12/2026', diasDesdeRecuento: 2,
+    porCuenta: {ef: {hay: 620000, apartado: 620000, libre: 0}, mp: {hay: 1048817.63, apartado: 4975178, libre: -3926360}},
+    duenos: [], retiros: [], ultimosRetiros: [],
+    cheques: {total: 3975178.13, cantidad: 33, proximos: [{fecha: '2026-11-20', proveedor: 'CORTASSA', importe: 209916.95}]},
+    deudas: {total: 7226813.88, vencidas: 1623163.47, vencidasCant: 6, proxSemana: 3157288, apartado: 4780451, lista: [{vence: '2026-09-27', proveedor: 'CELUGAMA', falta: 415071.24}, {vence: '2099-12-31', proveedor: 'DAI NIPPON', falta: 1325461.67}]}};
+  DATOS.inicio.plata = base;
+  DATOS.plata_recuento = p => { enviados.push(JSON.parse(p.datos)); return base; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
+    await page.locator('#caja-plata', {hasText: 'Cheques y deudas con proveedores'}).waitFor();
+    const t = await page.locator('#caja-plata').innerText();
+    assert.match(t, /Cheques aceptados \(33\)[\s\S]*Ya cuentan como pagados[\s\S]*\$ 3\.975\.178/);
+    assert.match(t, /20\/11 · CORTASSA/);
+    assert.match(t, /Vencidas: 6 por \$ 1\.623\.163/);
+    assert.match(t, /27\/09 · CELUGAMA \(vencida\)/);
+    assert.doesNotMatch(t, /DAI NIPPON \(vencida\)/);
+    await page.click('[data-plform="contar"]');
+    await page.fill('#pl_ef', '$ 620.000'); await page.fill('#pl_mp', '$ 647.598,74'); await page.fill('#pl_gal', '$ 401.218,89'); await page.fill('#pl_fe', '2026-12-03');
+    await page.click('#pl_ok');
+    await page.waitForFunction(() => !document.getElementById('pl_ef'));
+    assert.equal(enviados[0].galicia, 401218.89); assert.equal(enviados[0].mp, 647598.74); assert.equal(enviados[0].fecha, '2026-12-03');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio.plata = antes; delete DATOS.plata_recuento; await ctx.close(); }
 });
