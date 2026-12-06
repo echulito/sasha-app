@@ -2102,16 +2102,20 @@ test('v236 (ECHU 7.44): aviso de precios sin pasar a las cajas y "Ya hice la tra
   } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.costos_transf_hecha; }
 });
 
-test('v239 (ECHU 7.48): tareas sin precio de la competencia: buscar a mano y pegar el link', async () => {
+test('v239/v256 (ECHU 7.48/7.80): tareas sin precio de la competencia: buscar a mano y pegar varios links', async () => {
   const antes = DATOS.inicio.avisos;
   const pedidos = [];
   DATOS.inicio.avisos = [{nivel: 'amarillo', ir: 'sincomp', titulo: '2 tareas de Echulito sin precio de la competencia',
     detalle: 'Las tiendas no los tienen (o no por ese código). Buscalos a mano en las páginas y pegá el link del producto: queda guardado y la próxima vez se lee solo.'}].concat(antes || []);
   DATOS.comp_sin_precio = () => ({items: [
-    {codigo: '26708', producto: 'HENO DE PRAVIA JAB CRE. X 150', barras: '7790396000434', precioNuevo: 5000, tiendas: 'DIA $5.100 sin stock'},
+    {codigo: '26708', producto: 'HENO DE PRAVIA JAB CRE. X 150', barras: '7790396000434', precioNuevo: 5000, tiendas: 'DIA $5.100 sin stock',
+      cargados: [{tienda: 'DIA', valor: 'https://diaonline.supermercadosdia.com.ar/heno/p'}]},
     {codigo: '999', producto: 'SIN BARRAS', barras: '', precioNuevo: 0, tiendas: ''}],
     tiendas: [{nombre: 'PIGMENTO', base: 'https://www.perfumeriaspigmento.com.ar'}]});
-  DATOS.comp_manual = p => { pedidos.push([p.codigo, p.valor]); return {guardado: true, encontrado: true, min: 5200, tienda: 'PIGMENTO'}; };
+  DATOS.comp_manual_varios = p => { pedidos.push([p.codigo, p.valores]); return {guardado: true, encontrado: true, min: 5200, tienda: 'PIGMENTO', nuevas: 2,
+    resultados: [{valor: 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p', ok: true}, {valor: '7790396000434', ok: true}, {valor: 'hola', ok: false, error: 'no es un link de un producto ni un código de barras'}],
+    cargados: [{tienda: 'DIA', valor: 'https://diaonline.supermercadosdia.com.ar/heno/p'}, {tienda: 'PIGMENTO', valor: 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p'}, {tienda: '', valor: '7790396000434'}]}; };
+  DATOS.comp_manual_borrar = p => { pedidos.push(['borrar', p.codigo, p.valor]); return {cargados: []}; };
   const {ctx, page, errores} = await abrir();
   try {
     await page.locator('[data-sincomp]').waitFor();
@@ -2125,14 +2129,24 @@ test('v239 (ECHU 7.48): tareas sin precio de la competencia: buscar a mano y peg
     assert.match(href, /google\.com\/search\?q=site%3Awww\.perfumeriaspigmento\.com\.ar%20HENO/);
     assert.match(await page.locator('[data-scp="999"]').innerText(), /sin código de barras/);
     await page.click('[data-scg="26708"]');
-    assert.match(await page.locator('[data-scp="26708"] [data-scmsg]').innerText(), /Pegá primero el link/);
-    await page.fill('[data-scp="26708"] input', 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p');
+    assert.match(t, /Ya cargado \(1\):\s*DIA · diaonline\.supermercadosdia\.com\.ar\/heno\/p/);
+    assert.match(await page.locator('[data-scp="26708"] [data-scmsg]').innerText(), /Pegá primero un link/);
+    const pegado = 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p\n7790396000434\nhola';
+    await page.fill('[data-scp="26708"] textarea', pegado);
     await page.click('[data-scg="26708"]');
     await page.locator('[data-scp="26708"] [data-scmsg].pos').waitFor();
-    assert.match(await page.locator('[data-scp="26708"] [data-scmsg]').innerText(), /✓ \$\s?5\.200 en PIGMENTO\. Quedó guardado/);
-    assert.deepEqual(pedidos, [['26708', 'https://www.perfumeriaspigmento.com.ar/heno-jabon/p']]);
+    const m = await page.locator('[data-scp="26708"] [data-scmsg]').innerText();
+    assert.match(m, /✓ 2 guardados\. No se guardó: hola \(no es un link/);
+    assert.match(m, /Más barato: \$\s?5\.200 en PIGMENTO/);
+    assert.equal(await page.inputValue('[data-scp="26708"] textarea'), 'hola', 'queda solo lo que no se pudo guardar');
+    assert.match(await page.locator('[data-scp="26708"]').innerText(), /Ya cargado \(3\):[\s\S]*Todas las tiendas · código 7790396000434/);
+    assert.deepEqual(pedidos[0], ['26708', pegado]);
+    page.on('dialog', d => d.accept());
+    await page.click('[data-scp="26708"] [data-scb]');
+    await page.waitForFunction(() => !document.querySelector('[data-scp="26708"] [data-scb]'));
+    assert.deepEqual(pedidos[1], ['borrar', '26708', 'https://diaonline.supermercadosdia.com.ar/heno/p']);
     assert.deepEqual(errores, []);
-  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.comp_sin_precio; delete DATOS.comp_manual; }
+  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.comp_sin_precio; delete DATOS.comp_manual_varios; delete DATOS.comp_manual_borrar; }
 });
 
 test('v240: PDF para las cajeras: aparecen "Descargar para imprimir" y "Compartir por WhatsApp"', async () => {

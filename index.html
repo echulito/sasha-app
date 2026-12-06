@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=255;
+var APP_V=256;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -173,7 +173,7 @@ body.consulta #admsec,body.consulta #csub{display:none!important}
 .iav b{font-size:14px}.iav p{margin:2px 0 8px;font-size:13px;color:var(--gris)}
 .iav .btn{padding:7px 14px;font-size:13px}.iav .btn.sec{background:var(--celeste);color:var(--azul2);border:0}
 /* v235: estado del Agente Echulito en el Inicio (modelo B) */
-.scp{border-top:1px solid var(--borde,#e5e7eb);padding:10px 0}.scp:first-child{border-top:0}.scp .scpl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:4px 0 6px;font-size:13px}.scp .scpf{display:flex;gap:6px}.scp .scpf input{flex:1;min-width:0}
+.scp{border-top:1px solid var(--borde,#e5e7eb);padding:10px 0}.scp:first-child{border-top:0}.scp .scpl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:4px 0 6px;font-size:13px}.scp .scpf{display:flex;gap:6px}.scp .scpf input,.scp .scpf textarea{flex:1;min-width:0;font:inherit}
 .iag{cursor:pointer;margin-bottom:10px}.iag .iagt{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .iag .iagl{font-size:11px;font-weight:700;color:var(--gris);letter-spacing:.4px;text-transform:uppercase}
 .iag .iagk{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px}.iag .iagq{font-size:20px;font-weight:700}
@@ -900,9 +900,15 @@ function scItem(x,tiendas){
     (x.tiendas?'<div class="chico">'+esc(x.tiendas)+'</div>':'')+
     '<div class="scpl"><a href="'+scGoogle((x.producto||'')+' precio')+'" target="_blank" rel="noopener">Buscar en Google</a>'+
     (tiendas||[]).map(function(t){return '<a href="'+scGoogle(x.producto||x.barras||'',t.base)+'" target="_blank" rel="noopener">'+esc(t.nombre)+'</a>'}).join('')+'</div>'+
-    '<div class="scpf"><input type="url" inputmode="url" placeholder="Pegá el link del producto en la tienda"><button class="btn" data-scg="'+esc(x.codigo)+'">Guardar</button></div>'+
+    '<div data-sccarg>'+scCargados(x.codigo,x.cargados)+'</div>'+
+    '<div class="scpf"><textarea rows="2" placeholder="Pegá uno o varios links de tiendas o códigos de barras (uno por renglón)"></textarea><button class="btn" data-scg="'+esc(x.codigo)+'">Guardar</button></div>'+
     '<div class="note oculto" data-scmsg></div></div>';
 }
+// v256 (ECHU 7.80): lo ya cargado de cada producto, con la opción de borrar lo que está mal.
+function scCorto(v){v=String(v||'');if(/^\d+$/.test(v))return 'código '+v;return v.replace(/^https?:\/\/(www\.)?/,'').slice(0,48)+(v.length>60?'…':'')}
+function scCargados(cod,l){l=l||[];if(!l.length)return '';
+  return '<div class="chico" style="margin-top:6px"><b>Ya cargado ('+l.length+'):</b></div>'+l.map(function(c){return '<div class="row chico"><span>'+esc(c.tienda||'Todas las tiendas')+' · '+esc(scCorto(c.valor))+'</span>'+
+    '<button class="btn sec chico" data-scb="'+esc(cod)+'" data-scv="'+esc(c.valor)+'">Borrar</button></div>'}).join('')}
 function scAbrir(b){
   var box=b.parentNode.querySelector('[data-sincompbox]');if(!box)return;
   if(box.dataset.abierto){box.innerHTML='';delete box.dataset.abierto;b.textContent='Buscar a mano';return}
@@ -912,19 +918,30 @@ function scAbrir(b){
     if(!it.length){box.innerHTML='<div class="note pos">✓ Ya tienen todas precio de la competencia.</div>';return}
     box.innerHTML='<div class="note">Abrí el producto en la página de la tienda, copiá la dirección y pegala acá. Queda guardado: la próxima vez ECHU lo lee solo.</div>'+it.map(function(x){return scItem(x,d.tiendas)}).join('');
     box.querySelectorAll('[data-scg]').forEach(function(g){g.onclick=function(ev){ev.stopPropagation();scGuardar(g)}});
-    box.querySelectorAll('input,a').forEach(function(i){i.onclick=function(ev){ev.stopPropagation()}});
+    box.onclick=function(ev){var bb=ev.target.closest&&ev.target.closest('[data-scb]');ev.stopPropagation();if(bb)scBorrar(bb)};
+    box.querySelectorAll('input,textarea,a').forEach(function(i){i.onclick=function(ev){ev.stopPropagation()}});
   }).catch(function(e){box.innerHTML='<div class="note neg">'+esc(/ACCION|no conoce|desconocida/i.test(e.message)?'Se ve cuando ECHU esté en la versión 7.48.':e.message)+'</div>'});
 }
 function scGuardar(g){
-  var it=g.closest('[data-scp]'),inp=it.querySelector('input'),msg=it.querySelector('[data-scmsg]'),v=(inp.value||'').trim();
+  var it=g.closest('[data-scp]'),inp=it.querySelector('textarea,input'),msg=it.querySelector('[data-scmsg]'),v=(inp.value||'').trim();
   msg.classList.remove('oculto');msg.className='note';
-  if(!v){msg.textContent='Pegá primero el link del producto.';return}
+  if(!v){msg.textContent='Pegá primero un link o un código de barras.';return}
   g.disabled=true;g.textContent='Buscando…';
-  api('comp_manual',{codigo:g.dataset.scg,valor:v}).then(function(r){
-    g.disabled=false;g.textContent='Guardar';
-    if(r&&r.encontrado){msg.className='note pos';msg.textContent='✓ '+pesos(r.min)+(r.tienda?' en '+r.tienda:'')+'. Quedó guardado y cargado en la tarea.';inp.value=''}
-    else msg.textContent=(r&&r.mensaje)||((r&&r.yaEstaba?'Ese link ya estaba cargado':'Quedó guardado')+', pero con ese link no apareció un precio con stock. Revisá que sea la página del producto.');
-  }).catch(function(e){g.disabled=false;g.textContent='Guardar';msg.className='note neg';msg.textContent=e.message});
+  api('comp_manual_varios',{codigo:g.dataset.scg,valores:v}).then(function(r){
+    g.disabled=false;g.textContent='Guardar';r=r||{};
+    var malos=(r.resultados||[]).filter(function(x){return !x.ok});
+    if(r.cargados){var c=it.querySelector('[data-sccarg]');if(c)c.innerHTML=scCargados(g.dataset.scg,r.cargados)}
+    inp.value=malos.map(function(x){return x.valor}).join('\n');
+    var t=(r.nuevas?r.nuevas+' guardado'+(r.nuevas>1?'s':'')+'. ':'')+(malos.length?'No se guardó: '+malos.map(function(x){return scCorto(x.valor)+' ('+x.error+')'}).join(' · ')+'. ':'');
+    if(r.encontrado){msg.className='note pos';msg.textContent='✓ '+t+'Más barato: '+pesos(r.min)+(r.tienda?' en '+r.tienda:'')+'. Cargado en la tarea.'}
+    else msg.textContent=t+(r.mensaje||'Todavía no apareció un precio con stock. Podés agregar otro link de otra tienda.');
+  }).catch(function(e){g.disabled=false;g.textContent='Guardar';msg.className='note neg';msg.textContent=/ACCION|no conoce|desconocida/i.test(e.message)?'Falta pegar ECHU 7.80.':e.message});
+}
+function scBorrar(b){
+  if(!confirm('¿Borrar '+scCorto(b.dataset.scv)+'?'))return;
+  var it=b.closest('[data-scp]');b.disabled=true;
+  api('comp_manual_borrar',{codigo:b.dataset.scb,valor:b.dataset.scv}).then(function(r){var c=it.querySelector('[data-sccarg]');if(c)c.innerHTML=scCargados(b.dataset.scb,(r&&r.cargados)||[])})
+    .catch(function(e){b.disabled=false;alert(e.message)});
 }
 // v248 (ECHU 7.58, puntos 3, 10 y 11): datos de cada proveedor, de a uno: bulto o surtido, pedido mínimo, qué día llega
 // según el día que pedís, forma de pago, contacto y envío (que va a gastos generales).
