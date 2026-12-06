@@ -2428,3 +2428,46 @@ test('v254 (ECHU 7.77): Plata con Galicia y fecha; cheques aceptados y deudas co
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio.plata = antes; delete DATOS.plata_recuento; await ctx.close(); }
 });
+
+test('v255 (ECHU 7.78): cheques y deudas se cargan desde la app (agregar, se debitó, pagar con cheque)', async () => {
+  const antes = DATOS.inicio.plata; const env = [];
+  const base = {efectivo: 620000, mp: 1048817.63, total: 1668817.63, libre: 0, fechaSaldo: '03/12/2026', diasDesdeRecuento: 2,
+    porCuenta: {ef: {hay: 620000, apartado: 0, libre: 620000}, mp: {hay: 1048817.63, apartado: 0, libre: 1048817.63}}, duenos: [], retiros: [], ultimosRetiros: [],
+    cheques: {total: 228121.31, cantidad: 1, proximos: [{fila: 8, fecha: '2026-12-11', proveedor: 'PADOC', numero: '00000093', importe: 228121.31}]},
+    deudas: {total: 1130161.85, vencidas: 0, apartado: 0, lista: [{fila: 9, vence: '2099-12-07', proveedor: 'FEMA GROUP', comprobante: 'RE-00099-0003244', importe: 1130161.85, falta: 1130161.85}]}};
+  DATOS.inicio.plata = base;
+  DATOS.plata_cheque = p => { env.push(['cheque', JSON.parse(p.datos)]); return base; };
+  DATOS.plata_deuda = p => { env.push(['deuda', JSON.parse(p.datos)]); return base; };
+  const {ctx, page, errores} = await abrir();
+  page.on('dialog', d => d.accept());
+  try {
+    await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
+    await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
+    await page.locator('#pl_comp').waitFor();
+    // Se debitó
+    await page.click('[data-chdeb="00000093"]');
+    await page.waitForFunction(() => true);
+    await page.waitForTimeout(200);
+    assert.deepEqual(env[0], ['cheque', {accion: 'debitado', numero: '00000093'}]);
+    // + Cheque
+    await page.click('[data-plform="cheque"]');
+    await page.fill('#ch_prov', 'PIRINEO'); await page.fill('#ch_num', '81'); await page.fill('#ch_imp', '$ 125.000'); await page.fill('#ch_fe', '2027-04-06');
+    await page.click('#pl_ok'); await page.waitForFunction(() => !document.getElementById('ch_prov'));
+    assert.deepEqual(env[1], ['cheque', {accion: 'agregar', proveedor: 'PIRINEO', numero: '81', importe: 125000, fecha: '2027-04-06'}]);
+    // + Deuda
+    await page.click('[data-plform="deuda"]');
+    await page.fill('#de_prov', 'DAI NIPPON'); await page.fill('#de_comp', 'FA-1'); await page.fill('#de_imp', '$ 300.000'); await page.fill('#de_vence', '2027-01-05');
+    await page.selectOption('#de_cta', 'MERCADO PAGO');
+    await page.click('#pl_ok'); await page.waitForFunction(() => !document.getElementById('de_prov'));
+    assert.equal(env[2][1].accion, 'agregar'); assert.equal(env[2][1].importe, 300000); assert.equal(env[2][1].vence, '2027-01-05'); assert.equal(env[2][1].cuenta, 'MERCADO PAGO');
+    // Pagar con cheque nuevo
+    await page.click('[data-plform="pagar:9"]');
+    await page.fill('#pg_imp', '$ 130.161,85'); await page.selectOption('#pg_como', 'CHEQUE');
+    assert.equal(await page.locator('#pg_ch').isVisible(), true);
+    await page.fill('#pg_num', '120'); await page.fill('#pg_fch', '2026-12-20');
+    await page.click('#pl_ok'); await page.waitForFunction(() => !document.getElementById('pg_imp'));
+    assert.equal(env[3][1].accion, 'pagar'); assert.equal(env[3][1].fila, 9); assert.equal(env[3][1].importe, 130161.85);
+    assert.equal(env[3][1].como, 'CHEQUE'); assert.equal(env[3][1].numero, '120'); assert.equal(env[3][1].fechaCheque, '2026-12-20');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio.plata = antes; delete DATOS.plata_cheque; delete DATOS.plata_deuda; await ctx.close(); }
+});

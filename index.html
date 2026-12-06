@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=254;
+var APP_V=255;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -166,6 +166,7 @@ body.consulta #bnav .solo-completo{display:none}
 /* v195: con el PIN de consulta, de Administración se ve solo Gastos (sin cambiar nada) */
 body.consulta #admsec,body.consulta #csub{display:none!important}
 .ikp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}.ikp .card{padding:12px;cursor:pointer}.ikp .lbl{font-size:12px;color:var(--gris)}.ikp .big{font-size:22px;margin-top:2px}.ikp .chico{font-size:11px;color:var(--gris);margin-top:2px}
+.btn.chico{padding:4px 10px;font-size:12px;min-height:0;width:auto;margin-left:6px;flex:none}
 .itit{font-size:13px;color:var(--gris);text-transform:uppercase;letter-spacing:.04em;margin:16px 0 8px;font-weight:600}
 .iav{display:flex;gap:10px;margin-bottom:8px}.iav .ic{width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-weight:700}
 .iav .ic.rojo{background:var(--rojoF);color:var(--rojo)}.iav .ic.amarillo{background:var(--amarF);color:var(--amar)}.iav .ic.azul{background:var(--celeste);color:var(--azul2)}
@@ -1105,17 +1106,41 @@ function plCuentas(pl){
   h+='</div>';
   return h+plCompromisos(pl);
 }
-/* v254 (ECHU 7.77): cheques aceptados (ya cuentan como pagados) y deudas con proveedores. */
+/* v254/v255 (ECHU 7.77/7.78): cheques aceptados (ya cuentan como pagados) y deudas con proveedores; todo se carga desde acá. */
 function plCompromisos(pl){
-  var ch=pl.cheques,de=pl.deudas;if(!ch&&!de)return '';
-  var h='<div class="card"><h2>Cheques y deudas con proveedores</h2>';
-  if(ch){h+='<div class="row"><span>Cheques aceptados ('+(ch.cantidad||0)+')<br><span class="rk">Ya cuentan como pagados: se apartan del Galicia</span></span><b class="neg">'+pesos(ch.total||0)+'</b></div>';
-    (ch.proximos||[]).forEach(function(x){h+='<div class="row rk"><span>'+esc(plFecha(x.fecha))+' · '+esc(x.proveedor)+'</span><span>'+pesos(x.importe)+'</span></div>'})}
-  if(de){h+='<div class="row" style="margin-top:6px"><span>Deudas con proveedores<br><span class="rk">Se aparta lo vencido y lo que vence en 7 días ('+pesos(de.apartado||0)+')</span></span><b class="neg">'+pesos(de.total||0)+'</b></div>';
-    if(de.vencidas)h+='<div class="note neg">Vencidas: '+(de.vencidasCant||0)+' por '+pesos(de.vencidas)+'</div>';
-    (de.lista||[]).forEach(function(x){var v=x.vence&&x.vence<plHoy();h+='<div class="row rk"><span'+(v?' class="neg"':'')+'>'+esc(plFecha(x.vence))+' · '+esc(x.proveedor)+(v?' (vencida)':'')+'</span><span>'+pesos(x.falta)+'</span></div>'})}
-  return h+'<div class="note">Se cargan en ECHU, solapas CHEQUES y DEUDAS PROVEEDORES. Cuando se debita un cheque, poné "Debitado"; cuando pagás una deuda, "Pagado".</div></div>';
+  var ch=pl.cheques||{total:0,cantidad:0,proximos:[]},de=pl.deudas||{total:0,lista:[]},ed=!esConsulta(),N=PL.todo?999:6;
+  var chs=ch.proximos||[],des=de.lista||[];
+  var h='<div class="card" id="pl_comp"><h2>Cheques y deudas con proveedores</h2>';
+  h+='<div class="row"><span><b>Cheques aceptados ('+(ch.cantidad||0)+')</b><br><span class="rk">Ya cuentan como pagados: se apartan del Galicia</span></span><b class="neg">'+pesos(ch.total||0)+'</b></div>';
+  chs.slice(0,N).forEach(function(x){h+='<div class="row rk"><span>'+esc(plFecha(x.fecha))+' · '+esc(x.proveedor)+' · N° '+esc(x.numero||'')+'</span><span>'+pesos(x.importe)+
+    (ed?' <button class="btn sec chico" data-chdeb="'+esc(x.numero||'')+'">Se debitó</button>':'')+'</span></div>'});
+  if(ed)h+='<div class="btns"><button class="btn sec" data-plform="cheque">+ Cheque</button></div>'+(PL.form==='cheque'?plFormCheque(pl):'');
+  h+='<div class="row" style="margin-top:10px"><span><b>Deudas con proveedores ('+des.length+')</b><br><span class="rk">Se aparta lo vencido y lo que vence en 7 días ('+pesos(de.apartado||0)+')</span></span><b class="neg">'+pesos(de.total||0)+'</b></div>';
+  if(de.vencidas)h+='<div class="note neg">Vencidas: '+(de.vencidasCant||0)+' por '+pesos(de.vencidas)+'</div>';
+  des.slice(0,N).forEach(function(x){var v=x.vence&&x.vence<plHoy();
+    h+='<div class="row rk"><span'+(v?' class="neg"':'')+'>'+esc(plFecha(x.vence))+' · '+esc(x.proveedor)+(v?' (vencida)':'')+(x.comprobante?'<br><span class="rk">'+esc(x.comprobante)+(x.importe>x.falta+0.5?' · ya pagado '+pesos(x.importe-x.falta):'')+'</span>':'')+'</span><span>'+pesos(x.falta)+
+      (ed?' <button class="btn sec chico" data-plform="pagar:'+x.fila+'">Pagar</button>':'')+'</span></div>';
+    if(PL.form==='pagar:'+x.fila)h+=plFormPagar(x)});
+  if(ed)h+='<div class="btns"><button class="btn sec" data-plform="deuda">+ Deuda (factura o remito a pagar)</button></div>'+(PL.form==='deuda'?plFormDeuda(pl):'');
+  if(chs.length>6||des.length>6)h+='<div class="btns"><button class="btn sec" data-pltodo="1">'+(PL.todo?'Ver menos':'Ver todos')+'</button></div>';
+  return h+'</div>';
 }
+function plProvs(pl){var v={};((pl.cheques||{}).proximos||[]).concat((pl.deudas||{}).lista||[]).forEach(function(x){if(x.proveedor)v[x.proveedor]=1});
+  return '<datalist id="pl_provs">'+Object.keys(v).sort().map(function(k){return '<option value="'+esc(k)+'">'}).join('')+'</datalist>'}
+function plFormBox(t,c){return '<div class="card" style="margin-top:8px;background:#f8fafd"><div class="note" style="margin-top:0">'+t+'</div>'+c+
+  '<div class="btns"><button class="btn" id="pl_ok">Guardar</button><button class="btn sec" data-plform="">Cancelar</button></div><div id="pl_msg"></div></div>'}
+function plFormCheque(pl){return plProvs(pl)+plFormBox('Un cheque aceptado cuenta como ya pagado: se aparta del Galicia desde hoy.',
+  '<label>Proveedor</label><input id="ch_prov" list="pl_provs" autocomplete="off">'+
+  '<div class="g2"><div><label>N° de cheque</label><input id="ch_num" inputmode="numeric"></div><div><label>Importe</label><input id="ch_imp" data-pesos inputmode="decimal" placeholder="$ 0"></div></div>'+
+  '<label>Fecha de pago</label><input id="ch_fe" type="date">')}
+function plFormDeuda(pl){return plProvs(pl)+plFormBox('Una factura o remito que hay que pagar más adelante.',
+  '<label>Proveedor</label><input id="de_prov" list="pl_provs" autocomplete="off"><label>N° de factura o remito</label><input id="de_comp">'+
+  '<div class="g2"><div><label>Importe</label><input id="de_imp" data-pesos inputmode="decimal" placeholder="$ 0"></div><div><label>Vence</label><input id="de_vence" type="date"></div></div>'+
+  '<div class="g2"><div><label>Fecha de la factura</label><input id="de_fe" type="date" max="'+plHoy()+'" value="'+plHoy()+'"></div><div><label>Se paga con</label><select id="de_cta"><option value="">Cualquiera</option><option>EFECTIVO</option><option>MERCADO PAGO</option><option>GALICIA</option></select></div></div>')}
+function plFormPagar(x){return plFormBox('Pagar a '+esc(x.proveedor)+': falta '+pesos(x.falta)+'. Si pagás una parte, queda el resto.',
+  '<div class="g2"><div><label>Cuánto pagaste</label><input id="pg_imp" data-pesos inputmode="decimal" value="'+esc(pesos(x.falta))+'"></div><div><label>Con qué</label><select id="pg_como"><option>EFECTIVO</option><option>MERCADO PAGO</option><option>GALICIA</option><option value="CHEQUE">Cheque nuevo</option></select></div></div>'+
+  '<div class="g2"><div><label>Fecha</label><input id="pg_fe" type="date" max="'+plHoy()+'" value="'+plHoy()+'"></div><div></div></div>'+
+  '<div class="g2" id="pg_ch" style="display:none"><div><label>N° de cheque</label><input id="pg_num" inputmode="numeric"></div><div><label>Fecha de pago del cheque</label><input id="pg_fch" type="date"></div></div>')}
 function plRetiros(pl){
   var rs=pl.retiros||[];if(!rs.length&&!(pl.duenos||[]).length)return '';
   var sem0=rs.length?rs[0].semana:'',h='<div class="card"><h2>Retiros de los dueños</h2>';
@@ -1142,18 +1167,25 @@ function plFormRetiro(pl){var ds=pl.duenos||[];
     '<div class="btns"><button class="btn" id="pl_ok">Guardar</button><button class="btn sec" data-plform="">Cancelar</button></div><div id="pl_msg"></div></div>'}
 function plGuardar(){
   var b=$('pl_ok'),msg=$('pl_msg'),acc,datos;
-  if(PL.form==='contar'){var e=$('pl_ef').value.trim(),m=$('pl_mp').value.trim();if(!e&&!m){msg.innerHTML='<span class="neg">Poné cuánto hay en efectivo y en Mercado Pago.</span>';return}
+  if(PL.form==='cheque'){acc='plata_cheque';datos={accion:'agregar',proveedor:$('ch_prov').value.trim(),numero:$('ch_num').value.trim(),importe:parsePesos($('ch_imp').value),fecha:$('ch_fe').value}}
+  else if(PL.form==='deuda'){acc='plata_deuda';datos={accion:'agregar',proveedor:$('de_prov').value.trim(),comprobante:$('de_comp').value.trim(),importe:parsePesos($('de_imp').value),vence:$('de_vence').value,fecha:$('de_fe').value,cuenta:$('de_cta').value}}
+  else if(/^pagar:/.test(PL.form)){acc='plata_deuda';datos={accion:'pagar',fila:Number(PL.form.slice(6)),importe:parsePesos($('pg_imp').value),como:$('pg_como').value,fecha:$('pg_fe').value,numero:$('pg_num').value.trim(),fechaCheque:$('pg_fch').value}}
+  else if(PL.form==='contar'){var e=$('pl_ef').value.trim(),m=$('pl_mp').value.trim();if(!e&&!m){msg.innerHTML='<span class="neg">Poné cuánto hay en efectivo y en Mercado Pago.</span>';return}
     var g=$('pl_gal').value.trim();acc='plata_recuento';datos={efectivo:e?parsePesos(e):0,mp:m?parsePesos(m):0,galicia:g?parsePesos(g):0,fecha:$('pl_fe').value}}
   else{var i=parsePesos($('pl_imp').value);if(!(i>0)){msg.innerHTML='<span class="neg">Poné cuánto retiraste.</span>';return}
     acc='plata_retiro';datos={quien:$('pl_q').value,importe:i,cuenta:$('pl_cta').value,fecha:$('pl_fe').value}}
   b.disabled=true;msg.innerHTML='<div class="note">Guardando…</div>';
   lPost(acc,{datos:JSON.stringify(datos)}).then(function(r){var dif=r&&r.diferencia;PL.form='';if(INI)INI.plata=r;pintarPlata();
     if(acc==='plata_recuento'&&dif!=null&&Math.abs(dif)>=1)alert('Guardado. ECHU estimaba '+pesos(r.total-dif)+': '+(dif>0?'había '+pesos(dif)+' más':'había '+pesos(-dif)+' menos')+'.')})
-    .catch(function(e){b.disabled=false;msg.innerHTML='<span class="neg">'+esc(/ACCI|desconoc/i.test(e.message)?'Falta pegar ECHU 7.40.':e.message)+'</span>'});
+    .catch(function(e){b.disabled=false;msg.innerHTML='<span class="neg">'+esc(/ACCI|desconoc/i.test(e.message)?(/^plata_(cheque|deuda)/.test(acc)?'Falta pegar ECHU 7.78.':'Falta pegar ECHU 7.40.'):e.message)+'</span>'});
 }
+document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='pg_como'){var c=$('pg_ch');if(c)c.style.display=ev.target.value==='CHEQUE'?'':'none'}});
 document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest;if(!t)return;
-  var f=ev.target.closest('[data-plform]');if(f){ev.preventDefault();PL.form=f.getAttribute('data-plform');pintarPlata();var x=$('pl_ef')||$('pl_imp');if(x){x.focus();x.scrollIntoView({behavior:'smooth',block:'center'})}return}
+  var f=ev.target.closest('[data-plform]');if(f){ev.preventDefault();PL.form=f.getAttribute('data-plform');pintarPlata();var x=$('pl_ef')||$('pl_imp')||$('ch_prov')||$('de_prov')||$('pg_imp');if(x){x.focus();x.scrollIntoView({behavior:'smooth',block:'center'})}return}
   if(ev.target.id==='pl_ok'){ev.preventDefault();plGuardar();return}
+  var tt=ev.target.closest('[data-pltodo]');if(tt){ev.preventDefault();PL.todo=!PL.todo;pintarPlata();return}
+  var cd=ev.target.closest('[data-chdeb]');if(cd){ev.preventDefault();var n=cd.getAttribute('data-chdeb');if(!confirm('¿El banco ya debitó el cheque N° '+n+'? Sale la plata del Galicia y deja de estar apartado.'))return;
+    cd.disabled=true;lPost('plata_cheque',{datos:JSON.stringify({accion:'debitado',numero:n})}).then(function(r){if(INI)INI.plata=r;pintarPlata()}).catch(function(e){cd.disabled=false;alert(e.message)});return}
   var d=ev.target.closest('[data-plborrar]');if(d){ev.preventDefault();if(!confirm('¿Borrar este retiro?'))return;
     lPost('plata_retiro_borrar',{datos:JSON.stringify({fila:Number(d.getAttribute('data-plborrar'))})}).then(function(r){if(INI)INI.plata=r;pintarPlata()}).catch(function(e){alert(e.message)})}
 });
