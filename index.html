@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=257;
+var APP_V=258;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -175,6 +175,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
 /* v235: estado del Agente Echulito en el Inicio (modelo B) */
 .scp{border-top:1px solid var(--borde,#e5e7eb);padding:10px 0}.scp:first-child{border-top:0}.scp .scpl{display:flex;flex-wrap:wrap;gap:6px 12px;margin:4px 0 6px;font-size:13px}.scp .scpf{display:flex;gap:6px}.scp .scpf input,.scp .scpf textarea,#ccpanel .scpf input{flex:1;min-width:0;font:inherit}#ccpanel .scpf{display:flex;gap:6px}
 #ccpanel{display:block}#ccpanel.oculto{display:none}
+.scchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.scchips label{font-size:12px;border:1px solid var(--borde,#d8dee8);border-radius:14px;padding:3px 10px;display:flex;align-items:center;gap:4px;cursor:pointer}.scchips label.on{background:#e8f0fe;border-color:#9bb8f0}.scchips input{margin:0}
 .sccand{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--borde,#e5e7eb);font-size:13px}.sccand img{width:44px;height:44px;object-fit:contain;border-radius:6px;background:#fff}
 .iag{cursor:pointer;margin-bottom:10px}.iag .iagt{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .iag .iagl{font-size:11px;font-weight:700;color:var(--gris);letter-spacing:.4px;text-transform:uppercase}
@@ -905,6 +906,7 @@ function scItem(x,tiendas){
     (x.tiendas?'<div class="chico">'+esc(x.tiendas)+'</div>':'')+
     '<div data-sccarg>'+scCargados(x.codigo,x.cargados)+'</div>'+
     // v257 (ECHU 7.81): se busca por nombre en las tiendas desde acá y se elige con "Es este" (sin copiar links)
+    scChips(x,tiendas)+
     '<div class="scpf"><input type="search" data-scq value="'+esc(scNombreCorto(x.producto||''))+'" placeholder="Nombre para buscar"><button class="btn" data-scn="'+esc(x.codigo)+'">Buscar en las tiendas</button></div>'+
     '<div data-scres></div>'+
     '<details class="chico" style="margin-top:6px"><summary>Pegar links o códigos de barras a mano</summary>'+
@@ -914,22 +916,32 @@ function scItem(x,tiendas){
 }
 // v257: nombre de Civil sin medidas raras para buscar ("SUSSEX SERVILLETA FAMILIARX140" -> "SUSSEX SERVILLETA FAMILIAR 140").
 function scNombreCorto(n){return String(n||'').replace(/([A-Za-z])X(\d)/g,'$1 $2').replace(/\bX\s*(\d)/gi,'$1').replace(/[.\/]/g,' ').replace(/\s+/g,' ').trim()}
+// v258 (ECHU 7.82): en qué tiendas buscar. De entrada, las que todavía no están cargadas para ese producto.
+function scChips(x,tiendas){var ya={};(x.cargados||[]).forEach(function(c){if(c.tienda)ya[c.tienda]=1});
+  var l=(tiendas||[]).filter(function(t){return t.buscador});if(!l.length)return '';
+  return '<div class="scchips">'+l.map(function(t){return '<label class="'+(ya[t.nombre]?'':'on')+'"><input type="checkbox" data-sct="'+esc(t.nombre)+'"'+(ya[t.nombre]?'':' checked')+'>'+esc(t.nombre)+(ya[t.nombre]?' ✓':'')+'</label>'}).join('')+'</div>'}
 function scBuscar(b){
   var it=b.closest('[data-scp]'),q=(it.querySelector('[data-scq]').value||'').trim(),res=it.querySelector('[data-scres]');
+  var sel=[].slice.call(it.querySelectorAll('[data-sct]')).filter(function(c){return c.checked}).map(function(c){return c.getAttribute('data-sct')});
   if(q.length<3){res.innerHTML='<div class="note">Escribí el nombre del producto.</div>';return}
-  b.disabled=true;b.textContent='Buscando…';res.innerHTML='<div class="note">Buscando en las tiendas…</div>';
-  api('comp_buscar_nombre',{texto:q}).then(function(r){b.disabled=false;b.textContent='Buscar en las tiendas';var l=(r&&r.resultados)||[];
-    if(!l.length){res.innerHTML='<div class="note">No apareció en '+esc(((r&&r.tiendas)||[]).join(', ')||'las tiendas')+'. Probá con menos palabras (marca y producto) o pegá el link a mano.</div>';return}
-    res.innerHTML='<div class="note">Tocá <b>Es este</b> en el que sea el mismo producto (misma medida):</div>'+l.map(function(c){
+  if(it.querySelector('[data-sct]')&&!sel.length){res.innerHTML='<div class="note">Marcá en qué tiendas buscar.</div>';return}
+  b.disabled=true;b.textContent='Buscando…';res.innerHTML='<div class="note">Buscando en '+esc(sel.join(', ')||'las tiendas')+'…</div>';
+  api('comp_buscar_nombre',{texto:q,tiendas:sel.join(',')}).then(function(r){b.disabled=false;b.textContent='Buscar en las tiendas';var l=(r&&r.resultados)||[];
+    var est=((r&&r.porTienda)||[]).map(function(t){return '<b>'+esc(t.tienda)+'</b>: '+(t.error?esc(t.error):t.cantidad?t.cantidad+(t.consulta&&t.consulta!==q?' (buscando "'+esc(t.consulta)+'")':''):'no apareció')}).join(' · ');
+    if(!l.length){res.innerHTML='<div class="note">'+(est||'No apareció.')+'<br>Probá con otras palabras (marca y producto) o pegá el link a mano.</div>';return}
+    res.innerHTML='<div class="note">'+est+'</div><div class="note">Tocá <b>Es este</b> en el que sea el mismo producto (misma medida):</div>'+l.map(function(c){
       return '<div class="sccand">'+(c.imagen?'<img src="'+esc(c.imagen)+'" alt="" loading="lazy">':'<span></span>')+'<div><b>'+esc(c.tienda)+'</b> · '+esc(c.nombre)+
         '<div class="chico">'+(c.precio>0?pesos(c.precio):'sin precio')+(c.disponible?'':' · sin stock')+(c.ean?' · '+esc(c.ean):'')+'</div></div>'+
-        '<button class="btn sec chico" data-sces="'+esc(c.link)+'">Es este</button></div>'}).join('')})
+        '<button class="btn sec chico" data-sces="'+esc(c.link)+'" data-sctienda="'+esc(c.tienda)+'">Es este</button></div>'}).join('')})
   .catch(function(e){b.disabled=false;b.textContent='Buscar en las tiendas';res.innerHTML='<div class="note neg">'+esc(/ACCION|no conoce|desconocida/i.test(e.message)?'Falta pegar ECHU 7.81.':e.message)+'</div>'});
 }
 function scEsEste(b){
   var it=b.closest('[data-scp]'),cod=it.getAttribute('data-scp'),msg=it.querySelector('[data-scmsg]');
   b.disabled=true;b.textContent='Guardando…';msg.classList.remove('oculto');msg.className='note';msg.textContent='Guardando y buscando el precio…';
   api('comp_manual_varios',{codigo:cod,valores:b.dataset.sces}).then(function(r){r=r||{};b.textContent='✓ Guardado';
+    // v258: esa tienda ya está: se desmarca y se sacan sus otros resultados, así se sigue con las demás
+    var tn=b.dataset.sctienda;if(tn){var ch=it.querySelector('[data-sct="'+tn+'"]');if(ch){ch.checked=false;ch.parentNode.classList.remove('on');if(ch.parentNode.textContent.indexOf('✓')<0)ch.parentNode.appendChild(document.createTextNode(' ✓'))}
+      [].slice.call(it.querySelectorAll('[data-sctienda="'+tn+'"]')).forEach(function(o){if(o!==b)o.closest('.sccand').remove()})}
     if(r.cargados){var c=it.querySelector('[data-sccarg]');if(c)c.innerHTML=scCargados(cod,r.cargados)}
     if(r.encontrado){msg.className='note pos';msg.textContent='✓ Guardado. Más barato: '+pesos(r.min)+(r.tienda?' en '+r.tienda:'')+'.'}
     else msg.textContent=r.mensaje||'Guardado. La próxima búsqueda ya lo usa.'})
@@ -1248,7 +1260,7 @@ function plGuardar(){
     if(acc==='plata_recuento'&&dif!=null&&Math.abs(dif)>=1)alert('Guardado. ECHU estimaba '+pesos(r.total-dif)+': '+(dif>0?'había '+pesos(dif)+' más':'había '+pesos(-dif)+' menos')+'.')})
     .catch(function(e){b.disabled=false;msg.innerHTML='<span class="neg">'+esc(/ACCI|desconoc/i.test(e.message)?(/^plata_(cheque|deuda)/.test(acc)?'Falta pegar ECHU 7.78.':'Falta pegar ECHU 7.40.'):e.message)+'</span>'});
 }
-document.addEventListener('change',function(ev){if(ev.target&&ev.target.id==='pg_como'){var c=$('pg_ch');if(c)c.style.display=ev.target.value==='CHEQUE'?'':'none'}});
+document.addEventListener('change',function(ev){if(ev.target&&ev.target.matches&&ev.target.matches('[data-sct]')){ev.target.parentNode.classList.toggle('on',ev.target.checked);return}if(ev.target&&ev.target.id==='pg_como'){var c=$('pg_ch');if(c)c.style.display=ev.target.value==='CHEQUE'?'':'none'}});
 document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest;if(!t)return;
   var f=ev.target.closest('[data-plform]');if(f){ev.preventDefault();PL.form=f.getAttribute('data-plform');pintarPlata();var x=$('pl_ef')||$('pl_imp')||$('ch_prov')||$('de_prov')||$('pg_imp');if(x){x.focus();x.scrollIntoView({behavior:'smooth',block:'center'})}return}
   if(ev.target.id==='pl_ok'){ev.preventDefault();plGuardar();return}

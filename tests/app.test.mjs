@@ -2488,10 +2488,11 @@ test('v255 (ECHU 7.78): cheques y deudas se cargan desde la app (agregar, se deb
 
 test('v257 (ECHU 7.81): buscar por nombre en las tiendas y elegir "Es este"; Más › Competencia', async () => {
   const env = [];
-  DATOS.comp_buscar_nombre = p => { env.push(['buscar', p.texto]); return {tiendas: ['DIA', 'PIGMENTO'], resultados: [
-    {tienda: 'DIA', nombre: 'Servilleta Sussex Familiar 140 u', precio: 4500, disponible: true, link: 'https://dia/servilleta/p', ean: '7790250057741', imagen: ''}]}; };
+  DATOS.comp_buscar_nombre = p => { env.push(['buscar', p.texto, p.tiendas]); return {tiendas: ['DIA', 'PIGMENTO'], porTienda: [{tienda: 'DIA', cantidad: 2, consulta: 'SUSSEX SERVILLETA'}, {tienda: 'PIGMENTO', cantidad: 0}], resultados: [
+    {tienda: 'DIA', nombre: 'Servilleta Sussex Familiar 140 u', precio: 4500, disponible: true, link: 'https://dia/servilleta/p', ean: '7790250057741', imagen: ''},
+    {tienda: 'DIA', nombre: 'Servilleta Sussex x 50', precio: 2000, disponible: true, link: 'https://dia/serv50/p', ean: '', imagen: ''}]}; };
   DATOS.comp_manual_varios = p => { env.push(['guardar', p.codigo, p.valores]); return {encontrado: true, min: 4500, tienda: 'DIA', cargados: [{tienda: 'DIA', valor: 'https://dia/servilleta/p'}]}; };
-  DATOS.comp_sin_encontrar = p => { env.push(['lista', p.desde, p.buscar || '']); return {total: 16, items: Array.from({length: Number(p.desde) ? 1 : 15}, (_, i) => ({codigo: String(51414 + i + Number(p.desde)), producto: 'SUSSEX SERVILLETA FAMILIARX140', barras: '7790250057741', vendidas: 30 - i, cargados: []})), tiendas: []}; };
+  DATOS.comp_sin_encontrar = p => { env.push(['lista', p.desde, p.buscar || '']); return {total: 16, items: Array.from({length: Number(p.desde) ? 1 : 15}, (_, i) => ({codigo: String(51414 + i + Number(p.desde)), producto: 'SUSSEX SERVILLETA FAMILIARX140', barras: '7790250057741', vendidas: 30 - i, cargados: []})), tiendas: [{nombre: 'DIA', buscador: true}, {nombre: 'PIGMENTO', buscador: true}, {nombre: 'COTO', buscador: false}]}; };
   const {ctx, page, errores} = await abrir();
   try {
     await page.click('#bnav button[data-b="mas"]');
@@ -2500,12 +2501,17 @@ test('v257 (ECHU 7.81): buscar por nombre en las tiendas y elegir "Es este"; Má
     assert.match(await page.locator('#ccinfo').innerText(), /16 productos que se venden o tienen stock y ninguna tienda encontró/);
     assert.equal(await page.inputValue('#cclista [data-scp="51414"] [data-scq]'), 'SUSSEX SERVILLETA FAMILIAR 140');
     await page.click('#cclista [data-scn="51414"]');
-    await page.locator('#cclista [data-scp="51414"] [data-sces]').waitFor();
-    assert.match(await page.locator('#cclista [data-scp="51414"] [data-scres]').innerText(), /DIA · Servilleta Sussex Familiar 140 u\s*\$\s?4\.500/);
-    await page.click('#cclista [data-scp="51414"] [data-sces]');
+    await page.locator('#cclista [data-scp="51414"] [data-sces]').first().waitFor();
+    const rt = await page.locator('#cclista [data-scp="51414"] [data-scres]').innerText();
+    assert.match(rt, /DIA: 2 \(buscando "SUSSEX SERVILLETA"\) · PIGMENTO: no apareció/);
+    assert.match(rt, /DIA · Servilleta Sussex Familiar 140 u\s*\$\s?4\.500/);
+    assert.doesNotMatch(await page.locator('#cclista [data-scp="51414"] .scchips').innerText(), /COTO/);
+    await page.click('#cclista [data-scp="51414"] [data-sces="https://dia/servilleta/p"]');
     await page.locator('#cclista [data-scp="51414"] [data-scmsg].pos').waitFor();
     assert.match(await page.locator('#cclista [data-scp="51414"]').innerText(), /Ya cargado \(1\)/);
-    assert.deepEqual(env.slice(1, 3), [['buscar', 'SUSSEX SERVILLETA FAMILIAR 140'], ['guardar', '51414', 'https://dia/servilleta/p']]);
+    assert.deepEqual(env.slice(1, 3), [['buscar', 'SUSSEX SERVILLETA FAMILIAR 140', 'DIA,PIGMENTO'], ['guardar', '51414', 'https://dia/servilleta/p']]);
+    assert.equal(await page.isChecked('#cclista [data-scp="51414"] [data-sct="DIA"]'), false, 'DIA ya cargada: se desmarca');
+    assert.equal(await page.locator('#cclista [data-scp="51414"] [data-sces="https://dia/serv50/p"]').count(), 0, 'se sacan los otros de DIA');
     await page.click('#ccmas');
     await page.waitForFunction(() => document.querySelectorAll('#cclista [data-scp]').length === 16);
     assert.equal(await page.locator('#ccmas').isVisible(), false);
