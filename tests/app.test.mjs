@@ -2125,9 +2125,9 @@ test('v239/v256 (ECHU 7.48/7.80): tareas sin precio de la competencia: buscar a 
     const t = await page.locator('[data-scp="26708"]').innerText();
     assert.match(t, /HENO DE PRAVIA JAB CRE\. X 150\s*26708 · 7790396000434 · precio nuevo \$\s?5\.000/);
     assert.match(t, /DIA \$5\.100 sin stock/);
-    const href = await page.locator('[data-scp="26708"] .scpl a', {hasText: 'PIGMENTO'}).getAttribute('href');
-    assert.match(href, /google\.com\/search\?q=site%3Awww\.perfumeriaspigmento\.com\.ar%20HENO/);
+    assert.equal(await page.inputValue('[data-scp="26708"] [data-scq]'), 'HENO DE PRAVIA JAB CRE 150');
     assert.match(await page.locator('[data-scp="999"]').innerText(), /sin código de barras/);
+    await page.click('[data-scp="26708"] summary');
     await page.click('[data-scg="26708"]');
     assert.match(t, /Ya cargado \(1\):\s*DIA · diaonline\.supermercadosdia\.com\.ar\/heno\/p/);
     assert.match(await page.locator('[data-scp="26708"] [data-scmsg]').innerText(), /Pegá primero un link/);
@@ -2484,4 +2484,31 @@ test('v255 (ECHU 7.78): cheques y deudas se cargan desde la app (agregar, se deb
     assert.equal(env[3][1].como, 'CHEQUE'); assert.equal(env[3][1].numero, '120'); assert.equal(env[3][1].fechaCheque, '2026-12-20');
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio.plata = antes; delete DATOS.plata_cheque; delete DATOS.plata_deuda; await ctx.close(); }
+});
+
+test('v257 (ECHU 7.81): buscar por nombre en las tiendas y elegir "Es este"; Más › Competencia', async () => {
+  const env = [];
+  DATOS.comp_buscar_nombre = p => { env.push(['buscar', p.texto]); return {tiendas: ['DIA', 'PIGMENTO'], resultados: [
+    {tienda: 'DIA', nombre: 'Servilleta Sussex Familiar 140 u', precio: 4500, disponible: true, link: 'https://dia/servilleta/p', ean: '7790250057741', imagen: ''}]}; };
+  DATOS.comp_manual_varios = p => { env.push(['guardar', p.codigo, p.valores]); return {encontrado: true, min: 4500, tienda: 'DIA', cargados: [{tienda: 'DIA', valor: 'https://dia/servilleta/p'}]}; };
+  DATOS.comp_sin_encontrar = p => { env.push(['lista', p.desde, p.buscar || '']); return {total: 16, items: Array.from({length: Number(p.desde) ? 1 : 15}, (_, i) => ({codigo: String(51414 + i + Number(p.desde)), producto: 'SUSSEX SERVILLETA FAMILIARX140', barras: '7790250057741', vendidas: 30 - i, cargados: []})), tiendas: []}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="mas"]');
+    await page.click('#ccabrir');
+    await page.locator('#cclista [data-scp="51414"]').waitFor();
+    assert.match(await page.locator('#ccinfo').innerText(), /16 productos que se venden o tienen stock y ninguna tienda encontró/);
+    assert.equal(await page.inputValue('#cclista [data-scp="51414"] [data-scq]'), 'SUSSEX SERVILLETA FAMILIAR 140');
+    await page.click('#cclista [data-scn="51414"]');
+    await page.locator('#cclista [data-scp="51414"] [data-sces]').waitFor();
+    assert.match(await page.locator('#cclista [data-scp="51414"] [data-scres]').innerText(), /DIA · Servilleta Sussex Familiar 140 u\s*\$\s?4\.500/);
+    await page.click('#cclista [data-scp="51414"] [data-sces]');
+    await page.locator('#cclista [data-scp="51414"] [data-scmsg].pos').waitFor();
+    assert.match(await page.locator('#cclista [data-scp="51414"]').innerText(), /Ya cargado \(1\)/);
+    assert.deepEqual(env.slice(1, 3), [['buscar', 'SUSSEX SERVILLETA FAMILIAR 140'], ['guardar', '51414', 'https://dia/servilleta/p']]);
+    await page.click('#ccmas');
+    await page.waitForFunction(() => document.querySelectorAll('#cclista [data-scp]').length === 16);
+    assert.equal(await page.locator('#ccmas').isVisible(), false);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); delete DATOS.comp_buscar_nombre; delete DATOS.comp_manual_varios; delete DATOS.comp_sin_encontrar; }
 });
