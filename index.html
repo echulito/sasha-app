@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=258;
+var APP_V=259;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2294,8 +2294,12 @@ function fichaCompetencia(p,forzar){
   var pintar=function(d){
     if($('fcomp')!==box)return;   // ya se abrió otro producto
     chico.innerHTML=cmpLineaChica(d,pv);
-    box.innerHTML='<h2>Competencia</h2>'+cmpTarjeta(d,pv);
+    var nada=!(d&&d.min);
+    box.innerHTML='<h2>Competencia</h2>'+cmpTarjeta(d,pv)+
+      // v259 (ECHU 7.83): cargarla a mano desde la ficha (mismo buscador de tiendas que en Inicio)
+      (esConsulta()?'':'<div class="btns"><button class="btn '+(nada?'':'sec')+'" id="fcompmano">'+(nada?'No la encontró ninguna tienda: cargala a mano':'Cargar otra tienda a mano')+'</button></div><div id="fcompmanobox"></div>');
     var o=$('fcompotra');if(o)o.onclick=function(){box.innerHTML='<h2>Competencia</h2><div class="note" style="margin-top:0">Buscando de nuevo…</div>';chico.textContent='Competencia: buscando…';fichaCompetencia(p,true);return false};
+    var m=$('fcompmano');if(m)m.onclick=function(){fichaCompMano(p,m)};
   };
   var x=COMPC[k];
   if(!forzar&&x&&Date.now()-x.t<1200000){pintar(x.d);return}
@@ -2304,6 +2308,17 @@ function fichaCompetencia(p,forzar){
     chico.textContent='';
     box.innerHTML='<h2>Competencia</h2><div class="note" style="margin-top:0">'+(/ACCION|no conoce|desconocida/i.test(e.message)?'Se ve cuando ECHU esté en la versión 7.17.':'No se pudo buscar: '+esc(e.message))+'</div>';
   });
+}
+function fichaCompMano(p,btn){
+  var mb=$('fcompmanobox');if(!mb)return;
+  if(mb.dataset.abierto){mb.innerHTML='';delete mb.dataset.abierto;return}
+  mb.dataset.abierto='1';btn.disabled=true;mb.innerHTML='<div class="note">Cargando…</div>';
+  api('comp_cargados',{codigo:p.codigo}).then(function(d){btn.disabled=false;d=d||{};
+    mb.innerHTML=scItem({codigo:p.codigo,producto:p.producto,barras:String(p.barras||p.barrasVer||'').replace(/\D/g,''),cargados:d.cargados||[]},d.tiendas||[])+
+      '<div class="btns"><button class="btn sec" id="fcompre">Listo: volver a buscar la competencia</button></div>';
+    scBind(mb);
+    $('fcompre').onclick=function(ev){ev.stopPropagation();var b=String(p.barras||p.barrasVer||'').replace(/\D/g,'');delete COMPC[b+'|'+p.codigo];$('fcomp').innerHTML='<h2>Competencia</h2><div class="note" style="margin-top:0">Buscando de nuevo…</div>';fichaCompetencia(p,true)};
+  }).catch(function(e){btn.disabled=false;delete mb.dataset.abierto;mb.innerHTML='<div class="note neg">'+esc(/ACCION|no conoce|desconocida/i.test(e.message)?'Falta pegar ECHU 7.83.':e.message)+'</div>'});
 }
 function fichaMarcas(cod){
   var box=$('fmarcas');if(!box||esConsulta())return;

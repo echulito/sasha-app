@@ -2518,3 +2518,31 @@ test('v257 (ECHU 7.81): buscar por nombre en las tiendas y elegir "Es este"; Má
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); delete DATOS.comp_buscar_nombre; delete DATOS.comp_manual_varios; delete DATOS.comp_sin_encontrar; }
 });
+
+test('v259 (ECHU 7.83): desde la ficha, si ninguna tienda lo encontró, se carga a mano con el buscador de tiendas', async () => {
+  DATOS.producto = {codigo: '800', producto: 'MUAA STAY REAL EDT X 50', proveedor: 'PADOC', codigoProveedor: '7', precio: 14690, costo: 8976, costoSistema: 8976, margen: 0.39, stock: 2,
+    barras: '7798332022397', ventaDiaria: 0.2, ventaMensual: 5, evaluacion: {nivel: 'ok', texto: 'ACEPTABLE'}, ficha: {}, ventas: {ultimas: []}, mejorCosto: 0, bultos: []};
+  const env = [];
+  DATOS.competencia = p => { env.push(['comp', p.forzar]); return {barras: p.barras, buscado: Date.now(), min: null, tiendas: [{tienda: 'DIA', estado: 'NO_LO_TIENE'}]}; };
+  DATOS.comp_cargados = p => { env.push(['cargados', p.codigo]); return {cargados: [{tienda: 'FARMACITY', valor: 'https://www.farmacity.com/edt-muaa/p'}],
+    tiendas: [{nombre: 'FARMACITY', buscador: true}, {nombre: 'PIGMENTO', buscador: true}]}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => verProducto('800'));
+    await page.locator('#fcompmano').waitFor();
+    assert.equal(await page.locator('#fcompmano').innerText(), 'No la encontró ninguna tienda: cargala a mano');
+    await page.click('#fcompmano');
+    await page.locator('#fcompmanobox [data-scp="800"]').waitFor();
+    const t = await page.locator('#fcompmanobox').innerText();
+    assert.match(t, /Ya cargado \(1\):\s*FARMACITY/);
+    assert.equal(await page.isChecked('#fcompmanobox [data-sct="FARMACITY"]'), false, 'la que ya está, sin marcar');
+    assert.equal(await page.isChecked('#fcompmanobox [data-sct="PIGMENTO"]'), true);
+    assert.equal(await page.inputValue('#fcompmanobox [data-scq]'), 'MUAA STAY REAL EDT 50');
+    await page.click('#fcompre');
+    await page.waitForFunction(() => !document.getElementById('fcompmanobox') || !document.getElementById('fcompmanobox').innerHTML);
+    await page.locator('#fcompmano').waitFor();
+    assert.deepEqual(env.map(x => x[0]), ['comp', 'cargados', 'comp']);
+    assert.equal(env[2][1], '1', 'vuelve a buscar forzado');
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.producto; delete DATOS.competencia; delete DATOS.comp_cargados; await ctx.close(); }
+});
