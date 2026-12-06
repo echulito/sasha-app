@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=259;
+var APP_V=260;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2279,9 +2279,10 @@ function cmpTarjeta(d,pv){
       if(!t.disponible)sub.push('<span class="warn">sin stock</span>');
       if(t.link)sub.push('<a href="'+esc(t.link)+'" target="_blank" rel="noopener">ver</a>');
       if(d.min&&d.min.tienda===t.tienda)izq+=' <span class="chip v" style="font-size:10px;padding:1px 6px">MÁS BARATO</span>';
-    } else der='<span class="rk" style="margin:0">'+(t.estado==='NO_LO_TIENE'?'no lo tiene':'no respondió')+'</span>';
+    } else der='<span class="rk" style="margin:0">'+(t.estado==='NO_LO_TIENE'?'no lo tiene':d.sinCupo?'sin buscar':'no respondió')+'</span>';
     return '<div class="row"><span>'+izq+(sub.length?'<br><span class="rk">'+sub.join(' · ')+'</span>':'')+'</span><span>'+der+'</span></div>';
   }).join('');
+  if(d.sinCupo)h+='<div class="note warn">No se buscó: la búsqueda automática ya usó las consultas de hoy. Tocá <b>buscar de nuevo</b> (lo que hacés a mano tiene consultas aparte, con ECHU 7.84).</div>';   // v260
   if(d.min&&pv)h+='<div class="note">Tu precio '+pesos(pv)+cmpDif(pv,d.min.lista)+' del más barato con stock.</div>';
   var hora=d.buscado?new Date(d.buscado):null;
   h+='<div class="note">Precio sin descuento, buscado por código de barras'+(hora?' · '+(hora.toDateString()===new Date().toDateString()?'hoy':hora.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'}))+' '+hora.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit',hour12:false}):'')+

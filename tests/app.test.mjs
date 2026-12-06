@@ -2546,3 +2546,13 @@ test('v259 (ECHU 7.83): desde la ficha, si ninguna tienda lo encontró, se carga
     assert.deepEqual(errores, []);
   } finally { delete DATOS.producto; delete DATOS.competencia; delete DATOS.comp_cargados; await ctx.close(); }
 });
+
+test('v260 (ECHU 7.84): si no se buscó por el tope del día, se dice "sin buscar" y no "no respondió"', async () => {
+  const {ctx, page, errores} = await abrir();
+  const h = await page.evaluate(() => cmpTarjeta({sinCupo: true, tiendas: [{tienda: 'DIA', estado: 'SIN_DATO'}], min: null}, 1000));
+  assert.match(h, /sin buscar/); assert.doesNotMatch(h, /no respondió/); assert.match(h, /ya usó las consultas de hoy/);
+  const h2 = await page.evaluate(() => cmpTarjeta({tiendas: [{tienda: 'DIA', estado: 'SIN_DATO'}], min: null}, 1000));
+  assert.match(h2, /no respondió/);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
