@@ -2601,3 +2601,30 @@ test('v262 (ECHU 7.93): feriados y faltas del mes por empleado: se tildan, se gu
     await ctx.close();
   } finally { DATOS.sue_datos.feriados = antes.f; DATOS.sue_datos.novedades = antes.n; DATOS.sue_datos.pagos.E2 = antes.p; delete DATOS.sue_novedades; }
 });
+
+test('v263 (ECHU 7.96): sin stock, la ficha tiene "Pedir para comprar" y el pedido va a ECHU con la cantidad', async () => {
+  DATOS.producto = {codigo: '900', producto: 'PAÑAL PRUEBA', proveedor: 'DAI NIPPON', codigoProveedor: '791', precio: 5999, costo: 4749.42, costoSistema: 4749.42, margen: 0.2, stock: 0,
+    ventaDiaria: 0.8, ventaMensual: 24, evaluacion: {nivel: 'ok', texto: 'ACEPTABLE'}, ficha: {}, ventas: {ultimas: []}, mejorCosto: 0, bultos: []};
+  let pedido = null;
+  DATOS.pedir_producto = (q) => { pedido = JSON.parse(q.datos); return {ok: true, producto: 'PAÑAL PRUEBA', cantidad: pedido.cantidad, pidio: 'Eze'}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => verProducto('900'));
+    await page.locator('#fpedir').waitFor();
+    await page.click('#fpedir');
+    assert.equal(await page.inputValue('#fped_c'), '24', 'sugiere lo que vende por mes');
+    await page.fill('#fped_c', '6');
+    await page.click('#fped_ok');
+    await page.locator('#fpedirbox', {hasText: 'Quedó en PEDIDOS DE CAJERAS como pedido de Eze'}).waitFor();
+    assert.deepEqual(pedido, {codigo: '900', cantidad: 6, nota: ''});
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.producto; delete DATOS.pedir_producto; await ctx.close(); }
+  // con stock no aparece
+  DATOS.producto = {codigo: '901', producto: 'CON STOCK', precio: 100, costo: 50, costoSistema: 50, margen: 0.5, stock: 3, ventaMensual: 2, ficha: {}, ventas: {ultimas: []}, bultos: []};
+  const r = await abrir();
+  try {
+    await r.page.evaluate(() => verProducto('901'));
+    await r.page.locator('#bsim').waitFor();
+    assert.equal(await r.page.locator('#fpedir').count(), 0);
+  } finally { delete DATOS.producto; await r.ctx.close(); }
+});
