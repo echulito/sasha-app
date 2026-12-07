@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=260;
+var APP_V=261;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -3369,7 +3369,8 @@ function cargarOportunidades(params){
   if((OPS&&!params)||OPCARGANDO||!CFG.token||esConsulta())return Promise.resolve();
   OPCARGANDO=true;OPVER=15;$('oplista').innerHTML='<div class="note">Cargando…</div>';
   if(PROPCOD===null&&esConsulta())PROPCOD={};
-  if(PROPCOD===null)api('propuestas').then(marcarPropuestas).catch(function(){PROPCOD={}});
+  // v261 (ECHU 7.89): para marcar las que ya tienen orden alcanza con código y fecha (antes rearmaba todo el seguimiento: 25 s).
+  if(PROPCOD===null)api('propuestas_codigos').catch(function(){return api('propuestas')}).then(marcarPropuestas).catch(function(){PROPCOD={}});
   return api('sugerencias',params||{}).then(function(r){OPCARGANDO=false;OPS=r||{};pintarOportunidades();pintarConfigSug()})
     .catch(function(e){OPCARGANDO=false;$('oplista').innerHTML=/accion|Acci/i.test(e.message)?'<div class="note">Para ver las sugerencias de compra, actualizá ECHU a la versión 5.48 (Nueva versión).</div>':err(e)});
 }

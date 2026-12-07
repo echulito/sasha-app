@@ -11,7 +11,7 @@ const ACTUALIZAR = process.env.ACTUALIZAR === '1';
 // Las capturas dependen de las letras instaladas: en GitHub (CI) se comparan solo si se pide.
 const CON_CAPTURAS = !process.env.CI || process.env.CAPTURAS === '1';
 let navegador, web;
-test.before(async () => { navegador = await chromium.launch(); web = await servir(); });
+test.before(async () => { navegador = await chromium.launch(process.env.CHROME ? {executablePath: process.env.CHROME} : {}); web = await servir(); });
 test.after(async () => { await navegador?.close(); web?.cerrar(); });
 
 async function abrir({modo = 'normal', logueado = true, ruta = '', consulta = false} = {}) {
@@ -2555,4 +2555,23 @@ test('v260 (ECHU 7.84): si no se buscó por el tope del día, se dice "sin busca
   assert.match(h2, /no respondió/);
   assert.deepEqual(errores, []);
   await ctx.close();
+});
+
+test('v261 (ECHU 7.89): para marcar las órdenes usa propuestas_codigos (liviano) y si ECHU no lo tiene, propuestas', async () => {
+  const hoy = new Date(), f = String(hoy.getDate()).padStart(2, '0') + '/' + String(hoy.getMonth() + 1).padStart(2, '0') + '/' + hoy.getFullYear();
+  DATOS.propuestas_codigos = [{codigo: '123', fecha: f}];
+  let r = await abrir();
+  try {
+    await r.page.evaluate(() => { OPS = null; PROPCOD = null; return cargarOportunidades(); });
+    await r.page.waitForFunction(() => PROPCOD && PROPCOD['123'] === 1);
+    assert.ok(!r.echu.pedidos.some(p => /"accion":"propuestas"|accion=propuestas(&|$)/.test((p.cuerpo || '') + p.url)), 'no rearma todo el seguimiento');
+    assert.deepEqual(r.errores, []);
+  } finally { await r.ctx.close(); }
+  DATOS.propuestas_codigos = () => { throw new Error('Acción desconocida.'); };
+  DATOS.propuestas = [{codigo: '456', fecha: f}];
+  r = await abrir();
+  try {
+    await r.page.evaluate(() => { OPS = null; PROPCOD = null; return cargarOportunidades(); });
+    await r.page.waitForFunction(() => PROPCOD && PROPCOD['456'] === 1);
+  } finally { delete DATOS.propuestas_codigos; DATOS.propuestas = []; await r.ctx.close(); }
 });
