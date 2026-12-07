@@ -2575,3 +2575,29 @@ test('v261 (ECHU 7.89): para marcar las órdenes usa propuestas_codigos (liviano
     await r.page.waitForFunction(() => PROPCOD && PROPCOD['456'] === 1);
   } finally { delete DATOS.propuestas_codigos; DATOS.propuestas = []; await r.ctx.close(); }
 });
+
+test('v262 (ECHU 7.93): feriados y faltas del mes por empleado: se tildan, se guardan y el monotributo cobra el feriado aparte', async () => {
+  const antes = {f: DATOS.sue_datos.feriados, n: DATOS.sue_datos.novedades, p: DATOS.sue_datos.pagos.E2};
+  DATOS.sue_datos.feriados = {dias: [{fecha: '2026-11-20', nombre: 'Soberanía Nacional', estado: 'TRABAJADO', personas: ['Empleado Dos']}]};
+  DATOS.sue_datos.novedades = {E1: {feriados: 0, fechas: [], faltas: 0, auto: true}, E2: {feriados: 1, fechas: ['2026-11-20'], faltas: 0, auto: true}};
+  DATOS.sue_datos.pagos.E2 = Object.assign({}, antes.p, {feriados: 1, ferMonto: 20000, faltas: 0, faltaMonto: 0});
+  let enviado = null;
+  DATOS.sue_novedades = (q) => { enviado = JSON.parse(q.datos); return DATOS.sue_datos; };
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#slista .cmp').nth(0).waitFor();
+    await page.evaluate(() => sAbrir('E2'));
+    await page.locator('#snv_ok').waitFor();
+    const t = await page.locator('#slista').textContent();
+    assert.match(t, /Feriados y faltas de/);
+    assert.match(t, /Feriado trabajado \(1 día\)\s*\+\$ 20\.000/);
+    assert.equal(await page.isChecked('[data-snf="2026-11-20"]'), true, 'tildado según Cajeras');
+    await page.fill('#snv_fal', '2');
+    await page.click('#snv_ok');
+    await page.waitForFunction(() => !document.querySelector('#snv_ok') || !document.querySelector('#snv_ok').disabled);
+    assert.deepEqual(enviado, {periodo: '2026-11', empleado: 'E2', fechas: ['2026-11-20'], faltas: 2});
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.sue_datos.feriados = antes.f; DATOS.sue_datos.novedades = antes.n; DATOS.sue_datos.pagos.E2 = antes.p; delete DATOS.sue_novedades; }
+});

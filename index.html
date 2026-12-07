@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=261;
+var APP_V=262;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -4658,8 +4658,30 @@ function sFeriadosNota(e){
     if(f.estado==='CERRADO')return t+'local cerrado';if(f.estado==='SIN DATOS')return t+'sin datos en Cajeras';
     var yo=(f.personas||[]).some(function(p){return sNomOk(p,e.nombre)});return t+'<b>'+(yo?'trabajó':'no trabajó')+'</b>'+(f.personas.length?' (estaban: '+f.personas.map(esc).join(', ')+')':'')}).join(' · ')+'</div>';
 }
+// v262 (ECHU 7.93): feriados y faltas del mes de cada empleado. Se tilda quién trabajó cada feriado (arranca con lo de
+// Cajeras). Monotributo: el feriado se suma a lo que cobra (lo pagás aparte); con recibo, el mail a la contadora lo avisa.
+// Las faltas se descuentan aparte de lo que cobra.
+function sNovDe(id){return ((SU.D.novedades||{})[id])||{feriados:0,fechas:[],faltas:0,auto:true}}
+function sNovCard(e){
+  if(!SU.D.novedades)return '';   // ECHU anterior a 7.93
+  var F=SU.D.feriados||{},D=(F.dias||[]),n=sNovDe(e.id),p=(SU.D.pagos||{})[e.id]||{},mono=p.tipo==='monotributo';
+  var fil=D.map(function(f){var on=(n.fechas||[]).indexOf(f.fecha)>=0;return '<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--txt);margin-top:6px"><input type="checkbox" data-snf="'+esc(f.fecha)+'" style="width:auto"'+(on?' checked':'')+'> Trabajó el '+f.fecha.slice(8,10)+'/'+f.fecha.slice(5,7)+' <span class="rk">'+esc(f.nombre||'')+(f.estado==='CERRADO'?' · local cerrado':f.estado==='SIN DATOS'?' · sin datos en Cajeras':'')+'</span></label>'}).join('');
+  return '<div class="card" style="margin-top:8px"><h2>Feriados y faltas de '+cMesTxt(SU.D.periodo)+'</h2>'+
+    (F.error?'<div class="note">No se pudo traer el calendario de feriados: '+esc(F.error)+'</div>':!D.length?'<div class="note" style="margin-top:0">Este mes no hay feriados nacionales.</div>':fil)+
+    '<label style="margin-top:10px">Faltas (días, se descuentan aparte)</label><input id="snv_fal" inputmode="numeric" value="'+(n.faltas||'')+'" placeholder="0">'+
+    '<div class="note">'+(mono?'Monotributo: cada feriado trabajado suma su sueldo / 25 a lo que cobra (lo pagás aparte)'+(p.ferMonto?': <b>+'+pesos(p.ferMonto)+'</b>':'')+'.':'Con recibo: el feriado lo pone la contadora; en el mail se le avisa quién trabajó y qué día.')+
+    ' Cada falta descuenta sueldo / 30'+(p.faltaMonto?': <b>-'+pesos(p.faltaMonto)+'</b>':'')+'.'+(n.auto&&n.feriados?' Tildado según Cajeras.':'')+'</div>'+
+    '<div class="btns"><button class="btn" id="snv_ok">Guardar feriados y faltas</button></div><div class="note" id="snv_msg"></div></div>';
+}
+function sNovBind(e){var b=$('snv_ok');if(!b)return;b.onclick=function(){
+  var fechas=[].slice.call(document.querySelectorAll('[data-snf]')).filter(function(x){return x.checked}).map(function(x){return x.getAttribute('data-snf')});
+  b.disabled=true;b.textContent='Guardando…';
+  api('sue_novedades',{datos:JSON.stringify({periodo:SU.D.periodo,empleado:e.id,fechas:fechas,faltas:Number($('snv_fal').value)||0})}).then(function(d){
+    SU.D=d;var n=sNovDe(e.id);if(!sLiq(e.id)){SU.nov.feriados=n.feriados;SU.nov.faltas=n.faltas}var y=window.scrollY;sPintar();window.scrollTo(0,y);
+  }).catch(function(err){b.disabled=false;b.textContent='Guardar feriados y faltas';$('snv_msg').innerHTML='<span class="neg">'+esc(err.message)+'</span>'})}}
 function sAbrir(id){SU.emp=id;var l=sLiq(id);SU.nov=l?JSON.parse(JSON.stringify(l.novedades||{})):{};
-  if(!l){var e=(SU.D.empleados||[]).filter(function(x){return x.id===id})[0];var n=e?sFeriadosDe(e).length:0;if(n)SU.nov.feriados=n}
+  if(!l){var e0=(SU.D.empleados||[]).filter(function(x){return x.id===id})[0];
+    var nv=SU.D.novedades?sNovDe(id):{feriados:e0?sFeriadosDe(e0).length:0,faltas:0};if(nv.feriados)SU.nov.feriados=nv.feriados;if(nv.faltas)SU.nov.faltas=nv.faltas}
   sPintar();window.scrollTo(0,0)}
 function sRecibo(){
   var d=SU.D,per=d.periodo,act=sActivos(),e=(d.empleados||[]).filter(function(x){return x.id===SU.emp})[0];if(!e){SU.emp='';return sPintar()}
@@ -4691,7 +4713,8 @@ function sRecibo(){
     '<div class="g3"><input id="sn_oc" placeholder="Concepto"><input id="sn_om" inputmode="decimal" placeholder="$ 0"><select id="sn_ot"><option value="rem">Remunerativo</option><option value="nr">No remunerativo</option><option value="desc">Descuento / adelanto</option></select></div><div class="btns" style="margin-top:4px"><button class="btn sec" id="sn_oadd">Agregar concepto</button></div>'+
     '<div class="btns"><button class="btn" id="sguardar">'+(l?(cambio?'Guardar cambios y PDF':'Bajar el PDF para firmar'):'Guardar y PDF para firmar')+'</button></div>'+
     '<div class="btns">'+(l?'<button class="btn sec" style="color:var(--rojo)" onclick="sBorrarLiq(\''+l.id+'\')">Borrar liquidación</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos del empleado</button></div>'+
-    (l?'<div class="note">Liquidado el '+esc(l.guardado)+(cambio?' · <b class="warn">cambió algo: guardá de nuevo</b>':'')+'</div>':'')+'<div class="note" id="smsg"></div></div>'+(rdoc?'</details>':'');
+    (l?'<div class="note">Liquidado el '+esc(l.guardado)+(cambio?' · <b class="warn">cambió algo: guardá de nuevo</b>':'')+'</div>':'')+'<div class="note" id="smsg"></div></div>'+(rdoc?'</details>':'')+sNovCard(e);
+  sNovBind(e);
   if($('sverdoc'))$('sverdoc').onclick=function(){var b=this;b.disabled=true;b.textContent='Bajando…';
     api('sue_doc_pdf',{id:rdoc.id}).then(function(f){var by=Uint8Array.from(atob(f.b64),function(c){return c.charCodeAt(0)});ULT_PDF={bytes:by,nombre:f.nombre||'recibo.pdf'};compartirPDF();b.disabled=false;b.textContent='Ver el PDF'})
       .catch(function(err2){b.disabled=false;b.textContent='Ver el PDF';alert(err2.message)})};
@@ -4712,7 +4735,10 @@ function sMonoDetalle(e,act){
       '<div class="rowb"><span>Cuota de monotributo · Mercado Pago</span><b>'+(p.cuota?sPesos(p.cuota):'<span class="warn">sin cargar</span>')+'</b></div>'+
       '<div class="rowb"><span><b>Total que cobra</b></span><b>'+sPesos(p.total)+'</b></div>':'<div class="note" style="margin-top:0">Cargá lo que cobra por mes en los datos.</div>')+
     '<div class="note">'+(doc?'Factura de la contadora de '+cMesTxt(per)+': '+sPesos(doc.importe)+'.':'Falta la factura de '+cMesTxt(per)+': llega sola cuando la contadora la manda a proveedores@ (o subila en Pagar sueldos).')+' No lleva recibo de sueldo ni cargas sociales.</div>'+
-    '<div class="btns">'+(doc&&doc.archivo?'<button class="btn sec" id="sverdoc">Ver la factura</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos y cuota</button></div></div>';
+    (p.ferMonto?'<div class="rowb"><span>Feriado trabajado ('+p.feriados+(p.feriados===1?' día':' días')+')</span><b>+'+sPesos(p.ferMonto)+'</b></div>':'')+
+    (p.faltaMonto?'<div class="rowb"><span>Faltas ('+p.faltas+(p.faltas===1?' día':' días')+')</span><b class="neg">-'+sPesos(p.faltaMonto)+'</b></div>':'')+
+    '<div class="btns">'+(doc&&doc.archivo?'<button class="btn sec" id="sverdoc">Ver la factura</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos y cuota</button></div></div>'+sNovCard(e);
+  sNovBind(e);
   if($('sverdoc'))$('sverdoc').onclick=function(){var b=this;b.disabled=true;b.textContent='Bajando…';
     api('sue_doc_pdf',{id:doc.id}).then(function(f){var by=Uint8Array.from(atob(f.b64),function(c){return c.charCodeAt(0)});ULT_PDF={bytes:by,nombre:f.nombre||'factura.pdf'};compartirPDF();b.disabled=false;b.textContent='Ver la factura'})
       .catch(function(err2){b.disabled=false;b.textContent='Ver la factura';alert(err2.message)})};
@@ -4905,6 +4931,7 @@ function sPagoHtml(){
     var cuota=p.tipo==='monotributo'&&p.cuota>0;
     return '<div class="sp"><div class="rowb" style="border:0;padding:0"><span><b>'+esc(e.nombre.split(' ')[0])+'</b> '+sDocChip(e,p,dd)+'</span><b>'+(p.total?pesos(p.total):'—')+'</b></div>'+
       '<div class="rk">'+(p.total?'Mercado Pago '+pesos(p.mp)+(cuota?' (incluye monotributo '+pesos(p.cuota)+')':'')+' · Efectivo '+pesos(p.ef):'Cargá el neto en los datos del empleado o esperá el recibo')+'</div>'+
+      (p.ferMonto||p.faltaMonto?'<div class="rk">'+[p.ferMonto?'incluye feriado trabajado +'+pesos(p.ferMonto):'',p.faltaMonto?'descuento por '+p.faltas+(p.faltas===1?' falta':' faltas')+' -'+pesos(p.faltaMonto):''].filter(Boolean).join(' · ')+'</div>':'')+
       // v193: la parte de Mercado Pago, con su alias/CVU (la de efectivo se paga en mano).
       (p.total&&p.mp>0&&!d.pagado?'<div style="margin-top:4px"><button class="btn" style="padding:4px 12px;font-size:13px" data-mp-pagar="'+esc(JSON.stringify({n:e.nombre.split(' ')[0]+' (Mercado Pago)',m:Math.round(p.mp),a:e.alias||''}))+'">Pagar ahora '+pesos(p.mp)+'</button>'+(e.alias?'':' <span class="rk">· cargá su alias en <button class="lnk" onclick="sEmpForm(\''+e.id+'\')">sus datos</button></span>')+'</div>':'')+
       (p.tipo==='monotributo'&&!p.cuotaDelMes?'<div class="rk" style="margin-top:3px">Monotributo de '+cMesTxt(d.periodo)+': '+(p.cuota?'¿sigue en '+pesos(p.cuota)+'? <button class="lnk" onclick="sCuota(\''+e.id+'\','+p.cuota+')">Sí, igual</button> · ':'')+'<button class="lnk" onclick="sCuotaForm(\''+e.id+'\')">'+(p.cuota?'Aumentó':'Cargar')+'</button></div>':'')+
@@ -4975,7 +5002,9 @@ function sDuenosForm(){
 function sPagarForm(){
   var d=SU.D,act=sActivos().filter(function(e){return d.pagos[e.id]}),box=$('sform');box.classList.remove('oculto');
   SP.conf=act.map(function(e){var p=d.pagos[e.id],y=d.pagado&&(d.pagado.pagos||[]).filter(function(z){return z.id===e.id})[0];
-    return {id:e.id,nombre:e.nombre,tipo:p.tipo,total:r2(y?y.total:p.total),mp:r2(y?y.mp:p.mp),ef:r2(y?y.ef:p.ef),cuota:p.tipo==='monotributo'?r2(p.cuota):0}});
+    var nv=sNovDe(e.id);
+    return {id:e.id,nombre:e.nombre,tipo:p.tipo,total:r2(y?y.total:p.total),mp:r2(y?y.mp:p.mp),ef:r2(y?y.ef:p.ef),cuota:p.tipo==='monotributo'?r2(p.cuota):0,
+      ferMonto:r2(p.ferMonto||0),ferFechas:p.ferMonto?(nv.fechas||[]):[],faltas:p.faltas||0,faltaMonto:r2(p.faltaMonto||0)}});
   box.innerHTML='<h2>Confirmá cómo se paga</h2><div class="note" style="margin-top:0">Así salen los PDFs. Cambiá lo que haya sido distinto.</div>'+
     '<label>Fecha del pago</label><input id="sp_fecha" type="date" value="'+lHoy()+'">'+
     SP.conf.map(function(x,i){return '<div class="sp"><b>'+esc(x.nombre)+'</b>'+
@@ -5047,6 +5076,10 @@ function sReciboEfectivo(pdf,F,rgb,x,fecha,per){
     y-=20;tx('PERSONA QUE RECIBE',bx+20,y,7.5,B,GR);y-=17;tx(nom,bx+20,y,13,B);
     y-=24;tx(yo?'IMPORTE RECIBIDO EN EFECTIVO':'IMPORTE RECIBIDO',bx+20,y,7.5,B,GR);y-=26;tx(monto(x.ef),bx+20,y,22,B,AZ);
     y-=14;var part='';safe(letras).split(' ').forEach(function(w){var nx=part?part+' '+w:w;if(R.widthOfTextAtSize(nx,7.5)>bw-40){tx(part,bx+20,y,7.5,R,GR);y-=10;part=w}else part=nx});if(part)tx(part,bx+20,y,7.5,R,GR);
+    // v262: el feriado trabajado y las faltas, para que sepa qué se le pagó y qué se le descontó.
+    var det=[x.ferMonto?'Incluye feriado trabajado'+((x.ferFechas||[]).length?' ('+x.ferFechas.map(function(f){return f.slice(8,10)+'/'+f.slice(5,7)}).join(', ')+')':'')+': '+monto(x.ferMonto):'',
+      x.faltaMonto?'Descuento por '+x.faltas+(x.faltas===1?' falta':' faltas')+': -'+monto(x.faltaMonto):''].filter(Boolean).join('   ·   ');
+    if(det){y-=13;tx(det,bx+20,y,8,B,INK)}
     if(yo){
       y-=36;var cw=(bw-40-16)/3,cajas=[['Mercado Pago',monto(x.mp),x.cuota?'Incluye monotributo '+monto(x.cuota):''],['Efectivo',monto(x.ef),''],['Total pagado',monto(x.total),'']];
       cajas.forEach(function(k,j){var cx=bx+20+j*(cw+8);p.drawRectangle({x:cx,y:y-(k[2]?8:0),width:cw,height:(k[2]?40:32),color:FON});tx(k[0],cx+8,y+19,8.5,R,INK);tx(k[1],cx+8,y+6,10.5,B,INK);if(k[2])tx(k[2],cx+8,y-4,6.8,R,GR)});
