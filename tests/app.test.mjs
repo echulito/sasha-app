@@ -2616,7 +2616,7 @@ test('v263 (ECHU 7.96): sin stock, la ficha tiene "Pedir para comprar" y el pedi
     await page.fill('#fped_c', '6');
     await page.click('#fped_ok');
     await page.locator('#fpedirbox', {hasText: 'Quedó en PEDIDOS DE CAJERAS como pedido de Eze'}).waitFor();
-    assert.deepEqual(pedido, {codigo: '900', cantidad: 6, nota: ''});
+    assert.deepEqual(pedido, {codigo: '900', cantidad: 6, nota: '', pidio: 'Eze'});
     assert.deepEqual(errores, []);
   } finally { delete DATOS.producto; delete DATOS.pedir_producto; await ctx.close(); }
   // con stock no aparece
@@ -2627,4 +2627,31 @@ test('v263 (ECHU 7.96): sin stock, la ficha tiene "Pedir para comprar" y el pedi
     await r.page.locator('#bsim').waitFor();
     assert.equal(await r.page.locator('#fpedir').count(), 0);
   } finally { delete DATOS.producto; await r.ctx.close(); }
+});
+
+test('v264 (ECHU 7.97): ya pedido no se puede pedir de nuevo (dice quién, cuándo y cuánto); en consultas hay que elegir Eze o Gasti', async () => {
+  DATOS.producto = {codigo: '900', producto: 'PAÑAL PRUEBA', precio: 5999, costo: 4749.42, costoSistema: 4749.42, margen: 0.2, stock: 0, ventaMensual: 3, ficha: {}, ventas: {ultimas: []}, bultos: [],
+    pedidoCaj: {fecha: '07/12/2026 15:40', pidio: 'Gasti', cantidad: 6, estado: 'pedido'}};
+  let r = await abrir();
+  try {
+    await r.page.evaluate(() => verProducto('900'));
+    await r.page.locator('#fpedirbox', {hasText: 'Ya se pidió'}).waitFor();
+    assert.match(await r.page.locator('#fpedirbox').innerText(), /Ya se pidió: 6 u\. el 07\/12\/2026 15:40 · pidió Gasti/);
+    assert.equal(await r.page.locator('#fpedir').count(), 0, 'sin botón para no pisarse');
+  } finally { await r.ctx.close(); }
+  delete DATOS.producto.pedidoCaj;
+  let pedido = null;
+  DATOS.pedir_producto = (q) => { pedido = JSON.parse(q.datos); return {ok: true, producto: 'PAÑAL PRUEBA', cantidad: pedido.cantidad, pidio: pedido.pidio, fecha: '07/12/2026 15:50'}; };
+  r = await abrir();
+  try {
+    await r.page.evaluate(() => { CFG.modo = 'consulta'; verProducto('900'); });
+    await r.page.locator('#fpedir').waitFor();
+    await r.page.click('#fpedir');
+    await r.page.click('#fped_ok');
+    await r.page.locator('#fped_msg', {hasText: 'Elegí quién pide'}).waitFor();
+    await r.page.click('[data-fpq="Gasti"]');
+    await r.page.click('#fped_ok');
+    await r.page.locator('#fpedirbox', {hasText: 'pidió Gasti'}).waitFor();
+    assert.equal(pedido.pidio, 'Gasti');
+  } finally { delete DATOS.producto; delete DATOS.pedir_producto; await r.ctx.close(); }
 });

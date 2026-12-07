@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=263;
+var APP_V=264;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2169,7 +2169,8 @@ function verProducto(c){
           '<div class="note">'+(ma.agotadoDesde?'Este mes vendió '+$$(ma.vendidas)+' en '+ma.diasConStock+' días con stock: ':'')+'en un mes normal vende ~'+u(ma.normal)+'. Lo que queda del mes se calcula al ritmo normal y sin pasarse de un mes normal.</div>';
         return r;})(p.mesActual)+
       // v263 (ECHU 7.96): sin stock: pedirlo para comprar (queda en PEDIDOS DE CAJERAS como pedido de Eze).
-      (p.stock<=0&&!esConsulta()?'<div class="btns"><button class="btn" id="fpedir" onclick="fichaPedir(this)">Pedir para comprar</button></div><div id="fpedirbox"></div>':'')+'</div>';
+      // v264: también en la app de consultas; si ya está pedido no se puede pedir de nuevo (dice quién, cuándo y cuánto).
+      (p.pedidoCaj?'<div id="fpedirbox">'+fichaYaPedido(p.pedidoCaj)+'</div>':p.stock<=0?'<div class="btns"><button class="btn" id="fpedir" onclick="fichaPedir(this)">Pedir para comprar</button></div><div id="fpedirbox"></div>':'')+'</div>';
     window.__fichaPed={codigo:p.codigo||f.codigo||'',producto:p.producto||p.nombre||'',sug:Math.max(1,Math.ceil((p.mesActual&&p.mesActual.comprarHastaFinMesQueViene)||p.ventaMensual||1))};
     h+='<div class="card"><h2>Historial</h2>'+
       (f.mejorMes?'<div class="row"><span>Mejor mes</span><span class="pos">'+esc(f.mejorMes.mes)+' · '+$$(f.mejorMes.unidades)+' u.'+(f.mejorMes.precio?' a '+pesos(f.mejorMes.precio):'')+'</span></div>':'<div class="note">Sin historial de ventas.</div>')+
@@ -2313,16 +2314,27 @@ function fichaCompetencia(p,forzar){
     box.innerHTML='<h2>Competencia</h2><div class="note" style="margin-top:0">'+(/ACCION|no conoce|desconocida/i.test(e.message)?'Se ve cuando ECHU esté en la versión 7.17.':'No se pudo buscar: '+esc(e.message))+'</div>';
   });
 }
+function fichaYaPedido(y){
+  if(y.estado==='en camino')return '<div class="note warn" style="margin-top:6px"><b>Ya está pedido:</b> hay una orden en camino.</div>';
+  return '<div class="note warn" style="margin-top:6px"><b>'+(y.estado==='comprado'?'Ya se compró':'Ya se pidió')+':</b> '+(y.cantidad?esc(String(y.cantidad))+' u.':'')+
+    (y.fecha?' el '+esc(y.fecha):'')+(y.pidio?' · pidió <b>'+esc(y.pidio)+'</b>':'')+'</div>';
+}
 function fichaPedir(btn){
   var x=window.__fichaPed||{},box=$('fpedirbox');if(!box)return;btn.classList.add('oculto');
-  box.innerHTML='<label>Cantidad sugerida</label><input id="fped_c" inputmode="numeric" value="'+esc(String(x.sug||1))+'">'+
+  var quien=esConsulta()?'':'Eze';
+  box.innerHTML='<label>¿Quién pide?</label><div class="btns" style="margin-top:4px">'+['Eze','Gasti'].map(function(q){return '<button class="btn '+(q===quien?'':'sec')+'" data-fpq="'+q+'">'+q+'</button>'}).join('')+'</div>'+
+    '<label>Cantidad sugerida</label><input id="fped_c" inputmode="numeric" value="'+esc(String(x.sug||1))+'">'+
     '<label>Nota (opcional)</label><input id="fped_n" placeholder="Ej.: lo piden mucho">'+
     '<div class="btns"><button class="btn" id="fped_ok">Pedir</button><button class="btn sec" id="fped_no">Cancelar</button></div><div class="note" id="fped_msg"></div>';
+  [].slice.call(box.querySelectorAll('[data-fpq]')).forEach(function(b){b.onclick=function(){quien=b.getAttribute('data-fpq');
+    [].slice.call(box.querySelectorAll('[data-fpq]')).forEach(function(o){o.className='btn'+(o===b?'':' sec')})}});
   $('fped_no').onclick=function(){box.innerHTML='';btn.classList.remove('oculto')};
-  $('fped_ok').onclick=function(){var b=this,c=Number($('fped_c').value)||0;if(!(c>0)){$('fped_msg').innerHTML='<span class="neg">Poné la cantidad.</span>';return}
+  $('fped_ok').onclick=function(){var b=this,c=Number($('fped_c').value)||0;if(!quien){$('fped_msg').innerHTML='<span class="neg">Elegí quién pide.</span>';return}
+    if(!(c>0)){$('fped_msg').innerHTML='<span class="neg">Poné la cantidad.</span>';return}
     b.disabled=true;b.textContent='Pidiendo…';
-    api('pedir_producto',{datos:JSON.stringify({codigo:x.codigo,cantidad:c,nota:$('fped_n').value})}).then(function(r){
-      box.innerHTML='<div class="note pos" style="margin-top:6px">Pedido: '+esc(String(r.cantidad))+' u. de '+esc(r.producto||x.producto)+'. Quedó en PEDIDOS DE CAJERAS como pedido de '+esc(r.pidio||'Eze')+'.</div>';
+    api('pedir_producto',{datos:JSON.stringify({codigo:x.codigo,cantidad:c,nota:$('fped_n').value,pidio:quien})}).then(function(r){
+      box.innerHTML='<div class="note pos" style="margin-top:6px">Pedido: '+esc(String(r.cantidad))+' u. de '+esc(r.producto||x.producto)+'. Quedó en PEDIDOS DE CAJERAS como pedido de '+esc(r.pidio||quien)+'.</div>'+
+        fichaYaPedido({estado:'pedido',cantidad:r.cantidad,fecha:r.fecha||'',pidio:r.pidio||quien});
     }).catch(function(e){b.disabled=false;b.textContent='Pedir';$('fped_msg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'})};
 }
 function fichaCompMano(p,btn){
