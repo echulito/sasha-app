@@ -575,7 +575,8 @@ test('Sueldos: el empleado guarda cómo cobra (recibo o monotributo), con qué s
   assert.ok(q, 'la cuota se guarda'); const dq = JSON.parse(JSON.parse(q.cuerpo).datos); assert.equal(dq.empleado, 'E1'); assert.equal(dq.importe, 75000); assert.match(dq.periodo, /^\d{4}-\d{2}$/);
   const p = echu.pedidos.find(x => /"accion":"sue_empleado"/.test(x.cuerpo || ''));
   assert.ok(p); const datos = JSON.parse(JSON.parse(p.cuerpo).datos);
-  assert.deepEqual(datos.pago, {tipo: 'monotributo', medio: 'efectivo', neto: 1200000, mp: 0});
+  assert.deepEqual(datos.pago, {tipo: 'monotributo', medio: 'efectivo', neto: 1200000, mp: 0, soloRecibo: false});
+  assert.ok(!(await page.locator('#se_solobox').isVisible()), 'monotributo no tiene recibo');
   assert.deepEqual(errores, []);
   await ctx.close();
 });
@@ -596,7 +597,7 @@ test('Sueldos: el neto se escribe con $ y puntos; en mixto trae por MP lo del re
   assert.match(await page.locator('#se_mixnota').innerText(), /Lo cambiaste/);
   await page.click('#se_ok'); await page.waitForTimeout(400);
   const p = echu.pedidos.filter(x => /"accion":"sue_empleado"/.test(x.cuerpo || '')).pop();
-  assert.deepEqual(JSON.parse(JSON.parse(p.cuerpo).datos).pago, {tipo: 'recibo', medio: 'mixto', neto: 1100000, mp: 700000});
+  assert.deepEqual(JSON.parse(JSON.parse(p.cuerpo).datos).pago, {tipo: 'recibo', medio: 'mixto', neto: 1100000, mp: 700000, soloRecibo: false});
   // si se deja lo del recibo, no queda fijo (cada mes toma el recibo nuevo)
   await page.locator('#slista .cmp').nth(0).getByText('editar').click();
   await page.click('#se_ok'); await page.waitForTimeout(400);
@@ -2694,4 +2695,54 @@ test('v265 (ECHU 8.02): adelanto de sueldo en efectivo (recibo para firmar) y po
     assert.deepEqual(errores, []);
     await ctx.close();
   } finally { DATOS.sue_datos = orig; if (origA) DATOS.sue_adelanto = origA; else delete DATOS.sue_adelanto; }
+});
+
+test('v266 (ECHU 8.04): suspensión con motivo y descuento con motivo se guardan juntos con feriados y faltas, con su constancia para firmar', async () => {
+  const orig = DATOS.sue_datos, origN = DATOS.sue_novedades;
+  const d0 = JSON.parse(JSON.stringify(orig));
+  d0.novedades = {E1: {feriados: 0, fechas: [], faltas: 0, auto: true, susp: {dias: 0, motivo: ''}, descuentos: []}, E2: {feriados: 0, fechas: [], faltas: 0, auto: true, susp: {dias: 0, motivo: ''}, descuentos: []}};
+  d0.feriados = {dias: []};
+  DATOS.sue_datos = d0;
+  let enviado = null;
+  DATOS.sue_novedades = p => { enviado = JSON.parse(p.datos); const r = JSON.parse(JSON.stringify(d0));
+    r.novedades.E1 = Object.assign(r.novedades.E1, {susp: enviado.susp, descuentos: enviado.descuentos});
+    r.pagos.E1 = Object.assign(r.pagos.E1, {suspension: enviado.susp.dias, suspMotivo: enviado.susp.motivo, suspMonto: 60000, descuentos: enviado.descuentos, descMonto: 15000}); return r; };
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#slista .cmp').nth(0).waitFor();
+    await page.locator('#slista .cmp').nth(0).click();
+    await page.locator('#snv_sd').waitFor();
+    // suspensión sin motivo: no deja
+    await page.fill('#snv_sd', '2'); await page.click('#snv_ok');
+    assert.match(await page.locator('#snv_msg').innerText(), /motivo de la suspensión/);
+    await page.fill('#snv_sm', 'Llegó tarde tres veces');
+    await page.fill('#snv_di', '15000'); await page.fill('#snv_dm', 'Mercadería faltante del 03/12'); await page.click('#snv_dadd');
+    assert.equal(await page.inputValue('#snv_sd'), '2', 'no se pierde lo escrito al agregar');
+    await page.click('#snv_ok');
+    await page.getByText('Suspensión (2 días)').first().waitFor();
+    assert.deepEqual(enviado.susp, {dias: 2, motivo: 'Llegó tarde tres veces'});
+    assert.equal(enviado.descuentos.length, 1); assert.equal(enviado.descuentos[0].importe, 15000); assert.equal(enviado.descuentos[0].motivo, 'Mercadería faltante del 03/12');
+    const t = await page.locator('#slista').innerText();
+    assert.match(t, /Descuentos con motivo\s*-\$ 15\.000,00/);
+    await page.click('#snv_spdf'); await page.waitForTimeout(600);
+    assert.ok(await page.evaluate(() => ULT_PDF && /^constancia-de-suspension_/.test(ULT_PDF.nombre)));
+    await page.locator('[data-sdpdf="0"]').click(); await page.waitForTimeout(600);
+    assert.ok(await page.evaluate(() => /^conformidad-de-descuento_/.test(ULT_PDF.nombre)));
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.sue_datos = orig; if (origN) DATOS.sue_novedades = origN; else delete DATOS.sue_novedades; }
+});
+
+test('v266 (ECHU 8.05): con recibo se puede tildar "Cobra solo el neto del recibo" y se guarda', async () => {
+  const {ctx, page, echu, errores} = await abrir();
+  await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+  await page.locator('#slista .cmp').nth(0).waitFor();
+  await page.locator('#slista .cmp').nth(0).getByText('editar').click();
+  assert.ok(await page.locator('#se_solobox').isVisible());
+  await page.check('#se_solo'); await page.click('#se_ok'); await page.waitForTimeout(500);
+  const p = echu.pedidos.find(x => /"accion":"sue_empleado"/.test(x.cuerpo || ''));
+  assert.ok(p); assert.equal(JSON.parse(JSON.parse(p.cuerpo).datos).pago.soloRecibo, true);
+  assert.deepEqual(errores, []);
+  await ctx.close();
 });
