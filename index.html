@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=264;
+var APP_V=265;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -635,7 +635,7 @@ function postECHU(cuerpoObj,ms){
 var ESCRITURAS={guardar_propuesta:'Guardado',borrar_propuesta:'Borrado',marcar_pedido:'Guardado',marcar_cargado:'Guardado',marcar_pedido_grupo:'Guardado',
   guardar_pedido:'Guardado',borrar_pedido:'Borrado',limpieza_config_guardar:'Guardado',limpieza_sync:'Guardado',conta_config_guardar:'Guardado',
   conta_proveedor:'Guardado',act_prog:'Guardado',conta_borrar:'Borrado',sue_empleado:'Guardado',sue_borrar_liq:'Borrado',actualizar_echu:'Pedido',
-  limpieza_importar:'Guardado',limpieza_emitir:'Guardado',gastos_guardar:'Guardado',pago_registrar:'Guardado',sue_liquidar:'Guardado',sue_config:'Guardado',conta_guardar:'Guardado',sue_doc_subir:'Guardado',sue_monotributo:'Guardado',contador_subir:'Guardado',contador_enviar:'Mandado'};
+  limpieza_importar:'Guardado',limpieza_emitir:'Guardado',gastos_guardar:'Guardado',pago_registrar:'Guardado',sue_liquidar:'Guardado',sue_config:'Guardado',conta_guardar:'Guardado',sue_doc_subir:'Guardado',sue_monotributo:'Guardado',sue_adelanto:'Guardado',sue_adelanto_borrar:'Borrado',contador_subir:'Guardado',contador_enviar:'Mandado'};
 // Cargas que muestran "Llegó completo" arriba (no las que corren solas de fondo).
 var CARGAS_AVISO={resumen:1,producto:1,oportunidades:1,sugerencias:1,ranking:1,propuestas:1,conta_mes:1,sue_datos:1,gastos_datos:1,limpieza_recibos:1,candidatos_pedido:1,candidatos_gama:1};
 function api(accion,params,intento){
@@ -4706,6 +4706,93 @@ function sNovBind(e){var b=$('snv_ok');if(!b)return;b.onclick=function(){
   api('sue_novedades',{datos:JSON.stringify({periodo:SU.D.periodo,empleado:e.id,fechas:fechas,faltas:Number($('snv_fal').value)||0})}).then(function(d){
     SU.D=d;var n=sNovDe(e.id);if(!sLiq(e.id)){SU.nov.feriados=n.feriados;SU.nov.faltas=n.faltas}var y=window.scrollY;sPintar();window.scrollTo(0,y);
   }).catch(function(err){b.disabled=false;b.textContent='Guardar feriados y faltas';$('snv_msg').innerHTML='<span class="neg">'+esc(err.message)+'</span>'})}}
+// v265 (ECHU 8.02): ADELANTOS DE SUELDO. Se dan a cuenta del sueldo del mes que se está viendo: efectivo (se imprime el
+// recibo para que lo firme) o Mercado Pago (se adjunta el comprobante). Quedan en el cash flow y al pagar el sueldo se descuentan.
+var SA={arch:null};
+function sAdeCard(e){
+  var d=SU.D,p=(d.pagos||{})[e.id];if(!p||p.adelanto===undefined)return '';   // ECHU anterior a 8.02
+  var L=p.adelantos||[],pag=!!d.pagado;
+  return '<div class="card" style="margin-top:8px"><h2>Adelantos del sueldo de '+cMesTxt(d.periodo)+'</h2>'+
+    (L.length?L.map(function(a){return '<div class="rowb"><span>'+a.fecha.slice(8,10)+'/'+a.fecha.slice(5,7)+' · '+(a.cuenta==='EFECTIVO'?'efectivo':'Mercado Pago')+
+      (a.comprobante?' · <a href="'+esc(a.comprobante)+'" target="_blank" rel="noopener">comprobante</a>':'')+
+      (a.cuenta==='EFECTIVO'?' · <button class="lnk" data-sare="'+a.fila+'">recibo para firmar</button>':'')+
+      (pag?'':' · <button class="lnk" style="color:var(--rojo)" data-sadel="'+a.fila+'">borrar</button>')+'</span><b>'+sPesos(a.importe)+'</b></div>'}).join('')+
+      '<div class="rowb"><span><b>Total adelantado</b></span><b>'+sPesos(p.adelanto)+'</b></div>'+
+      '<div class="rowb"><span>Falta pagar del sueldo</span><b>'+sPesos(p.mp+p.ef)+'</b></div>'
+      :'<div class="note" style="margin-top:0">No se le dio ningún adelanto este mes.</div>')+
+    (pag?'<div class="note">El sueldo de este mes ya está pagado: un adelanto nuevo va a cuenta del mes que viene.</div>':
+    '<details style="margin-top:8px"'+(SA.abierto===e.id?' open':'')+'><summary class="btn sec" style="display:block;text-align:center">Dar un adelanto</summary>'+
+      '<div class="g2"><div><label>Importe</label><input id="sa_imp" inputmode="decimal" placeholder="$ 0"></div><div><label>Fecha</label><input id="sa_fecha" type="date" value="'+lHoy()+'"></div></div>'+
+      '<label>¿Cómo se lo das?</label><select id="sa_cta"><option value="EFECTIVO">Efectivo (se imprime el recibo para que firme)</option><option value="MERCADO PAGO">Mercado Pago (adjuntás el comprobante)</option></select>'+
+      '<div id="sa_mpbox" class="oculto"><label class="btn sec" style="margin-top:8px;text-align:center;display:block">Adjuntar el comprobante (foto o PDF)<input id="sa_file" type="file" accept="application/pdf,image/*" class="oculto"></label><div class="note" id="sa_arch"></div></div>'+
+      '<label>Nota (opcional)</label><input id="sa_nota" maxlength="80" placeholder="">'+
+      '<div class="btns"><button class="btn" id="sa_ok">Dar el adelanto</button></div><div class="note" id="sa_msg">Sale del cash flow y se le descuenta del sueldo de '+cMesTxt(d.periodo)+' (queda discriminado en el recibo de pago).</div></details>')+
+    '</div>';
+}
+function sAdeBind(e){
+  document.querySelectorAll('[data-sare]').forEach(function(b){b.onclick=function(){var a=((SU.D.pagos[e.id]||{}).adelantos||[]).filter(function(x){return String(x.fila)===b.getAttribute('data-sare')})[0];if(a)sAdeReciboPDF(e,a)}});
+  document.querySelectorAll('[data-sadel]').forEach(function(b){b.onclick=function(){
+    if(!confirm('¿Borrar este adelanto? (solo si se cargó por error)'))return;
+    lPost('sue_adelanto_borrar',{datos:JSON.stringify({periodo:SU.D.periodo,fila:Number(b.getAttribute('data-sadel'))})}).then(function(d){SU.D=d;var y=window.scrollY;sPintar();window.scrollTo(0,y)}).catch(function(err){alert(err.message)})}});
+  if(!$('sa_ok'))return;
+  SA.arch=null;pesosEnVivo($('sa_imp'));
+  $('sa_cta').onchange=function(){$('sa_mpbox').classList.toggle('oculto',this.value!=='MERCADO PAGO')};
+  $('sa_file').onchange=function(){var f=this.files&&this.files[0];this.value='';if(!f)return;
+    var pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);if(f.size>11*1024*1024){alert('El archivo es muy grande (hasta 11 MB).');return}
+    $('sa_arch').textContent='Preparando el comprobante…';
+    var datos=pdf?leerDataURL(f).then(function(u){return u.replace(/^data:[^,]*,/,'data:application/pdf;base64,')}):new Promise(function(ok,mal){
+      var url=URL.createObjectURL(f),img=new Image();
+      img.onload=function(){var k=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
+        cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);ok(cv.toDataURL('image/jpeg',0.85))};
+      img.onerror=function(){mal(new Error('No se pudo abrir la foto.'))};img.src=url});
+    datos.then(function(u){SA.arch={data:u,mime:pdf?'application/pdf':'image/jpeg'};$('sa_arch').innerHTML='<b class="pos">✓ '+esc(pdf?f.name:'Foto lista')+'</b>'})
+      .catch(function(err){$('sa_arch').innerHTML='<span class="neg">'+esc(err.message)+'</span>'})};
+  $('sa_ok').onclick=function(){
+    var b=this,imp=parsePesos($('sa_imp').value),cta=$('sa_cta').value,fe=$('sa_fecha').value||lHoy();
+    if(!(imp>0)){$('sa_msg').innerHTML='<span class="neg">Poné el importe.</span>';return}
+    if(cta==='MERCADO PAGO'&&!SA.arch){$('sa_msg').innerHTML='<span class="neg">Adjuntá el comprobante de Mercado Pago.</span>';return}
+    b.disabled=true;b.textContent='Guardando…';
+    lPost('sue_adelanto',{datos:JSON.stringify({periodo:SU.D.periodo,empleado:e.id,importe:imp,fecha:fe,cuenta:cta,nota:$('sa_nota').value.trim()}),
+      archivo:cta==='MERCADO PAGO'&&SA.arch?SA.arch.data:'',mime:cta==='MERCADO PAGO'&&SA.arch?SA.arch.mime:''}).then(function(d){
+      SU.D=d;SA.abierto='';var y=window.scrollY;sPintar();window.scrollTo(0,y);
+      if(cta==='EFECTIVO')sAdeReciboPDF(e,{fecha:fe,cuenta:cta,importe:imp});
+    }).catch(function(err){b.disabled=false;b.textContent='Dar el adelanto';$('sa_msg').innerHTML='<span class="neg">'+esc(err.message)+'</span>'})};
+}
+// Recibo del adelanto en efectivo: dos copias (la tuya la firma el empleado; la suya queda de constancia).
+function sAdeReciboPDF(e,a){
+  var per=SU.D.periodo;
+  return cargarLibPDF().then(function(L){return L.PDFDocument.create().then(function(pdf){
+    return Promise.all([pdf.embedFont(L.StandardFonts.Helvetica),pdf.embedFont(L.StandardFonts.HelveticaBold)]).then(function(F){
+      var R=F[0],B=F[1],rgb=L.rgb,p=pdf.addPage([595,842]),AZ=rgb(0.137,0.294,0.4),INK=rgb(0.11,0.17,0.23),GR=rgb(0.36,0.42,0.48),LIN=rgb(0.89,0.91,0.93);
+      var safe=function(t){return String(t==null?'':t).replace(/[−–]/g,'-').replace(/[^\x20-\x7e\xa0-\xff]/g,'')};
+      var tx=function(t,X,Y,sz,f,c){p.drawText(safe(t),{x:X,y:Y,size:sz,font:f||R,color:c||INK})};
+      var monto=function(n){return Math.round(n*100)%100?sPesos(n):pesos(n)};
+      var fe=String(a.fecha).split('-').reverse().join('/'),letras='('+sLetras(a.importe).toUpperCase()+')';
+      var copia=function(top,yo){
+        var h=330,bx=45,bw=505;
+        p.drawRectangle({x:bx,y:top-h,width:bw,height:h,borderColor:LIN,borderWidth:1,color:rgb(1,1,1)});
+        p.drawRectangle({x:bx,y:top-42,width:bw,height:42,color:AZ});
+        tx('RECIBO DE ADELANTO DE SUELDO',bx+20,top-27,15,B,rgb(1,1,1));
+        var c=yo?'COPIA PARA EMPLEADOR':'COPIA PARA EMPLEADO';p.drawText(c,{x:bx+bw-20-B.widthOfTextAtSize(c,8),y:top-25,size:8,font:B,color:rgb(1,1,1)});
+        var y=top-66,X2=bx+250;
+        tx('FECHA',bx+20,y,7.5,B,GR);tx('A CUENTA DEL SUELDO DE',X2,y,7.5,B,GR);
+        y-=15;tx(fe,bx+20,y,11);tx(cMesTxt(per),X2,y,11);
+        y-=12;p.drawLine({start:{x:bx+20,y:y},end:{x:bx+bw-20,y:y},thickness:.8,color:LIN});
+        y-=20;tx('PERSONA QUE RECIBE',bx+20,y,7.5,B,GR);y-=17;tx(e.nombre,bx+20,y,13,B);
+        if(e.cuil){y-=13;tx('CUIL '+cuitTextoJS(e.cuil),bx+20,y,9,R,GR)}
+        y-=24;tx('IMPORTE RECIBIDO EN EFECTIVO',bx+20,y,7.5,B,GR);y-=26;tx(monto(a.importe),bx+20,y,22,B,AZ);
+        y-=14;var part='';safe(letras).split(' ').forEach(function(w){var nx=part?part+' '+w:w;if(R.widthOfTextAtSize(nx,7.5)>bw-40){tx(part,bx+20,y,7.5,R,GR);y-=10;part=w}else part=nx});if(part)tx(part,bx+20,y,7.5,R,GR);
+        y-=24;tx('Recibí en efectivo el importe indicado como adelanto de mi sueldo de '+cMesTxt(per).toLowerCase()+',',bx+20,y,9);
+        y-=13;tx('que se descontará del pago de ese sueldo.',bx+20,y,9);
+        var yf=top-h+28;p.drawLine({start:{x:bx+20,y:yf+10},end:{x:bx+235,y:yf+10},thickness:.7,color:GR});p.drawLine({start:{x:bx+270,y:yf+10},end:{x:bx+bw-20,y:yf+10},thickness:.7,color:GR});
+        tx(yo?'Firma de quien recibe':'Firma del empleador',bx+20,yf,7.5,R,GR);tx('Aclaración',bx+270,yf,7.5,R,GR);
+      };
+      copia(800,true);
+      var yc=448;for(var xx=45;xx<550;xx+=7)p.drawLine({start:{x:xx,y:yc},end:{x:Math.min(xx+3.5,550),y:yc},thickness:.8,color:rgb(0.72,0.75,0.79)});
+      copia(420,false);
+      return pdf.save();
+    })})}).then(function(bytes){ULT_PDF={bytes:bytes,nombre:'adelanto_'+String(e.nombre).replace(/[^A-Za-z0-9]+/g,'-')+'_'+a.fecha+'.pdf'};compartirPDF()}).catch(function(err){alert(err.message)});
+}
 function sAbrir(id){SU.emp=id;var l=sLiq(id);SU.nov=l?JSON.parse(JSON.stringify(l.novedades||{})):{};
   if(!l){var e0=(SU.D.empleados||[]).filter(function(x){return x.id===id})[0];
     var nv=SU.D.novedades?sNovDe(id):{feriados:e0?sFeriadosDe(e0).length:0,faltas:0};if(nv.feriados)SU.nov.feriados=nv.feriados;if(nv.faltas)SU.nov.faltas=nv.faltas}
@@ -4724,6 +4811,7 @@ function sRecibo(){
     '<div class="rowb"><span>Neto del '+(rp.tipo==='monotributo'?'la factura':'recibo')+' · Mercado Pago</span><b>'+sPesos(rp.mpSueldo!=null?rp.mpSueldo:rp.mp)+'</b></div>'+
     (rp.cuota?'<div class="rowb"><span>Monotributo · Mercado Pago</span><b>'+sPesos(rp.cuota)+'</b></div>':'')+
     (rp.ef>0?'<div class="rowb"><span>Efectivo</span><b>'+sPesos(rp.ef)+'</b></div>':'')+
+    (rp.adelanto?'<div class="rowb"><span>Adelantos ya dados</span><b>'+sPesos(rp.adelanto)+'</b></div>':'')+
     '<div class="rowb"><span><b>Total que cobra</b></span><b>'+sPesos(rp.total)+'</b></div>'+
     (rdoc.costo?'<div class="rowb"><span>Costo empresa</span><b class="neg">'+sPesos(rp.costo)+'</b></div>':'')+
     '<div class="btns">'+(rdoc.archivo?'<button class="btn sec" id="sverdoc">Ver el PDF</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Cambiar neto o reparto</button></div>'+
@@ -4740,8 +4828,8 @@ function sRecibo(){
     '<div class="g3"><input id="sn_oc" placeholder="Concepto"><input id="sn_om" inputmode="decimal" placeholder="$ 0"><select id="sn_ot"><option value="rem">Remunerativo</option><option value="nr">No remunerativo</option><option value="desc">Descuento / adelanto</option></select></div><div class="btns" style="margin-top:4px"><button class="btn sec" id="sn_oadd">Agregar concepto</button></div>'+
     '<div class="btns"><button class="btn" id="sguardar">'+(l?(cambio?'Guardar cambios y PDF':'Bajar el PDF para firmar'):'Guardar y PDF para firmar')+'</button></div>'+
     '<div class="btns">'+(l?'<button class="btn sec" style="color:var(--rojo)" onclick="sBorrarLiq(\''+l.id+'\')">Borrar liquidación</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos del empleado</button></div>'+
-    (l?'<div class="note">Liquidado el '+esc(l.guardado)+(cambio?' · <b class="warn">cambió algo: guardá de nuevo</b>':'')+'</div>':'')+'<div class="note" id="smsg"></div></div>'+(rdoc?'</details>':'')+sNovCard(e);
-  sNovBind(e);
+    (l?'<div class="note">Liquidado el '+esc(l.guardado)+(cambio?' · <b class="warn">cambió algo: guardá de nuevo</b>':'')+'</div>':'')+'<div class="note" id="smsg"></div></div>'+(rdoc?'</details>':'')+sNovCard(e)+sAdeCard(e);
+  sNovBind(e);sAdeBind(e);
   if($('sverdoc'))$('sverdoc').onclick=function(){var b=this;b.disabled=true;b.textContent='Bajando…';
     api('sue_doc_pdf',{id:rdoc.id}).then(function(f){var by=Uint8Array.from(atob(f.b64),function(c){return c.charCodeAt(0)});ULT_PDF={bytes:by,nombre:f.nombre||'recibo.pdf'};compartirPDF();b.disabled=false;b.textContent='Ver el PDF'})
       .catch(function(err2){b.disabled=false;b.textContent='Ver el PDF';alert(err2.message)})};
@@ -4760,12 +4848,13 @@ function sMonoDetalle(e,act){
     (p.total?'<div class="rowb"><span>'+(doc?'Factura':'Lo que cobra')+(p.mpSueldo>0&&p.ef>0?' · Mercado Pago':p.ef>0?' · efectivo':' · Mercado Pago')+'</span><b>'+sPesos(p.ef>0&&p.mpSueldo>0?p.mpSueldo:p.neto)+'</b></div>'+
       (p.mpSueldo>0&&p.ef>0?'<div class="rowb"><span>Efectivo</span><b>'+sPesos(p.ef)+'</b></div>':'')+
       '<div class="rowb"><span>Cuota de monotributo · Mercado Pago</span><b>'+(p.cuota?sPesos(p.cuota):'<span class="warn">sin cargar</span>')+'</b></div>'+
+      (p.adelanto?'<div class="rowb"><span>Adelantos ya dados</span><b>'+sPesos(p.adelanto)+'</b></div>':'')+
       '<div class="rowb"><span><b>Total que cobra</b></span><b>'+sPesos(p.total)+'</b></div>':'<div class="note" style="margin-top:0">Cargá lo que cobra por mes en los datos.</div>')+
     '<div class="note">'+(doc?'Factura de la contadora de '+cMesTxt(per)+': '+sPesos(doc.importe)+'.':'Falta la factura de '+cMesTxt(per)+': llega sola cuando la contadora la manda a proveedores@ (o subila en Pagar sueldos).')+' No lleva recibo de sueldo ni cargas sociales.</div>'+
     (p.ferMonto?'<div class="rowb"><span>Feriado trabajado ('+p.feriados+(p.feriados===1?' día':' días')+')</span><b>+'+sPesos(p.ferMonto)+'</b></div>':'')+
     (p.faltaMonto?'<div class="rowb"><span>Faltas ('+p.faltas+(p.faltas===1?' día':' días')+')</span><b class="neg">-'+sPesos(p.faltaMonto)+'</b></div>':'')+
-    '<div class="btns">'+(doc&&doc.archivo?'<button class="btn sec" id="sverdoc">Ver la factura</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos y cuota</button></div></div>'+sNovCard(e);
-  sNovBind(e);
+    '<div class="btns">'+(doc&&doc.archivo?'<button class="btn sec" id="sverdoc">Ver la factura</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos y cuota</button></div></div>'+sNovCard(e)+sAdeCard(e);
+  sNovBind(e);sAdeBind(e);
   if($('sverdoc'))$('sverdoc').onclick=function(){var b=this;b.disabled=true;b.textContent='Bajando…';
     api('sue_doc_pdf',{id:doc.id}).then(function(f){var by=Uint8Array.from(atob(f.b64),function(c){return c.charCodeAt(0)});ULT_PDF={bytes:by,nombre:f.nombre||'factura.pdf'};compartirPDF();b.disabled=false;b.textContent='Ver la factura'})
       .catch(function(err2){b.disabled=false;b.textContent='Ver la factura';alert(err2.message)})};
@@ -4959,6 +5048,7 @@ function sPagoHtml(){
     return '<div class="sp"><div class="rowb" style="border:0;padding:0"><span><b>'+esc(e.nombre.split(' ')[0])+'</b> '+sDocChip(e,p,dd)+'</span><b>'+(p.total?pesos(p.total):'—')+'</b></div>'+
       '<div class="rk">'+(p.total?'Mercado Pago '+pesos(p.mp)+(cuota?' (incluye monotributo '+pesos(p.cuota)+')':'')+' · Efectivo '+pesos(p.ef):'Cargá el neto en los datos del empleado o esperá el recibo')+'</div>'+
       (p.ferMonto||p.faltaMonto?'<div class="rk">'+[p.ferMonto?'incluye feriado trabajado +'+pesos(p.ferMonto):'',p.faltaMonto?'descuento por '+p.faltas+(p.faltas===1?' falta':' faltas')+' -'+pesos(p.faltaMonto):''].filter(Boolean).join(' · ')+'</div>':'')+
+      (p.adelanto?'<div class="rk">ya se le adelantaron '+pesos(p.adelanto)+': falta pagar '+pesos(p.mp+p.ef)+'</div>':'')+   // v265
       // v193: la parte de Mercado Pago, con su alias/CVU (la de efectivo se paga en mano).
       (p.total&&p.mp>0&&!d.pagado?'<div style="margin-top:4px"><button class="btn" style="padding:4px 12px;font-size:13px" data-mp-pagar="'+esc(JSON.stringify({n:e.nombre.split(' ')[0]+' (Mercado Pago)',m:Math.round(p.mp),a:e.alias||''}))+'">Pagar ahora '+pesos(p.mp)+'</button>'+(e.alias?'':' <span class="rk">· cargá su alias en <button class="lnk" onclick="sEmpForm(\''+e.id+'\')">sus datos</button></span>')+'</div>':'')+
       (p.tipo==='monotributo'&&!p.cuotaDelMes?'<div class="rk" style="margin-top:3px">Monotributo de '+cMesTxt(d.periodo)+': '+(p.cuota?'¿sigue en '+pesos(p.cuota)+'? <button class="lnk" onclick="sCuota(\''+e.id+'\','+p.cuota+')">Sí, igual</button> · ':'')+'<button class="lnk" onclick="sCuotaForm(\''+e.id+'\')">'+(p.cuota?'Aumentó':'Cargar')+'</button></div>':'')+
@@ -5031,19 +5121,23 @@ function sPagarForm(){
   SP.conf=act.map(function(e){var p=d.pagos[e.id],y=d.pagado&&(d.pagado.pagos||[]).filter(function(z){return z.id===e.id})[0];
     var nv=sNovDe(e.id);
     return {id:e.id,nombre:e.nombre,tipo:p.tipo,total:r2(y?y.total:p.total),mp:r2(y?y.mp:p.mp),ef:r2(y?y.ef:p.ef),cuota:p.tipo==='monotributo'?r2(p.cuota):0,
-      ferMonto:r2(p.ferMonto||0),ferFechas:p.ferMonto?(nv.fechas||[]):[],faltas:p.faltas||0,faltaMonto:r2(p.faltaMonto||0)}});
+      ferMonto:r2(p.ferMonto||0),ferFechas:p.ferMonto?(nv.fechas||[]):[],faltas:p.faltas||0,faltaMonto:r2(p.faltaMonto||0),
+      adel:r2(p.adelanto||0),adelantos:p.adelantos||[]}});
   box.innerHTML='<h2>Confirmá cómo se paga</h2><div class="note" style="margin-top:0">Así salen los PDFs. Cambiá lo que haya sido distinto.</div>'+
     '<label>Fecha del pago</label><input id="sp_fecha" type="date" value="'+lHoy()+'">'+
     SP.conf.map(function(x,i){return '<div class="sp"><b>'+esc(x.nombre)+'</b>'+
       '<div class="g3"><div><label>Total</label><input data-sp="total" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.total)+'"></div><div><label>Mercado Pago</label><input data-sp="mp" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.mp)+'"></div><div><label>Efectivo</label><input data-sp="ef" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.ef)+'"></div></div>'+
-      (x.cuota?'<div class="rk">El Mercado Pago incluye el monotributo ('+pesos(x.cuota)+').</div>':'')+'</div>'}).join('')+
+      (x.cuota?'<div class="rk">El Mercado Pago incluye el monotributo ('+pesos(x.cuota)+').</div>':'')+
+      (x.adel?'<div class="rk">Ya se le adelantaron '+pesos(x.adel)+': Mercado Pago + efectivo = lo que falta.</div>':'')+'</div>'}).join('')+
     '<div class="btns"><button class="btn" id="sp_ok">Confirmar y bajar PDFs</button><button class="btn sec" onclick="$(\'sform\').classList.add(\'oculto\')">Cancelar</button></div><div class="note" id="sp_msg"></div>';
   box.querySelectorAll('[data-sp]').forEach(function(inp){pesosEnVivo(inp);inp.value=pesosTxt(parsePesos(inp.value));inp.onchange=function(){
     var x=SP.conf[Number(inp.dataset.i)],v=Math.max(0,parsePesos(inp.value)),k=inp.dataset.sp;
     // el monotributo va siempre por Mercado Pago: el efectivo nunca se lo come
-    if(k==='total'){x.total=Math.max(v,x.cuota);x.mp=Math.max(x.cuota,Math.min(x.mp,x.total));x.ef=r2(x.total-x.mp)}
-    else if(k==='mp'){x.mp=Math.max(x.cuota,Math.min(v,x.total));x.ef=r2(x.total-x.mp)}
-    else{x.ef=Math.min(v,r2(x.total-x.cuota));x.mp=r2(x.total-x.ef)}
+    // v265: lo que se paga ahora es el total menos los adelantos ya dados.
+    var ad=x.adel||0;
+    if(k==='total'){x.total=Math.max(v,x.cuota+ad);x.mp=Math.max(x.cuota,Math.min(x.mp,r2(x.total-ad)));x.ef=r2(x.total-ad-x.mp)}
+    else if(k==='mp'){x.mp=Math.max(x.cuota,Math.min(v,r2(x.total-ad)));x.ef=r2(x.total-ad-x.mp)}
+    else{x.ef=Math.min(v,r2(x.total-ad-x.cuota));x.mp=r2(x.total-ad-x.ef)}
     var q=function(n){return box.querySelector('[data-i="'+inp.dataset.i+'"][data-sp="'+n+'"]')};
     q('total').value=pesosTxt(x.total);q('mp').value=pesosTxt(x.mp);q('ef').value=pesosTxt(x.ef);
   }});
@@ -5105,10 +5199,11 @@ function sReciboEfectivo(pdf,F,rgb,x,fecha,per){
     y-=14;var part='';safe(letras).split(' ').forEach(function(w){var nx=part?part+' '+w:w;if(R.widthOfTextAtSize(nx,7.5)>bw-40){tx(part,bx+20,y,7.5,R,GR);y-=10;part=w}else part=nx});if(part)tx(part,bx+20,y,7.5,R,GR);
     // v262: el feriado trabajado y las faltas, para que sepa qué se le pagó y qué se le descontó.
     var det=[x.ferMonto?'Incluye feriado trabajado'+((x.ferFechas||[]).length?' ('+x.ferFechas.map(function(f){return f.slice(8,10)+'/'+f.slice(5,7)}).join(', ')+')':'')+': '+monto(x.ferMonto):'',
-      x.faltaMonto?'Descuento por '+x.faltas+(x.faltas===1?' falta':' faltas')+': -'+monto(x.faltaMonto):''].filter(Boolean).join('   ·   ');
+      x.faltaMonto?'Descuento por '+x.faltas+(x.faltas===1?' falta':' faltas')+': -'+monto(x.faltaMonto):'',
+      x.adel?'Adelantos ya cobrados'+((x.adelantos||[]).length?' ('+x.adelantos.map(function(a){return a.fecha.slice(8,10)+'/'+a.fecha.slice(5,7)+' '+(a.cuenta==='EFECTIVO'?'efectivo':'MP')}).join(', ')+')':'')+': -'+monto(x.adel):''].filter(Boolean).join('   ·   ');
     if(det){y-=13;tx(det,bx+20,y,8,B,INK)}
     if(yo){
-      y-=36;var cw=(bw-40-16)/3,cajas=[['Mercado Pago',monto(x.mp),x.cuota?'Incluye monotributo '+monto(x.cuota):''],['Efectivo',monto(x.ef),''],['Total pagado',monto(x.total),'']];
+      y-=36;var cw=(bw-40-16)/3,cajas=[['Mercado Pago',monto(x.mp),x.cuota?'Incluye monotributo '+monto(x.cuota):''],['Efectivo',monto(x.ef),''],['Total pagado',monto(x.total),x.adel?'Incluye adelantos '+monto(x.adel):'']];
       cajas.forEach(function(k,j){var cx=bx+20+j*(cw+8);p.drawRectangle({x:cx,y:y-(k[2]?8:0),width:cw,height:(k[2]?40:32),color:FON});tx(k[0],cx+8,y+19,8.5,R,INK);tx(k[1],cx+8,y+6,10.5,B,INK);if(k[2])tx(k[2],cx+8,y-4,6.8,R,GR)});
       y-=30;tx('Declaro haber recibido el importe indicado en efectivo.',bx+20,y,9);
       var yf=top-h+28;p.drawLine({start:{x:bx+20,y:yf+10},end:{x:bx+235,y:yf+10},thickness:.7,color:GR});p.drawLine({start:{x:bx+270,y:yf+10},end:{x:bx+bw-20,y:yf+10},thickness:.7,color:GR});

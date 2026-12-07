@@ -2655,3 +2655,43 @@ test('v264 (ECHU 7.97): ya pedido no se puede pedir de nuevo (dice quién, cuán
     assert.equal(pedido.pidio, 'Gasti');
   } finally { delete DATOS.producto; delete DATOS.pedir_producto; await r.ctx.close(); }
 });
+
+test('v265 (ECHU 8.02): adelanto de sueldo en efectivo (recibo para firmar) y por Mercado Pago (pide el comprobante); al pagar se descuenta', async () => {
+  const orig = DATOS.sue_datos, origA = DATOS.sue_adelanto;
+  const conAde = JSON.parse(JSON.stringify(orig));
+  conAde.pagos.E1 = Object.assign({}, conAde.pagos.E1, {adelanto: 0, adelantos: []});
+  conAde.pagos.E2 = Object.assign({}, conAde.pagos.E2, {adelanto: 0, adelantos: []});
+  DATOS.sue_datos = conAde;
+  DATOS.sue_adelanto = p => { const d = JSON.parse(p.datos), r = JSON.parse(JSON.stringify(conAde));
+    r.pagos.E1 = Object.assign(r.pagos.E1, {adelanto: d.importe, adelantos: [{fecha: d.fecha, cuenta: d.cuenta, importe: d.importe, fila: 9, comprobante: ''}], ef: 300000 - d.importe}); return r; };
+  try {
+    const {ctx, page, echu, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#slista .cmp').nth(0).waitFor();
+    await page.locator('#slista .cmp').nth(0).click();
+    await page.getByText('Adelantos del sueldo de').waitFor();
+    assert.match(await page.locator('#slista').innerText(), /No se le dio ningún adelanto este mes/);
+    await page.locator('summary', {hasText: 'Dar un adelanto'}).click();
+    // Mercado Pago sin comprobante: no deja
+    await page.fill('#sa_imp', '100000'); await page.selectOption('#sa_cta', 'MERCADO PAGO');
+    await page.click('#sa_ok');
+    assert.match(await page.locator('#sa_msg').innerText(), /Adjuntá el comprobante/);
+    assert.ok(!echu.pedidos.some(x => /"accion":"sue_adelanto"/.test(x.cuerpo || '')));
+    // Efectivo: se guarda y sale el recibo para firmar
+    await page.selectOption('#sa_cta', 'EFECTIVO'); await page.click('#sa_ok');
+    await page.getByText('Total adelantado').waitFor();
+    const env = echu.pedidos.find(x => /"accion":"sue_adelanto"/.test(x.cuerpo || ''));
+    assert.ok(env); const dd = JSON.parse(JSON.parse(env.cuerpo).datos);
+    assert.equal(dd.importe, 100000); assert.equal(dd.cuenta, 'EFECTIVO'); assert.equal(dd.empleado, 'E1'); assert.equal(dd.periodo, '2026-11');
+    await page.waitForTimeout(800);
+    assert.ok(await page.evaluate(() => ULT_PDF && /^adelanto_/.test(ULT_PDF.nombre) && ULT_PDF.bytes.length > 500));
+    const t = await page.locator('#slista').innerText();
+    assert.match(t, /Total adelantado\s*\$ 100\.000,00/); assert.match(t, /Falta pagar del sueldo\s*\$ 800\.000,00/); assert.match(t, /Adelantos ya dados\s*\$ 100\.000,00/);
+    // al pagar: se ve lo adelantado y lo que falta
+    await page.locator('#slista .mes button', {hasText: '← Todos'}).click();
+    await page.locator('#spagar').waitFor();
+    assert.match(await page.locator('#slista').innerText(), /ya se le adelantaron \$ 100\.000: falta pagar \$ 800\.000/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.sue_datos = orig; if (origA) DATOS.sue_adelanto = origA; else delete DATOS.sue_adelanto; }
+});
