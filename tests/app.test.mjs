@@ -2734,6 +2734,48 @@ test('v266 (ECHU 8.04): suspensión con motivo y descuento con motivo se guardan
   } finally { DATOS.sue_datos = orig; if (origN) DATOS.sue_novedades = origN; else delete DATOS.sue_novedades; }
 });
 
+test('v268: se puede agregar un día no laborable trabajado que no está en la lista de feriados, y queda al volver a guardar', async () => {
+  const orig = DATOS.sue_datos, origN = DATOS.sue_novedades;
+  const d0 = JSON.parse(JSON.stringify(orig)), per = d0.periodo;
+  d0.novedades = {E1: {feriados: 0, fechas: [], faltas: 0, auto: true, susp: {dias: 0, motivo: ''}, descuentos: []}, E2: {feriados: 0, fechas: [], faltas: 0, auto: true, susp: {dias: 0, motivo: ''}, descuentos: []}};
+  d0.feriados = {dias: [{fecha: per + '-08', nombre: 'Feriado de prueba', estado: 'TRABAJADO', personas: []}]};
+  DATOS.sue_datos = d0;
+  const envios = [];
+  DATOS.sue_novedades = p => { const e = JSON.parse(p.datos); envios.push(e); const r = JSON.parse(JSON.stringify(d0));
+    r.novedades.E1 = Object.assign(r.novedades.E1, {fechas: e.fechas, feriados: e.fechas.length, faltas: e.faltas, auto: false}); d0.novedades = r.novedades; return r; };
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#slista .cmp').nth(0).waitFor();
+    await page.locator('#slista .cmp').nth(0).click();
+    await page.locator('#snv_xadd').waitFor();
+    // fuera del mes: no deja
+    await page.click('#snv_xadd');
+    assert.match(await page.locator('#snv_msg').innerText(), /Elegí un día de/);
+    await page.fill('#snv_fal', '1');
+    await page.fill('#snv_xd', per + '-14'); await page.click('#snv_xadd');
+    assert.match(await page.locator('#snv_msg').innerText(), /Falta guardar/);
+    assert.equal(await page.inputValue('#snv_fal'), '1', 'no se pierde lo escrito al agregar');
+    assert.ok(await page.locator('[data-snf="' + per + '-14"]').isChecked());
+    await page.check('[data-snf="' + per + '-08"]');
+    await page.click('#snv_ok');
+    await page.waitForFunction(() => document.querySelector('#snv_ok') && !document.querySelector('#snv_ok').disabled);
+    assert.deepEqual(envios[0].fechas.slice().sort(), [per + '-08', per + '-14']);
+    // al volver a pintar, el día agregado sigue tildado y se vuelve a mandar
+    assert.ok(await page.locator('[data-snf="' + per + '-14"]').isChecked());
+    assert.match(await page.locator('#slista').innerText(), /día no laborable agregado/);
+    await page.click('#snv_ok');
+    await page.waitForFunction(() => document.querySelector('#snv_ok') && !document.querySelector('#snv_ok').disabled);
+    assert.ok(envios[1].fechas.includes(per + '-14'));
+    // destildar lo saca
+    await page.uncheck('[data-snf="' + per + '-14"]'); await page.click('#snv_ok');
+    await page.waitForFunction(() => document.querySelector('#snv_ok') && !document.querySelector('#snv_ok').disabled);
+    assert.deepEqual(envios[2].fechas, [per + '-08']);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.sue_datos = orig; if (origN) DATOS.sue_novedades = origN; else delete DATOS.sue_novedades; }
+});
+
 test('v266 (ECHU 8.05): con recibo se puede tildar "Cobra solo el neto del recibo" y se guarda', async () => {
   const {ctx, page, echu, errores} = await abrir();
   await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');

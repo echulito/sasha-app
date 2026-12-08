@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=267;
+var APP_V=268;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -4700,11 +4700,20 @@ function sNovCard(e){
   var fil=D.map(function(f){var on=(n.fechas||[]).indexOf(f.fecha)>=0;return '<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--txt);margin-top:6px"><input type="checkbox" data-snf="'+esc(f.fecha)+'" style="width:auto"'+(on?' checked':'')+'> Trabajó el '+f.fecha.slice(8,10)+'/'+f.fecha.slice(5,7)+' <span class="rk">'+esc(f.nombre||'')+(f.estado==='CERRADO'?' · local cerrado':f.estado==='SIN DATOS'?' · sin datos en Cajeras':'')+'</span></label>'}).join('');
   return '<div class="card" style="margin-top:8px"><h2>Feriados y faltas de '+cMesTxt(SU.D.periodo)+'</h2>'+
     (F.error?'<div class="note">No se pudo traer el calendario de feriados: '+esc(F.error)+'</div>':!D.length?'<div class="note" style="margin-top:0">Este mes no hay feriados nacionales.</div>':fil)+
+    sNovDiasExtra(D,n)+
     '<label style="margin-top:10px">Faltas (días, se descuentan aparte)</label><input id="snv_fal" inputmode="numeric" value="'+(n.faltas||'')+'" placeholder="0">'+
     '<div class="note">'+(mono?'Monotributo: cada feriado trabajado suma su sueldo / 25 a lo que cobra (lo pagás aparte)'+(p.ferMonto?': <b>+'+pesos(p.ferMonto)+'</b>':'')+'.':'Con recibo: el feriado lo pone la contadora; en el mail se le avisa quién trabajó y qué día.')+
     ' Cada falta descuenta sueldo / 30'+(p.faltaMonto?': <b>-'+pesos(p.faltaMonto)+'</b>':'')+'.'+(n.auto&&n.feriados?' Tildado según Cajeras.':'')+'</div>'+
     sNovExtra(e,n,p)+
     '<div class="btns"><button class="btn" id="snv_ok">Guardar feriados y faltas</button></div><div class="note" id="snv_msg"></div></div>';
+}
+// v268: día no laborable trabajado que no está en la lista de feriados (se paga igual que un feriado trabajado).
+function sNovDiasExtra(D,n){
+  var per=SU.D.periodo,dl=new Date(Number(per.slice(0,4)),Number(per.slice(5,7)),0).getDate();
+  var ex=(n.fechas||[]).filter(function(f){return !D.some(function(x){return x.fecha===f})}).sort();
+  return ex.map(function(f){return '<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--txt);margin-top:6px"><input type="checkbox" data-snf="'+esc(f)+'" style="width:auto" checked> Trabajó el '+f.slice(8,10)+'/'+f.slice(5,7)+' <span class="rk">día no laborable agregado · destildá para sacarlo</span></label>'}).join('')+
+    '<label style="margin-top:10px">¿Trabajó otro día no laborable que no está en la lista?</label>'+
+    '<div class="g2"><div><input id="snv_xd" type="date" min="'+per+'-01" max="'+per+'-'+(dl<10?'0':'')+dl+'"></div><div><button class="btn sec" id="snv_xadd" style="margin-top:0">Agregar día trabajado</button></div></div>';
 }
 function sNovExtra(e,n,p){
   if(!n.susp)return '';   // ECHU anterior a 8.04
@@ -4755,6 +4764,10 @@ function sConstanciaPDF(e,titulo,texto,importe,detalle){
 function sNovBind(e){var b=$('snv_ok');if(!b)return;
   var p=(SU.D.pagos||{})[e.id]||{};
   if($('snv_di'))pesosEnVivo($('snv_di'));
+  if($('snv_xadd'))$('snv_xadd').onclick=function(){var f=($('snv_xd').value||'').trim();   // v268
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(f)||f.indexOf(SU.D.periodo)!==0){$('snv_msg').innerHTML='<span class="neg">Elegí un día de '+cMesTxt(SU.D.periodo).toLowerCase()+'.</span>';return}
+    sNovLeer();SND.id=e.id;if(SND.draft.fechas.indexOf(f)<0)SND.draft.fechas.push(f);
+    var y=window.scrollY;sPintar();window.scrollTo(0,y);$('snv_msg').innerHTML='<b class="warn">Falta guardar.</b>'};
   if($('snv_dadd'))$('snv_dadd').onclick=function(){var im=parsePesos($('snv_di').value),mo=$('snv_dm').value.trim();
     if(!(im>0)||!mo){$('snv_msg').innerHTML='<span class="neg">Poné el importe y el motivo del descuento.</span>';return}
     sNovLeer();SND.des.push({importe:im,motivo:mo,fecha:lHoy()});var y=window.scrollY;sPintar();window.scrollTo(0,y);$('snv_msg').innerHTML='<b class="warn">Falta guardar.</b>'};
