@@ -2746,3 +2746,16 @@ test('v266 (ECHU 8.05): con recibo se puede tildar "Cobra solo el neto del recib
   assert.deepEqual(errores, []);
   await ctx.close();
 });
+
+test('v267 (ECHU 8.06): si se aplicó la paritaria del mes, Pagar sueldos lo muestra con los netos fijos que subieron', async () => {
+  const orig = DATOS.sue_datos;
+  DATOS.sue_datos = Object.assign(JSON.parse(JSON.stringify(orig)), {paritaria: {pct: 0.02, cambios: [{nombre: 'Adrian Orosco', antes: 1100000, despues: 1122000}]}});
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.getByText('Paritaria: básicos +2,0%.').waitFor();
+    assert.match(await page.locator('#slista').innerText(), /Adrian \$ 1\.100\.000 → \$ 1\.122\.000/);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.sue_datos = orig; }
+});

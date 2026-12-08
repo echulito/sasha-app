@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=266;
+var APP_V=267;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -5129,7 +5129,10 @@ function sPagoHtml(){
   du.forEach(function(x){tDu+=Number(x.monto)||0});
   // v138: pago confirmado (queda registrado en ECHU y se tilda en ADMINISTRACION).
   var pd=d.pagado;
+  var par=d.paritaria;   // v267 (ECHU 8.06): aumento de paritaria aplicado solo
   return '<div class="card"><h2>Pagar sueldos de '+cMesTxt(d.periodo)+'</h2>'+
+    (par&&par.pct?'<div class="note" style="margin-top:0"><b class="pos">Paritaria: básicos +'+(par.pct*100).toFixed(1).replace('.',',')+'%.</b> '+
+      ((par.cambios||[]).length?'Netos fijos actualizados: '+par.cambios.map(function(c){return esc(String(c.nombre).split(' ')[0])+' '+pesos(c.antes)+' → '+pesos(c.despues)}).join(' · '):'')+'</div>':'')+
     (pd?'<div class="sp" style="margin-top:0"><span class="chip v">✓ Pago confirmado el '+esc(pd.fecha.split('-').reverse().join('/'))+'</span> <span class="rk">Efectivo '+pesos(pd.ef)+' · Mercado Pago '+pesos(pd.mp)+' · total '+pesos(pd.total)+'</span>'+
       '<div class="rk" style="margin-top:4px">Ya no figura por pagar en Inicio. <button class="lnk" onclick="sDeshacerPago()">Deshacer el pago</button></div></div>':'')+
     (act.length?filas:'<div class="note" style="margin-top:0">No hay empleados en este mes.</div>')+
