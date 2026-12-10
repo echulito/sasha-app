@@ -2920,3 +2920,35 @@ test('v269 (ECHU 8.13, punto 3): el PDF de sueldos lleva los comprobantes de Mer
     assert.deepEqual(errores, []);
   } finally { DATOS.sue_datos = orig; delete DATOS.sue_adelanto_comp; delete DATOS.sue_pago_comp; await ctx.close(); }
 });
+
+test('v272 (ECHU 8.18): Armar pedido simple: proveedor + plata, sin stock que más se venden con la cantidad sugerida; manual; PDF con código de barras; armar', async () => {
+  const items = [{codigo: '2', codProv: 'E2', barras: '7790000000002', producto: 'VENDE MUCHO', stock: 0, ventaMes: 10, costo: 1000, sugerido: 17},
+    {codigo: '1', codProv: 'E1', barras: '7790000000001', producto: 'VENDE POCO', stock: 0, ventaMes: 2, costo: 500, sugerido: 4},
+    {codigo: '3', codProv: 'E3', barras: '', producto: 'CON STOCK', stock: 8, ventaMes: 5, costo: 300, sugerido: 1}];
+  DATOS.armar_proveedor = p => p.proveedor ? {proveedores: [], items: items, llega: {texto: 'llega en 2 días (aprox. el sábado 12/12)'}, datos: {minimo: 0}}
+    : {proveedores: [{nombre: 'EMYFA', sinStock: 2, productos: 3}, {nombre: 'DOAN', sinStock: 0, productos: 4}], items: []};
+  let pedido = null;
+  DATOS.armar_proveedor_pedir = p => { pedido = JSON.parse(p.datos); return {numero: 'P1', proveedor: 'EMYFA', total: 19000, items: 2, llega: {texto: 'llega en 2 días (aprox. el sábado 12/12)'}}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]'); await page.click('#productos .bcomp button[data-t="simulador"]');
+    await page.click('#simmodo button[data-m="ped"]');
+    await page.waitForFunction(() => document.querySelectorAll('#approv option').length > 1);
+    assert.equal(await page.locator('#pdias').isVisible(), false, 'ya no se piden los días');
+    await page.selectOption('#approv', 'EMYFA');
+    await page.fill('#appres', '20000'); await page.dispatchEvent('#appres', 'change');
+    await page.click('#apauto');
+    await page.locator('[data-apc="2"]').waitFor();
+    assert.equal(await page.inputValue('[data-apc="2"]'), '17'); assert.equal(await page.inputValue('[data-apc="1"]'), '4');
+    assert.equal(await page.locator('[data-apc="3"]').count(), 0, 'el que tiene stock no entra en Automático');
+    assert.match(await page.locator('#aplista').innerText(), /te alcanza \(sobran \$ 1\.000\)/);
+    await page.click('#apmanual'); await page.locator('[data-apc="3"]').waitFor();
+    await page.fill('[data-apc="3"]', '2'); await page.dispatchEvent('[data-apc="3"]', 'change');
+    await page.click('#appdf'); await page.locator('#pdfbarra').waitFor(); await page.click('#pdfcerrar');
+    page.once('dialog', d => d.accept());
+    await page.click('#aparmar');
+    await page.locator('#aplista .pos').waitFor();
+    assert.deepEqual(pedido.items.map(x => [x.codigo, x.cantidad, x.barras]), [['3', 2, '']]);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.armar_proveedor; delete DATOS.armar_proveedor_pedir; await ctx.close(); }
+});

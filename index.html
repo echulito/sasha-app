@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=271;
+var APP_V=273;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -390,7 +390,18 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
       <div id="lparmados"></div>
     </div>
     <div id="armped">
-      <div class="card">
+      <!-- v272 (ECHU 8.18): Armar pedido simple: proveedor + plata; primero lo que no tiene stock y más se vende. -->
+      <div class="card" id="ap2">
+        <h2>Armar pedido</h2>
+        <div class="two">
+          <div><label>Proveedor</label><select id="approv"><option value="">Elegí el proveedor…</option></select></div>
+          <div><label>Plata para comprar ($)</label><input id="appres" type="text" inputmode="decimal" autocomplete="off" placeholder="$ 0 (opcional)"></div>
+        </div>
+        <div class="btns"><button class="btn" id="apauto">Automático</button><button class="btn sec" id="apmanual">Manual</button></div>
+        <div id="apnota" class="note">Automático: primero los que no tienen stock y más se venden, con la cantidad que sugiere el sistema para no quebrar en el mes, hasta donde alcanza la plata. Manual: todos los productos del proveedor.</div>
+      </div>
+      <div id="aplista"></div>
+      <div class="card oculto" id="apvieja">
         <h2>Armar pedido</h2>
         <div class="two">
           <div><label>Presupuesto ($)</label><input id="ppres" type="text" inputmode="decimal" autocomplete="off" placeholder="$ 0"></div>
@@ -3649,6 +3660,68 @@ $('bcanc').onclick=function(){
   }).catch(function(err){b.disabled=false;$('echumsg').innerHTML='<b class="neg">'+esc(/desconocida/i.test(err.message)?'Se puede cuando ECHU esté en la versión 7.67.':err.message)+'</b>'});
 };
 document.querySelector('nav button[data-tab="ajustes"]').addEventListener('click',cargarEstadoEchu);
+/* ---------------- v272 (ECHU 8.18): ARMAR PEDIDO SIMPLE ---------------- */
+var AP={provs:null,d:null,prov:'',pres:0,sel:{},modo:'',cargando:false};
+function apCargar(){if(AP.provs||AP.cargando)return;AP.cargando=true;
+  api('armar_proveedor').then(function(d){AP.cargando=false;AP.provs=d.proveedores||[];
+    $('approv').innerHTML='<option value="">Elegí el proveedor…</option>'+AP.provs.map(function(p){return '<option value="'+esc(p.nombre)+'">'+esc(p.nombre)+(p.sinStock?' · '+p.sinStock+' sin stock':'')+'</option>'}).join('');
+    if(AP.prov)$('approv').value=AP.prov})
+  .catch(function(e){AP.cargando=false;$('apnota').innerHTML=/acci/i.test(e.message)?'Falta pegar ECHU 8.18 (Nueva versión).':'<span class="neg">'+esc(e.message)+'</span>'})}
+function apTraer(modo){var prov=$('approv').value;if(!prov){alert('Elegí el proveedor.');return}
+  AP.modo=modo;AP.pres=parsePesos($('appres').value);
+  if(AP.d&&AP.prov===prov){apElegir();return}
+  AP.prov=prov;$('aplista').innerHTML='<div class="card"><div class="note">Buscando los productos de '+esc(prov)+'…</div></div>';
+  api('armar_proveedor',{proveedor:prov}).then(function(d){AP.d=d;apElegir()}).catch(function(e){$('aplista').innerHTML=err(e)})}
+function apElegir(){var L=AP.d.items||[];AP.sel={};
+  if(AP.modo==='auto'){var resto=AP.pres>0?AP.pres:Infinity;
+    L.filter(function(x){return x.stock<=0&&x.ventaMes>0&&x.sugerido>0&&!x.pedido}).forEach(function(x){
+      var c=x.sugerido;if(x.costo>0&&c*x.costo>resto)c=Math.floor(resto/x.costo);if(c<1)return;AP.sel[x.codigo]=c;resto-=c*(x.costo||0)})}
+  apPintar()}
+function apAlcanza(t){return AP.pres>0?'Plata: '+pesos(AP.pres)+' · <b class="'+(t<=AP.pres?'lpok':'lpmal')+'">'+(t<=AP.pres?'te alcanza (sobran '+pesos(AP.pres-t)+')':'te pasás '+pesos(t-AP.pres))+'</b>':'Sin tope de plata.'}
+function apTotal(){return (AP.d.items||[]).reduce(function(a,x){return a+(AP.sel[x.codigo]||0)*(x.costo||0)},0)}
+function apPintar(){var L=AP.d.items||[],vis=AP.modo==='auto'?L.filter(function(x){return AP.sel[x.codigo]}):L,t=apTotal(),u=function(x){return String(x).replace('.',',')};
+  var ll=AP.d.llega;
+  $('aplista').innerHTML='<div class="card"><h2 style="display:flex;justify-content:space-between"><span>'+esc(AP.prov)+'</span><span id="aptot">'+pesos2(t)+'</span></h2>'+
+    '<div class="rk">'+(ll?esc(ll.texto.charAt(0).toUpperCase()+ll.texto.slice(1)):'Sin días de entrega cargados en PROVEEDORES')+(AP.d.datos&&AP.d.datos.minimo?' · mínimo '+pesos(AP.d.datos.minimo):'')+'</div>'+
+    '<div class="note"><span id="apalc">'+apAlcanza(t)+'</span>'+
+      (AP.modo==='auto'?' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.':' · Todos los productos: poné la cantidad en los que quieras.')+'</div>'+
+    (vis.length?vis.map(function(x){var c=AP.sel[x.codigo]||0;
+      return '<div class="lpit" style="grid-template-columns:1fr auto"><div><b style="font-size:14px">'+esc(x.producto)+'</b>'+
+        '<div class="rk">'+esc(x.codigo)+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+'</div>'+
+        '<div class="rk">'+(x.stock>0?'stock '+x.stock:'<b class="neg">sin stock</b>')+' · vende '+u(x.ventaMes)+' u./mes'+(x.sugerido?' · sugerido <button class="lnk" data-apsug="'+esc(x.codigo)+'">'+x.sugerido+'</button>':'')+
+        (x.pedido?' · <span class="warn">ya pedido el '+esc(x.pedido.fecha)+'</span>':'')+'</div></div>'+
+        '<div style="text-align:right"><input class="q" inputmode="numeric" data-apc="'+esc(x.codigo)+'" value="'+(c||'')+'" placeholder="0"><div class="rk" data-apsub="'+esc(x.codigo)+'">'+(c&&x.costo?pesos2(c*x.costo):'')+'</div></div></div>'}).join('')
+      :'<div class="note">'+(AP.modo==='auto'?'No hay productos sin stock que se vendan en este proveedor (o no alcanza la plata). Probá con Manual.':'Este proveedor no tiene productos.')+'</div>')+
+    '<div class="btns"><button class="btn" id="aparmar">Armar el pedido</button><button class="btn sec" id="appdf">PDF</button><button class="btn sec" id="apxls">Excel</button></div><div class="note" id="apmsg"></div></div>';
+  // sin volver a dibujar (si no, el toque en un botón justo después se pierde)
+  $('aplista').querySelectorAll('[data-apc]').forEach(function(i){i.onchange=function(){var n=Math.max(0,Math.round(Number(String(i.value).replace(/\D/g,''))||0));if(n)AP.sel[i.dataset.apc]=n;else delete AP.sel[i.dataset.apc];
+    var x=L.filter(function(y){return y.codigo===i.dataset.apc})[0],sb=$('aplista').querySelector('[data-apsub="'+i.dataset.apc+'"]');if(sb)sb.textContent=n&&x&&x.costo?pesos2(n*x.costo):'';
+    var tt=apTotal();$('aptot').textContent=pesos2(tt);$('apalc').innerHTML=apAlcanza(tt)}});
+  $('aplista').querySelectorAll('[data-apsug]').forEach(function(b){b.onclick=function(){var x=L.filter(function(y){return y.codigo===b.dataset.apsug})[0];if(x){AP.sel[x.codigo]=x.sugerido;apPintar()}}});
+  var grupo=function(){return {proveedor:AP.prov,llega:AP.d.llega,datos:AP.d.datos||{},items:L.filter(function(x){return AP.sel[x.codigo]}).map(function(x){return {clave:x.codigo,codigo:x.codigo,codProv:x.codProv,barras:x.barras,producto:x.producto,cantidad:AP.sel[x.codigo],costo:x.costo||0}})}};
+  $('appdf').onclick=function(){var g=grupo();if(!g.items.length){alert('Elegí al menos un producto.');return}var b=this,t0=b.textContent;b.disabled=true;
+    cargarLibPDF().then(function(Lb){return pdfPedidoProveedor(Lb,{proveedor:g.proveedor,items:g.items,numero:'',llega:g.llega,datos:g.datos,fecha:hoyTxt()},1)})
+      .then(function(bytes){b.disabled=false;b.textContent=t0;ULT_PDF={bytes:bytes,nombre:'pedido '+String(g.proveedor).toLowerCase().replace(/[^a-z0-9]+/g,'-')+' '+hoyTxt().replace(/\//g,'-')+'.pdf'};compartirPDF()})
+      .catch(function(e){b.disabled=false;alert(e.message)})};
+  $('apxls').onclick=function(){var g=grupo();if(!g.items.length){alert('Elegí al menos un producto.');return}var b=this,t0=b.textContent;b.disabled=true;b.textContent='Armando…';
+    api('pedidos_excel',{datos:JSON.stringify({proveedor:g.proveedor,items:g.items})}).then(function(r){b.disabled=false;b.textContent=t0;
+      var bin=atob(r.b64),arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);bajarArchivo(arr,r.nombre,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
+      .catch(function(e){b.disabled=false;b.textContent=t0;alert(e.message)})};
+  $('aparmar').onclick=function(){var g=grupo();if(!g.items.length){alert('Elegí al menos un producto.');return}
+    var tot=g.items.reduce(function(a,x){return a+x.costo*x.cantidad},0);
+    if(!confirm('¿Armar el pedido a '+g.proveedor+'? '+g.items.length+(g.items.length===1?' producto':' productos')+' por '+pesos2(tot)+'.'))return;
+    var b=this;b.disabled=true;b.textContent='Armando…';
+    api('armar_proveedor_pedir',{datos:JSON.stringify({proveedor:g.proveedor,items:g.items})}).then(function(r){
+      return cargarLibPDF().then(function(Lb){return pdfPedidoProveedor(Lb,{proveedor:g.proveedor,items:g.items,numero:r.numero,llega:r.llega||g.llega,datos:g.datos,fecha:hoyTxt()},1)}).then(function(bytes){
+        ULT_PDF={bytes:bytes,nombre:'pedido '+String(g.proveedor).toLowerCase().replace(/[^a-z0-9]+/g,'-')+' '+hoyTxt().replace(/\//g,'-')+'.pdf'};compartirPDF();
+        AP.d=null;AP.sel={};$('aplista').innerHTML='<div class="card"><b class="pos">✓ Pedido '+esc(r.numero)+' a '+esc(r.proveedor)+' armado: '+r.items+(r.items===1?' producto':' productos')+' por '+pesos2(r.total)+'.</b>'+(r.llega?'<div class="note">'+esc(r.llega.texto.charAt(0).toUpperCase()+r.llega.texto.slice(1))+'.</div>':'')+'</div>'})
+    }).catch(function(e){b.disabled=false;b.textContent='Armar el pedido';$('apmsg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'})};
+}
+$('apauto').onclick=function(){apTraer('auto')};
+$('apmanual').onclick=function(){apTraer('manual')};
+$('approv').onchange=function(){AP.d=null};
+$('appres').addEventListener('input',formatearMientrasEscribe,true);
+$('appres').addEventListener('change',function(){AP.pres=parsePesos(this.value);if(AP.d)apPintar()});
 /* ---------------- v269 (ECHU 8.13, punto 8): ARMAR CON LO PEDIDO (solapa PEDIDOS) ---------------- */
 var LP={d:null,cargando:false,sel:{},prov:'',pres:0,modelo:1};   // v270: queda el modelo 1 (franja azul), el que eligió Eze
 function lpCargar(forzar){
@@ -3683,7 +3756,14 @@ function lpPintar(){
 function lpBind(){
   var box=$('lplista');
   box.querySelectorAll('[data-lpon]').forEach(function(c){c.onchange=function(){LP.sel[c.dataset.lpon].on=c.checked;lpPintar()}});
-  box.querySelectorAll('[data-lpc]').forEach(function(i){i.onchange=function(){var n=Math.max(1,Math.round(Number(String(i.value).replace(/\D/g,''))||1));LP.sel[i.dataset.lpc].cant=n;LP.sel[i.dataset.lpc].on=true;lpPintar()}});
+  // v273: sin volver a dibujar todo (si no, el toque en un botón justo después se pierde).
+  box.querySelectorAll('[data-lpc]').forEach(function(i){i.onchange=function(){var n=Math.max(1,Math.round(Number(String(i.value).replace(/\D/g,''))||1));i.value=n;LP.sel[i.dataset.lpc].cant=n;LP.sel[i.dataset.lpc].on=true;
+    var ck=box.querySelector('[data-lpon="'+i.dataset.lpc+'"]');if(ck)ck.checked=true;
+    var x=null,gg=null;lpGrupos().forEach(function(g){g.items.forEach(function(y){if(y.clave===i.dataset.lpc){x=y;gg=g}})});
+    var sb=box.querySelector('[data-lpsub="'+i.dataset.lpc+'"]');if(sb&&x)sb.textContent=x.costo?pesos2(x.costo*n):'';
+    if(gg){var card=box.querySelector('[data-lpg="'+gg.proveedor.replace(/"/g,'\\"')+'"] h2 span:last-child');if(card)card.textContent=pesos2(lpTotal(gg))}
+    var L2=lpGrupos(),tot=L2.reduce(function(a,g){return a+lpTotal(g)},0);
+    $('lpnota').innerHTML='Total elegido: <b class="'+(LP.pres>0?(tot<=LP.pres?'lpok':'lpmal'):'')+'">'+pesos2(tot)+'</b>'+(LP.pres>0?(tot<=LP.pres?' · <b class="lpok">te alcanza</b> (sobran '+pesos(LP.pres-tot)+')':' · <b class="lpmal">te pasás '+pesos(tot-LP.pres)+'</b>'):'')}});
   box.querySelectorAll('[data-lpborrar]').forEach(function(b){b.onclick=function(){if(!confirm('¿Borrar este pedido de la solapa PEDIDOS?'))return;b.disabled=true;
     api('pedidos_editar',{datos:JSON.stringify({clave:b.dataset.lpborrar,borrar:true})}).then(function(d){LP.d=d;lpInicSel();lpPintar()}).catch(function(e){b.disabled=false;alert(e.message)})}});
   box.querySelectorAll('[data-lppdf]').forEach(function(b){b.onclick=function(){var g=lpGrupos()[Number(b.dataset.lppdf)];if(g)lpPdf(g,LP.modelo,b)}});
@@ -3775,9 +3855,11 @@ function pdfPedidoProveedor(L,P,modelo){
       if(P.datos.pago||P.datos.minimo){tx([P.datos.pago?'Forma de pago: '+P.datos.pago:'',P.datos.minimo?'Pedido mínimo: '+m(P.datos.minimo):''].filter(Boolean).join('     '),40,y,9,R,GR);y-=18}
       var cab1=function(){p.drawRectangle({x:40,y:y-6,width:515,height:20,color:FON});tx('CÓDIGO',48,y,8,B,GR);tx('CÓD. PROVEEDOR',100,y,8,B,GR);tx('PRODUCTO',190,y,8,B,GR);txd('CANT.',420,y,8,B,GR);txd('COSTO C/U',487,y,8,B,GR);txd('SUBTOTAL',549,y,8,B,GR);y-=10};
       cab1();
+      // v273: con el código de barras debajo del producto.
       P.items.forEach(function(x){if(y<90){nueva(cab1)}y-=18;
         tx(corta(x.codigo,48,9.5),48,y,9.5);tx(corta(x.codProv,85,9.5),100,y,9.5,R,GR);tx(corta(x.producto,195,9.5),190,y,9.5);
         txd(String(x.cantidad),420,y,9.5,B);txd(m(x.costo),487,y,9.5);txd(m(x.costo*x.cantidad),549,y,9.5,B);
+        if(x.barras){y-=10;tx('Cód. barras '+corta(x.barras,160,7.5),190,y,7.5,R,GR)}
         p.drawLine({start:{x:40,y:y-6},end:{x:555,y:y-6},thickness:0.4,color:LIN})});
       y-=34;p.drawRectangle({x:335,y:y-10,width:220,height:34,color:FON,borderColor:AZ,borderWidth:1});
       tx('TOTAL',347,y+5,10,B,AZ);txd(m(tot),547,y+3,15,B,AZ);tx(uni+' unidades · '+P.items.length+' productos',40,y+5,9,R,GR);
@@ -3790,7 +3872,7 @@ function modoSim(m){
   document.querySelectorAll('#simmodo button').forEach(function(b){b.classList.toggle('on',b.dataset.m===m)});
   $('simulador').classList.toggle('modo-ped',m==='ped');
   $('simulador').classList.toggle('modo-lp',m==='lp');   // v269
-  if(m==='ped')cargarCandidatos();
+  if(m==='ped')apCargar();   // v272: el Armar pedido simple (el viejo queda solo para editar órdenes guardadas)
   if(m==='lp')lpCargar();
   try{localStorage.setItem('sasha_sim_modo',m)}catch(e){}
 }
@@ -4023,7 +4105,7 @@ function armarPDFPedido(f){
 }
 try{if(localStorage.getItem('sasha_sim_modo')==='ped'){$('simulador').classList.add('modo-ped');document.querySelectorAll('#simmodo button').forEach(function(b){b.classList.toggle('on',b.dataset.m==='ped')})}}catch(e){}
 try{if(localStorage.getItem('sasha_sim_modo')==='lp'){$('simulador').classList.add('modo-lp');document.querySelectorAll('#simmodo button').forEach(function(b){b.classList.toggle('on',b.dataset.m==='lp')})}}catch(e){}
-document.querySelector('nav button[data-tab="simulador"]').addEventListener('click',function(){if($('simulador').classList.contains('modo-ped'))cargarCandidatos().catch(function(){})});
+document.querySelector('nav button[data-tab="simulador"]').addEventListener('click',function(){if($('simulador').classList.contains('modo-ped'))apCargar()});
 /* v67: tarjeta de un pedido armado en Órdenes de compra (todos sus productos juntos). */
 function tarjetaPedido(o,idx){
   var xs=idx.map(function(i){return PROPS[i]}), g=(xs[0].datos||{}).grupo||{};
