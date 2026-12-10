@@ -2837,9 +2837,9 @@ test('v269 (ECHU 8.13, punto 8): Lo pedido: por proveedor, presupuesto en verde 
     await page.selectOption('#lpprov', 'EMYFA');
     assert.equal(await page.locator('[data-lpg]').count(), 1);
     await page.click('#lptodo');
-    // los 3 modelos de PDF salen
-    for (const n of [1, 2, 3]) {
-      await page.click('[data-lpmod="' + n + '"]');
+    // v270: el PDF sale con el modelo 1 (franja azul), sin selector
+    assert.equal(await page.locator('[data-lpmod]').count(), 0);
+    for (const n of [1]) {
       await page.click('[data-lppdf="0"]'); await page.locator('#pdfbarra').waitFor();
       assert.ok(await page.evaluate(() => ULT_PDF && ULT_PDF.bytes.length > 1000 && /^pedido emyfa/.test(ULT_PDF.nombre)));
       await page.click('#pdfcerrar');

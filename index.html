@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=269;
+var APP_V=270;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -3650,8 +3650,7 @@ $('bcanc').onclick=function(){
 };
 document.querySelector('nav button[data-tab="ajustes"]').addEventListener('click',cargarEstadoEchu);
 /* ---------------- v269 (ECHU 8.13, punto 8): ARMAR CON LO PEDIDO (solapa PEDIDOS) ---------------- */
-var LP={d:null,cargando:false,sel:{},prov:'',pres:0,modelo:1};
-try{LP.modelo=Number(localStorage.getItem('sasha_pedpdf'))||1}catch(e){}
+var LP={d:null,cargando:false,sel:{},prov:'',pres:0,modelo:1};   // v270: queda el modelo 1 (franja azul), el que eligió Eze
 function lpCargar(forzar){
   if(LP.cargando||(!forzar&&LP.d))return lpPintar();
   LP.cargando=true;$('lplista').innerHTML='<div class="card"><div class="note">Cargando lo pedido…</div></div>';
@@ -3676,8 +3675,7 @@ function lpPintar(){
           ' · <button class="lnk" style="color:var(--rojo);font-size:12px" data-lpborrar="'+esc(x.clave)+'">borrar</button></div></div>'+
           '<div style="text-align:right"><input class="q" inputmode="numeric" data-lpc="'+esc(x.clave)+'" value="'+s.cant+'"><div class="rk" data-lpsub="'+esc(x.clave)+'">'+(x.costo?pesos2(x.costo*s.cant):'')+'</div></div></div>'}).join('')+
       '<div class="btns"><button class="btn" data-lparmar="'+gi+'">Armar el pedido</button><button class="btn sec" data-lppdf="'+gi+'">PDF</button><button class="btn sec" data-lpxls="'+gi+'">Excel</button></div>'+
-      '<div class="note" data-lpmsg="'+gi+'"></div></div>'}).join('')+
-    (gs.length?'<div class="card"><label>Modelo del PDF</label><div class="seg" id="lpmod" style="margin-top:4px">'+[1,2,3].map(function(n){return '<button data-lpmod="'+n+'" class="'+(LP.modelo===n?'on':'')+'">Modelo '+n+'</button>'}).join('')+'</div></div>':'');
+      '<div class="note" data-lpmsg="'+gi+'"></div></div>'}).join('');
   var arm=LP.d.armados||[];
   $('lparmados').innerHTML=arm.length?'<div class="card"><h2>Pedidos armados</h2>'+arm.slice(0,10).map(function(a){var ll=String(a.llega||'');return '<div class="rowb"><span>'+esc(a.fecha.slice(0,5))+' · <b>'+esc(a.proveedor)+'</b> · '+a.items+(a.items===1?' producto':' productos')+(ll?'<br><span class="rk">llega aprox. el '+esc(ll.split('-').reverse().slice(0,2).join('/'))+'</span>':'')+'</span><b>'+pesos(a.total)+'</b></div>'}).join('')+'</div>':'';
   lpBind();
@@ -3705,7 +3703,6 @@ function lpBind(){
       lpPdf(g2,LP.modelo,null,r.numero,r.llega).then(function(){LP.sel=viejoSel;lpInicSel();lpPintar();
         var n=$('lpnota');if(n)n.innerHTML='<b class="pos">✓ Pedido '+esc(r.numero)+' a '+esc(r.proveedor)+' armado: '+r.items+(r.items===1?' producto':' productos')+' por '+pesos2(r.total)+'.</b>'+(r.llega?' '+esc(r.llega.texto.charAt(0).toUpperCase()+r.llega.texto.slice(1))+'.':'')});
     }).catch(function(e){b.disabled=false;b.textContent='Armar el pedido';if(msg)msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'})}});
-  document.querySelectorAll('[data-lpmod]').forEach(function(b){b.onclick=function(){LP.modelo=Number(b.dataset.lpmod);try{localStorage.setItem('sasha_pedpdf',String(LP.modelo))}catch(e){}lpPintar()}});
 }
 function lpElegidos(g){return g.items.filter(function(x){var s=LP.sel[x.clave];return s&&s.on}).map(function(x){var s=LP.sel[x.clave];
   return {clave:x.clave,codigo:x.codigo,codProv:x.codProv,barras:x.barras,producto:x.producto,cantidad:s.cant,costo:x.costo||0,pidio:x.pidio,fecha:x.fecha}})}
