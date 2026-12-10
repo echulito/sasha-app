@@ -1,4 +1,4 @@
-import {monthlyPanel,monthlyReport,printDocument} from './monthly-report.mjs';
+import {monthlyPanel,monthlyReport,printDocument} from './monthly-report.mjs?v=269';
 import {guidedQuestions,answerGuidedQuestion,applyRealCollection,applyTicketDifference,ticketDifferenceKey,applyOtherWithoutBacking,otherCheckKey,OTROS_SIN_AVAL} from './guided-review.mjs';
 import {mergeRemoteReviews} from './review-sync.mjs';
 import {mergeStates,digestState} from './state-merge.mjs';
@@ -533,3 +533,14 @@ export async function importarDrive(forzar){const espera=forzar===true?60000:300
  if(avisos.length)msg((nuevos?nuevos+' PDF importados de Drive · ':'')+avisos.join(' · '));else if(!nuevos)msg('Los PDF de Drive ya estaban cargados',true);}
 setTimeout(()=>importarDrive(),1200);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')importarDrive();});
+// v269 (ECHU 8.13, punto 4): desde el Inicio de la app (terminado el mes): abre el Historial de ese mes con el cierre mensual.
+function abrirResumenMes(m){if(!/^\d{4}-\d{2}$/.test(m||''))return;const t=document.querySelector('[data-tab="history"]');if(t)t.click();const s=$('month');if(s){s.value=m;try{drawHistory();}catch(e){}}
+ setTimeout(()=>{const h=[...document.querySelectorAll('.panel h2')].find(x=>/Cierre mensual/.test(x.textContent));if(h)h.scrollIntoView({behavior:'smooth',block:'start'});},400);}
+{const m=new URLSearchParams(location.search).get('resumen');if(m)setTimeout(()=>abrirResumenMes(m),1500);}
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.resumen)abrirResumenMes(e.data.resumen);});
+// v269: compartir el resumen (WhatsApp u otra app) como archivo; si el teléfono no deja, se baja.
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-monthly-share]');if(!b)return;ev.preventDefault();
+ try{const month=$('month').value,report=monthlyReport(state,month,b.dataset.monthlyShare),html=printDocument(report,report.cashierId?monthlyReport(state,month,''):null);
+  const nombre='Resumen '+(report.cashierId?report.name:'general')+' '+month+'.html',file=new File([html],nombre,{type:'text/html'});
+  if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:nombre});else download(nombre,html,'text/html');
+ }catch(e){if(e&&e.name!=='AbortError')msg(e.message);}});

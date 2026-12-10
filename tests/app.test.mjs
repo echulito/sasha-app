@@ -535,6 +535,12 @@ test('Pagar sueldos: estado del recibo, monotributo, dueños aparte; confirmar e
   assert.equal(await page.inputValue('[data-i="1"][data-sp="mp"]'), '$ 450.000');
   await page.fill('[data-i="1"][data-sp="ef"]', '600000'); await page.dispatchEvent('[data-i="1"][data-sp="ef"]', 'change');
   assert.equal(await page.inputValue('[data-i="1"][data-sp="mp"]'), '$ 50.000', 'el monotributo queda por Mercado Pago');
+  // v269 (punto 1): el monotributo también se puede pagar en efectivo
+  await page.selectOption('[data-spcuota="1"]', 'ef');
+  assert.equal(await page.inputValue('[data-i="1"][data-sp="mp"]'), '', 'mp en 0 (vacío)');
+  await page.fill('[data-i="1"][data-sp="ef"]', '10000'); await page.dispatchEvent('[data-i="1"][data-sp="ef"]', 'change');
+  assert.equal(await page.inputValue('[data-i="1"][data-sp="ef"]'), '$ 50.000', 'con el monotributo en efectivo, el efectivo no baja de la cuota');
+  await page.selectOption('[data-spcuota="1"]', 'mp');
   await page.fill('[data-i="1"][data-sp="ef"]', '100000'); await page.dispatchEvent('[data-i="1"][data-sp="ef"]', 'change');
   await page.click('#sp_ok');
   await page.locator('#sp_msg .pos').first().waitFor();
@@ -550,7 +556,7 @@ test('Pagar sueldos: estado del recibo, monotributo, dueños aparte; confirmar e
   const b64 = await page.evaluate(() => { let s = ''; ULT_PDF.bytes.forEach(b => { s += String.fromCharCode(b); }); return btoa(s); });
   const L = createRequire(import.meta.url)('../pdf-lib.min.js');
   const doc = await L.PDFDocument.load(Buffer.from(b64, 'base64'));
-  assert.equal(doc.getPageCount(), 3, 'recibo de la contadora + 2 recibos de efectivo');
+  assert.equal(doc.getPageCount(), 4, 'v269: recibo de la contadora dos veces (uno firmado para vos, otro para el empleado) + 2 recibos de efectivo');
   assert.deepEqual(errores, []);
   await ctx.close();
 });
@@ -1023,17 +1029,19 @@ test('link de cajeras v141: solapas Declarar / Buscar / Cobros; el buscador solo
   assert.match(t, /SHAMPOO DOVE RITUAL X 400\s*\$ 4\.999\s*Cód\. 100 · Stock 3\s*✓ Pedido\n/); assert.match(t, /SHAMPOO DOVE X 200\s*\$ 2\.999\s*Cód\. 101 · Sin stock\s*No está pedido\s*Pedir/);
   await page.click('.prod[data-cod="101"] [data-pedir]');
   assert.equal(await page.inputValue('.prod[data-cod="101"] [data-pidio]'), 'Fernanda', 'viene elegida la que entró');
-  await page.selectOption('.prod[data-cod="101"] [data-pidio]', 'Vanesa'); await page.fill('.prod[data-cod="101"] [data-cant]', '6');
+  // v269 (ECHU 8.13): las cajeras ya no ponen cantidad.
+  assert.equal(await page.locator('.prod[data-cod="101"] [data-cant]').count(), 0);
+  await page.selectOption('.prod[data-cod="101"] [data-pidio]', 'Vanesa');
   if (process.env.CAPTURA_CAJ) await page.screenshot({path: process.env.CAPTURA_CAJ + '-pedir.png', fullPage: true});
   await page.click('.prod[data-cod="101"] [data-enviar]');
   await page.locator('#enviado:not(:empty)').waitFor();
   // v144: no desaparece: queda marcado "Pedido por cajeras" y sin el botón Pedir
-  assert.match(await page.locator('.prod[data-cod="101"]').innerText(), /✓ Pedido por cajeras \(Vanesa, 6 u\.\)/);
+  assert.match(await page.locator('.prod[data-cod="101"]').innerText(), /✓ Pedido por cajeras \(Vanesa\)/);
   assert.equal(await page.locator('.prod[data-cod="101"] [data-pedir], .prod[data-cod="101"] [data-form]').count(), 0);
-  assert.match(await page.locator('#enviado').innerText(), /Pedido enviado: 6 × SHAMPOO DOVE X 200 \(lo pidió Vanesa\)/);
+  assert.match(await page.locator('#enviado').innerText(), /Pedido enviado: SHAMPOO DOVE X 200 \(lo pidió Vanesa\)/);
   if (process.env.CAPTURA_CAJ) await page.screenshot({path: process.env.CAPTURA_CAJ + '-buscar.png', fullPage: true});
   const q = echu.pedidos.find(x => /cajera_pedir/.test(x.cuerpo || '')); const d = JSON.parse(JSON.parse(q.cuerpo).datos);
-  assert.deepEqual([d.codigo, d.cantidad, d.pidio], ['101', 6, 'Vanesa']);
+  assert.deepEqual([d.codigo, d.cantidad, d.pidio], ['101', 0, 'Vanesa']);
   // v145: el aviso cambia solo, sin buscar de nuevo: el dueño lo descarta -> vuelve "No está pedido" con Pedir; lo marca Pedido -> "✓ Pedido"
   DATOS.cajera_estados = {estados: {'101': {estado: 'no', estadoTexto: 'No está pedido'}, '100': {estado: 'pedido', estadoTexto: '✓ Pedido'}}};
   await page.locator('.prod[data-cod="101"] [data-pedir]').waitFor({timeout: 12000});
@@ -1094,7 +1102,7 @@ test('Ficha v150: "Proveedor y costo" separa el proveedor actual de los precios 
   await page.locator('#bsim').waitFor();
   const t = await page.locator('.card', {hasText: 'Proveedor y costo'}).innerText();
   assert.match(t, /Proveedor actual\s*COMPRA BEAUTY \(DAI NIPPON\)\s*Código en COMPRA BEAUTY \(DAI NIPPON\)\s*791\s*Costo actual \(en el sistema\)\s*\$ 4\.749,42 c\/u/);
-  assert.match(t, /DAI NIPPON\s*cód\. 791 · lista del 10\/11 · bulto 6 u\.\s*\$ 2\.630,00 c\/u[\s\S]*UPA PAÑALERA\s*cód\. U-5 · lista del 07\/09 · vencida/);
+  assert.match(t, /DAI NIPPON\s*cód\. 791 · lista del 10\/11 · bulto 6 u\.\s*\$ 2\.630,00 c\/u[\s\S]*UPA PAÑALERA\s*cód\. U-5 · lista del 07\/09 · LISTA VENCIDA/);
   assert.match(t, /Mejor costo: \$ 2\.630,00 en DAI NIPPON \(cód\. 791\) · 45% menos que el actual/);
   assert.deepEqual(errores, []);
   delete DATOS.producto;
@@ -2616,17 +2624,17 @@ test('v263 (ECHU 7.96): sin stock, la ficha tiene "Pedir para comprar" y el pedi
     assert.equal(await page.inputValue('#fped_c'), '24', 'sugiere lo que vende por mes');
     await page.fill('#fped_c', '6');
     await page.click('#fped_ok');
-    await page.locator('#fpedirbox', {hasText: 'Quedó en PEDIDOS DE CAJERAS como pedido de Eze'}).waitFor();
+    await page.locator('#fpedirbox', {hasText: 'Quedó en PEDIDOS como pedido de Eze'}).waitFor();
     assert.deepEqual(pedido, {codigo: '900', cantidad: 6, nota: '', pidio: 'Eze'});
     assert.deepEqual(errores, []);
   } finally { delete DATOS.producto; delete DATOS.pedir_producto; await ctx.close(); }
-  // con stock no aparece
+  // v269: con stock también aparece
   DATOS.producto = {codigo: '901', producto: 'CON STOCK', precio: 100, costo: 50, costoSistema: 50, margen: 0.5, stock: 3, ventaMensual: 2, ficha: {}, ventas: {ultimas: []}, bultos: []};
   const r = await abrir();
   try {
     await r.page.evaluate(() => verProducto('901'));
     await r.page.locator('#bsim').waitFor();
-    assert.equal(await r.page.locator('#fpedir').count(), 0);
+    assert.equal(await r.page.locator('#fpedir').count(), 1, 'v269 (punto 13): con stock también se puede pedir');
   } finally { delete DATOS.producto; await r.ctx.close(); }
 });
 
@@ -2800,4 +2808,112 @@ test('v267 (ECHU 8.06): si se aplicó la paritaria del mes, Pagar sueldos lo mue
     assert.deepEqual(errores, []);
     await ctx.close();
   } finally { DATOS.sue_datos = orig; }
+});
+
+test('v269 (ECHU 8.13, punto 8): Lo pedido: por proveedor, presupuesto en verde o rojo, armar con lo que alcanza, PDF (3 modelos), Excel y armar el pedido', async () => {
+  const grupos = [{proveedor: 'EMYFA', total: 2300, llega: {dias: 4, fecha: '2026-12-14', corta: '14/12', texto: 'llega en 4 días (aprox. el lunes 14/12)'}, datos: {minimo: 50000, pago: 'Transferencia'},
+    items: [{clave: 'A|Eze|1', fecha: '09/12/2026 12:00', pidio: 'Eze', codigo: '1', barras: '', producto: 'PRODUCTO UNO', codProv: 'E-1', cantidad: 2, costo: 1000, subtotal: 2000, otro: false},
+      {clave: 'B|Vanesa|2', fecha: '09/12/2026 13:00', pidio: 'Vanesa', codigo: '2', barras: '', producto: 'PRODUCTO DOS', codProv: 'E-2', cantidad: 0, costo: 300, subtotal: 0, otro: false}]},
+    {proveedor: 'DAI NIPPON', total: 400, llega: null, items: [{clave: 'C|Eze|3', fecha: '08/12/2026 10:00', pidio: 'Eze', codigo: '3', producto: 'PRODUCTO TRES', codProv: 'D-3', cantidad: 1, costo: 400, otro: true, actual: 'EMYFA'}]}];
+  DATOS.pedidos_armar_lista = {grupos: grupos, armados: []};
+  let armado = null, excel = null;
+  DATOS.pedidos_armar = p => { armado = JSON.parse(p.datos); return {numero: 'P2612101700', proveedor: 'EMYFA', total: 2300, items: 2, llega: grupos[0].llega, grupos: [grupos[1]], armados: [{numero: 'P2612101700', fecha: '10/12/2026 17:00', proveedor: 'EMYFA', llega: '2026-12-14', items: 2, total: 2300}]}; };
+  DATOS.pedidos_excel = p => { excel = JSON.parse(p.datos); return {nombre: 'PEDIDO EMYFA.xlsx', b64: 'UEsDBA=='}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]'); await page.click('#productos .bcomp button[data-t="simulador"]');
+    await page.click('#simmodo button[data-m="lp"]');
+    await page.locator('[data-lpg="EMYFA"]').waitFor();
+    let t = await page.locator('#lopedido').innerText();
+    assert.match(t, /EMYFA\s*\$ 2\.300,00/); assert.match(t, /Llega en 4 días \(aprox\. el lunes 14\/12\)/);
+    assert.match(t, /PRODUCTO DOS[\s\S]*sin cantidad \(la pidió una cajera\)/);
+    assert.match(t, /PRODUCTO TRES[\s\S]*más barato que en EMYFA/);
+    // presupuesto: 2.000 alcanza para lo más viejo (PRODUCTO TRES 400 + PRODUCTO UNO 2.000 no; arma lo que entra)
+    await page.fill('#lppres', '2500');
+    assert.match(await page.locator('#lpnota').innerText(), /te pasás \$ 200/);
+    await page.click('#lpajustar');
+    assert.match(await page.locator('#lpnota').innerText(), /te alcanza/);
+    // un solo proveedor
+    await page.selectOption('#lpprov', 'EMYFA');
+    assert.equal(await page.locator('[data-lpg]').count(), 1);
+    await page.click('#lptodo');
+    // los 3 modelos de PDF salen
+    for (const n of [1, 2, 3]) {
+      await page.click('[data-lpmod="' + n + '"]');
+      await page.click('[data-lppdf="0"]'); await page.locator('#pdfbarra').waitFor();
+      assert.ok(await page.evaluate(() => ULT_PDF && ULT_PDF.bytes.length > 1000 && /^pedido emyfa/.test(ULT_PDF.nombre)));
+      await page.click('#pdfcerrar');
+    }
+    await page.click('[data-lpxls="0"]'); await page.waitForTimeout(300);
+    assert.equal(excel.proveedor, 'EMYFA'); assert.equal(excel.items.length, 2); assert.equal(excel.items[1].cantidad, 1, 'sin cantidad: va 1');
+    page.once('dialog', d => d.accept());
+    await page.click('[data-lparmar="0"]');
+    await page.locator('#lpnota .pos').waitFor();
+    assert.deepEqual(armado, {proveedor: 'EMYFA', items: [{clave: 'A|Eze|1', cantidad: 2}, {clave: 'B|Vanesa|2', cantidad: 1}]});
+    assert.match(await page.locator('#lpnota').innerText(), /Pedido P2612101700 a EMYFA armado: 2 productos[\s\S]*Llega en 4 días/);
+    assert.match(await page.locator('#lparmados').innerText(), /EMYFA · 2 productos[\s\S]*llega aprox\. el 14\/12/);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.pedidos_armar_lista; delete DATOS.pedidos_armar; delete DATOS.pedidos_excel; await ctx.close(); }
+});
+
+test('v269 (ECHU 8.13, puntos 4, 9 y 10): Inicio: cambios de precio del reporte (PDF), listas vencidas para subir y el resumen de cajeras', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [
+    {nivel: 'azul', ir: 'repcambios', fecha: '2026-12-10', titulo: '12 precios cambiaron en el reporte del 10/12', detalle: 'Comparando…'},
+    {nivel: 'amarillo', ir: 'listasviejas', titulo: '1 proveedor con la lista vencida', detalle: 'EMYFA.', lista: [{proveedor: 'EMYFA', vencio: '07/12/2026', vigencia: 'SEMANAL'}]},
+    {nivel: 'azul', ir: 'cajresumen', mes: '2026-11', titulo: 'Resumen de cajeras de nov 2026', detalle: 'Terminó el mes.'}]});
+  let subida = null, pidioPdf = null;
+  DATOS.reporte_cambios_pdf = p => { pidioPdf = p.fecha; return {base64: 'JVBERi0xLjQK', nombre: 'Cambios.pdf'}; };
+  DATOS.lista_subir = p => { subida = {proveedor: p.proveedor, nombre: p.nombre}; return {ok: true, proveedor: 'EMYFA', archivo: p.nombre}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-reppdf]').waitFor();
+    await page.click('[data-reppdf]'); await page.locator('#pdfbarra').waitFor();
+    assert.equal(pidioPdf, '2026-12-10');
+    await page.click('#pdfcerrar');
+    await page.setInputFiles('[data-lvsubir="EMYFA"]', {name: 'LISTA EMYFA 14-12.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('PK')});
+    await page.locator('[data-lvmsg] .pos').waitFor();
+    assert.deepEqual(subida, {proveedor: 'EMYFA', nombre: 'LISTA EMYFA 14-12.xlsx'});
+    await page.click('[data-cajres="2026-11"]');
+    await page.waitForFunction(() => /resumen=2026-11/.test(document.getElementById('cajframe').getAttribute('src') || ''));
+    assert.deepEqual(errores.filter(e => !/cajas\//.test(e)), []);
+  } finally { DATOS.inicio = antes; delete DATOS.reporte_cambios_pdf; delete DATOS.lista_subir; await ctx.close(); }
+});
+
+test('v269 (ECHU 8.13, punto 6 y 17): Quiebres de stock (más rápido / más tardan) y Sugerencias de compra minimizadas', async () => {
+  DATOS.quiebres_ranking = {rapido: [{codigo: '1', producto: 'SE AGOTA', veces: 3, diasSin: 10, ventaMes: 40, perdidas: 5, proveedor: 'EMYFA', diasEntreCompraYQuiebre: 6}],
+    lento: [{codigo: '2', producto: 'TARDA', veces: 1, diasSin: 60, ventaMes: 5, perdidas: 9, proveedor: 'DOAN', diasEntreCompraYQuiebre: 0}]};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]'); await page.click('#productos .bcomp button[data-t="productos"]');
+    assert.equal(await page.locator('#opdet').getAttribute('open'), null, 'sugerencias minimizadas');
+    await page.click('#qbcard h2');
+    await page.locator('#qblista .item').first().waitFor();
+    assert.match(await page.locator('#qblista').innerText(), /SE AGOTA[\s\S]*se agota en 6 días/);
+    await page.click('#qbseg button[data-q="lento"]');
+    assert.match(await page.locator('#qblista').innerText(), /TARDA[\s\S]*60 días sin stock/);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.quiebres_ranking; await ctx.close(); }
+});
+
+test('v269 (ECHU 8.13, punto 3): el PDF de sueldos lleva los comprobantes de Mercado Pago (adelantos y el del pago adjuntado)', async () => {
+  const orig = DATOS.sue_datos, d0 = JSON.parse(JSON.stringify(orig));
+  d0.pagos.E1 = Object.assign({}, d0.pagos.E1, {adelanto: 100000, adelantos: [{fecha: '2026-12-07', cuenta: 'MERCADO PAGO', importe: 100000, fila: 5, comprobante: 'https://drive.google.com/file/d/ABCDEFGHIJKLMNOPQRSTUV/view'}]});
+  DATOS.sue_datos = d0;
+  let pidio = null, guardado = null;
+  DATOS.sue_adelanto_comp = p => { pidio = p.fila; return DATOS.sue_doc_pdf; };
+  DATOS.sue_pago_comp = p => { guardado = JSON.parse(p.datos); return {ok: true, url: 'x'}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#spagar').waitFor(); await page.click('#spagar');
+    await page.setInputFiles('[data-spcomp="0"]', {name: 'comprobante.pdf', mimeType: 'application/pdf', buffer: Buffer.from(DATOS.sue_doc_pdf.b64, 'base64')});
+    await page.locator('[data-spcompnota="0"] .pos').waitFor();
+    await page.click('#sp_ok');
+    await page.locator('#sp_msg .pos').first().waitFor();
+    assert.match(await page.locator('#sp_msg').innerText(), /2 comprobantes de Mercado Pago/);
+    assert.equal(String(pidio), '5');
+    assert.equal(guardado.empleado, 'E1');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.sue_datos = orig; delete DATOS.sue_adelanto_comp; delete DATOS.sue_pago_comp; await ctx.close(); }
 });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=268;
+var APP_V=269;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -129,6 +129,11 @@ body.consulta .opc .tick{display:none}
 /* v67: Armar pedido (modo dentro de Simular compra) */
 #simulador:not(.modo-ped) #armped{display:none}
 #simulador.modo-ped>:not(#simmodo):not(#armped):not(#sprop):not(#sseg){display:none!important}
+/* v269: Armar con lo pedido (solapa PEDIDOS) */
+#simulador:not(.modo-lp) #lopedido{display:none}
+#simulador.modo-lp>:not(#simmodo):not(#lopedido){display:none!important}
+.lpit{display:grid;grid-template-columns:22px 1fr auto;gap:6px;align-items:center;border-top:1px solid var(--linea);padding:7px 0}
+.lpit .q{width:54px;padding:5px;text-align:center}.lpok{color:var(--verde,#1a7f37)}.lpmal{color:var(--rojo)}
 .qty{width:58px;padding:6px;text-align:center}.x{border:0;background:none;color:var(--gris);font-size:20px;cursor:pointer;padding:0 2px}
 .ph{display:flex;justify-content:space-between;align-items:baseline;margin:14px 2px 6px;font-weight:700;color:var(--azul2);font-size:13px;letter-spacing:.3px}
 .sum{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center}.sum b{display:block;font-size:17px}.sum span{font-size:11px;color:var(--gris)}
@@ -338,10 +343,19 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
       <div class="lista" id="resultados"></div>
     </div>
     <div class="card solo-completo" id="opcard" style="margin-top:12px">
-      <h2>Sugerencias de compra</h2>
-      <div id="opnota" class="note" style="margin-top:0">Cargando…</div>
+      <!-- v269 (punto 17): minimizado; se despliega al tocarlo. -->
+      <details id="opdet"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Sugerencias de compra</h2><span class="rk" id="opver">ver ▾</span></summary>
+      <div id="opnota" class="note">Cargando…</div>
       <div id="oplista" class="lista"><div class="note">Cargando…</div></div>
       <div class="btns"><button class="btn sec oculto" id="opmas">Ver más</button></div>
+      </details>
+    </div>
+    <div class="card solo-completo" id="qbcard" style="margin-top:12px">
+      <h2>Quiebres de stock</h2>
+      <div class="seg" id="qbseg" style="margin-top:0"><button data-q="rapido" class="on">Se agotan más rápido</button><button data-q="lento">Más tardan en reponerse</button></div>
+      <div id="qbnota" class="note"></div>
+      <div id="qblista" class="lista"><div class="note">Tocá para cargar.</div></div>
+      <div class="btns"><button class="btn sec oculto" id="qbmas">Ver más</button></div>
     </div>
     <div class="card" id="rank" style="margin-top:12px">
       <h2>Rankings</h2>
@@ -360,7 +374,21 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
 
   <section id="simulador" class="oculto">
     <div class="seg bcomp" style="margin-top:0"><button data-t="productos">Productos</button><button class="on" data-t="simulador">Simular y pedidos</button></div>
-    <div class="seg" id="simmodo" style="margin-top:0"><button data-m="uno" class="on">Un producto</button><button data-m="ped">Armar pedido</button></div>
+    <div class="seg" id="simmodo" style="margin-top:0"><button data-m="uno" class="on">Un producto</button><button data-m="ped">Armar pedido</button><button data-m="lp">Lo pedido</button></div>
+    <div id="lopedido">
+      <div class="card">
+        <h2>Armar con lo pedido</h2>
+        <div class="note" style="margin-top:0">Lo que pidieron las cajeras, vos y Gasti (solapa PEDIDOS), juntado por proveedor. Elegí el proveedor, poné cuánta plata tenés y se arma con lo que alcanza. Al armar el pedido sale de PEDIDOS y queda como pedido (con cuándo llega).</div>
+        <div class="two">
+          <div><label>Proveedor</label><select id="lpprov"><option value="">Todos los que tienen pedidos</option></select></div>
+          <div><label>Plata para comprar ($)</label><input id="lppres" type="text" inputmode="decimal" autocomplete="off" placeholder="$ 0 (opcional)"></div>
+        </div>
+        <div class="btns"><button class="btn sec" id="lpajustar">Armar con lo que alcanza</button><button class="btn sec" id="lptodo">Todo</button><button class="btn sec" id="lprecargar">Actualizar</button></div>
+        <div id="lpnota" class="note"></div>
+      </div>
+      <div id="lplista"></div>
+      <div id="lparmados"></div>
+    </div>
     <div id="armped">
       <div class="card">
         <h2>Armar pedido</h2>
@@ -635,7 +663,7 @@ function postECHU(cuerpoObj,ms){
 var ESCRITURAS={guardar_propuesta:'Guardado',borrar_propuesta:'Borrado',marcar_pedido:'Guardado',marcar_cargado:'Guardado',marcar_pedido_grupo:'Guardado',
   guardar_pedido:'Guardado',borrar_pedido:'Borrado',limpieza_config_guardar:'Guardado',limpieza_sync:'Guardado',conta_config_guardar:'Guardado',
   conta_proveedor:'Guardado',act_prog:'Guardado',conta_borrar:'Borrado',sue_empleado:'Guardado',sue_borrar_liq:'Borrado',actualizar_echu:'Pedido',
-  limpieza_importar:'Guardado',limpieza_emitir:'Guardado',gastos_guardar:'Guardado',pago_registrar:'Guardado',sue_liquidar:'Guardado',sue_config:'Guardado',conta_guardar:'Guardado',sue_doc_subir:'Guardado',sue_monotributo:'Guardado',sue_adelanto:'Guardado',sue_adelanto_borrar:'Borrado',contador_subir:'Guardado',contador_enviar:'Mandado'};
+  limpieza_importar:'Guardado',limpieza_emitir:'Guardado',gastos_guardar:'Guardado',pago_registrar:'Guardado',sue_liquidar:'Guardado',sue_config:'Guardado',conta_guardar:'Guardado',sue_doc_subir:'Guardado',sue_monotributo:'Guardado',sue_adelanto:'Guardado',sue_adelanto_borrar:'Borrado',lista_subir:'Guardado',sue_pago_comp:'Guardado',pedidos_armar:'Guardado',pedidos_editar:'Guardado',contador_subir:'Guardado',contador_enviar:'Mandado'};
 // Cargas que muestran "Llegó completo" arriba (no las que corren solas de fondo).
 var CARGAS_AVISO={resumen:1,producto:1,oportunidades:1,sugerencias:1,ranking:1,propuestas:1,conta_mes:1,sue_datos:1,gastos_datos:1,limpieza_recibos:1,candidatos_pedido:1,candidatos_gama:1};
 function api(accion,params,intento){
@@ -843,6 +871,13 @@ function iniBoton(a){
   // v249 (punto 19): el resumen del mes pasado.
   if(a.ir==='resumenmes')return '<button class="btn" data-respdf="'+esc(a.mes||'')+'">Bajar PDF del resumen</button><button class="btn sec" data-resvisto="'+esc(a.mes||'')+'">Ya lo vi</button><div class="note oculto" data-resmsg></div>';
   if(a.ir==='provdatos')return '<button class="btn" data-provdatos="1">Actualizar datos de proveedores</button><div data-provbox></div>';
+  // v269 (ECHU 8.13, punto 9): los precios que cambiaron en el reporte de productos (también los hechos a mano).
+  if(a.ir==='repcambios')return '<button class="btn" data-reppdf="'+esc(a.fecha||'')+'">Bajar PDF de cambios de precios</button><button class="btn sec" data-repvisto="'+esc(a.fecha||'')+'">Ya lo vi</button><div class="note oculto" data-repmsg></div>';
+  // v269 (punto 10): proveedores con la lista vencida: subir la nueva desde acá (va a su carpeta de Drive).
+  if(a.ir==='listasviejas')return (a.lista||[]).map(function(x){return '<div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk">venció el '+esc(x.vencio||'')+' · '+esc(String(x.vigencia||'').toLowerCase())+'</span></span>'+
+    '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">Subir lista<input type="file" class="oculto" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.ods,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-lvsubir="'+esc(x.proveedor)+'"></label></div>'}).join('')+'<div class="note oculto" data-lvmsg></div>';
+  // v269 (punto 4): terminado el mes, el resumen de cajeras para imprimir o mandar por WhatsApp.
+  if(a.ir==='cajresumen')return '<button class="btn" data-cajres="'+esc(a.mes||'')+'">Ver resumen de cajeras</button><button class="btn sec" data-cajresvisto="'+esc(a.mes||'')+'">Ya lo vi</button>';
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
 }
@@ -864,7 +899,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'?'≡':a.ir==='segpdf'?'%':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
@@ -895,6 +930,30 @@ function pintarInicio(){
   el.querySelectorAll('[data-resvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('resumen_mes_visto',{mes:b.dataset.resvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
+  // v269 (ECHU 8.13)
+  el.querySelectorAll('[data-reppdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'reporte_cambios_pdf',{fecha:b.dataset.reppdf},'[data-repmsg]')}});
+  el.querySelectorAll('[data-repvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('reporte_cambios_visto',{fecha:b.dataset.repvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
+  el.querySelectorAll('[data-cajres]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniCajResumen(b.dataset.cajres)}});
+  el.querySelectorAll('[data-cajresvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('cajresumen_visto',{mes:b.dataset.cajresvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
+  el.querySelectorAll('[data-lvsubir]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){iniSubirLista(inp)}});
+}
+// v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
+function iniCajResumen(mes){
+  var f=$('cajframe');if(!f)return;
+  var src='cajas/index.html?v=269&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
+  cajSec('cajas');irA('caja');
+  if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
+}
+// v269 (punto 10): la lista nueva va a la carpeta del proveedor en Drive y entra en la próxima actualización.
+function iniSubirLista(inp){
+  var f=inp.files&&inp.files[0],prov=inp.getAttribute('data-lvsubir'),card=inp.closest('.iav'),msg=card&&card.querySelector('[data-lvmsg]');inp.value='';if(!f)return;
+  var lab=inp.parentNode;if(f.size>25*1024*1024){alert('El archivo es muy grande (hasta 25 MB).');return}
+  if(msg){msg.classList.remove('oculto');msg.textContent='Subiendo la lista de '+prov+'…'}
+  leerDataURL(f).then(function(u){return lPost('lista_subir',{proveedor:prov,nombre:f.name,archivo:u,mime:f.type||''})}).then(function(r){
+    if(msg)msg.innerHTML='<b class="pos">✓ Lista de '+esc(r.proveedor)+' subida ('+esc(r.archivo)+').</b> Entra en la próxima actualización (o tocá Actualizar ECHU).';
+    if(lab){lab.outerHTML='<b class="pos">✓ subida</b>'}
+  }).catch(function(e){if(msg)msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
 }
 // v239 (ECHU 7.48): lista de tareas sin precio de la competencia. Por cada una: buscarla (Google, en cada tienda) y pegar
 // el link del producto: ECHU lo guarda en COMPETENCIA (se vuelve a leer solo) y lo busca en el momento.
@@ -2170,7 +2229,8 @@ function verProducto(c){
         return r;})(p.mesActual)+
       // v263 (ECHU 7.96): sin stock: pedirlo para comprar (queda en PEDIDOS DE CAJERAS como pedido de Eze).
       // v264: también en la app de consultas; si ya está pedido no se puede pedir de nuevo (dice quién, cuándo y cuánto).
-      (p.pedidoCaj?'<div id="fpedirbox">'+fichaYaPedido(p.pedidoCaj)+'</div>':p.stock<=0?'<div class="btns"><button class="btn" id="fpedir" onclick="fichaPedir(this)">Pedir para comprar</button></div><div id="fpedirbox"></div>':'')+'</div>';
+      // v269 (punto 13): también con stock (si no alcanza para el mes, se pide lo que falta).
+      (p.pedidoCaj?'<div id="fpedirbox">'+fichaYaPedido(p.pedidoCaj)+'</div>':'<div class="btns"><button class="btn'+(p.stock>0?' sec':'')+'" id="fpedir" onclick="fichaPedir(this)">Pedir para comprar</button></div><div id="fpedirbox"></div>')+'</div>';
     window.__fichaPed={codigo:p.codigo||f.codigo||'',producto:p.producto||p.nombre||'',sug:Math.max(1,Math.ceil((p.mesActual&&p.mesActual.comprarHastaFinMesQueViene)||p.ventaMensual||1))};
     h+='<div class="card"><h2>Historial</h2>'+
       (f.mejorMes?'<div class="row"><span>Mejor mes</span><span class="pos">'+esc(f.mejorMes.mes)+' · '+$$(f.mejorMes.unidades)+' u.'+(f.mejorMes.precio?' a '+pesos(f.mejorMes.precio):'')+'</span></div>':'<div class="note">Sin historial de ventas.</div>')+
@@ -2202,9 +2262,12 @@ function verProducto(c){
           .filter(function(x){var k=String(x.proveedor).toUpperCase();if(vistos[k])return false;vistos[k]=1;return true}).slice(0,6);
         var hh='<div class="lbl" style="margin-top:12px">Precio por unidad en las listas cargadas</div>';
         if(!bs.length)return hh+'<div class="note" style="margin-top:4px">No figura en ninguna lista cargada.</div>';
-        hh+=bs.map(function(x){return '<div class="row"><span>'+esc(x.proveedor)+(x.actual?' <span class="chip c" style="font-size:10px;padding:1px 6px">ACTUAL</span>':'')+
-            '<br><span class="rk">cód. '+esc(x.codigo||'-')+(x.fecha?' · lista del '+esc(x.fecha):'')+(x.vencida?' · <span class="warn">vencida</span>':'')+(x.unidades>1?' · bulto '+x.unidades+' u.':'')+'</span></span>'+
-            '<span><b>'+pesos2(x.costo)+'</b> c/u</span></div>'}).join('');
+        // v269 (punto 16): la lista vencida, en rojo.
+        hh+=bs.map(function(x){return '<div class="row"'+(x.vencida?' style="color:var(--rojo)"':'')+'><span>'+esc(x.proveedor)+(x.actual?' <span class="chip c" style="font-size:10px;padding:1px 6px">ACTUAL</span>':'')+
+            '<br><span class="rk"'+(x.vencida?' style="color:var(--rojo)"':'')+'>cód. '+esc(x.codigo||'-')+(x.fecha?' · lista del '+esc(x.fecha):'')+(x.vencida?' · <b class="neg">LISTA VENCIDA</b>':'')+(x.unidades>1?' · bulto '+x.unidades+' u.':'')+'</span></span>'+
+            '<span><b'+(x.vencida?' class="neg"':'')+'>'+pesos2(x.costo)+'</b> c/u</span></div>'}).join('');
+        var actV=bs.filter(function(x){return x.actual&&x.vencida})[0];
+        if(actV)hh+='<div class="note neg">La lista de '+esc(actV.proveedor)+' está vencida'+(p.stock>0?': como tiene stock, se usa el costo del sistema (el de la última compra).':': pedí la nueva para saber el costo de hoy.')+'</div>';
         // v224: si la lista del proveedor actual cambió, se dice cuánto contra el costo del sistema.
         var ref=p.costoSistema||p.costo||0,act=bs.filter(function(x){return x.actual})[0];
         if(act&&ref&&Math.abs(act.costo-ref)>0.5)hh+='<div class="note">En la lista de '+esc(act.proveedor)+' hoy está a <b>'+pesos2(act.costo)+'</b>: <b class="'+(act.costo<ref?'pos':'neg')+'">'+pct(Math.abs(1-act.costo/ref),0)+(act.costo<ref?' menos':' más')+'</b> que el costo del sistema.</div>';
@@ -2316,9 +2379,17 @@ function fichaCompetencia(p,forzar){
 }
 function fichaYaPedido(y){
   if(y.estado==='en camino')return '<div class="note warn" style="margin-top:6px"><b>Ya está pedido:</b> hay una orden en camino.</div>';
+  // v269 (ECHU 8.13): armado desde "Armar con lo pedido": a quién, cuándo y cuándo llega.
+  if(y.estado==='pedido al proveedor')return '<div class="note warn" style="margin-top:6px"><b>Pedido a '+esc(y.proveedor||'')+'</b> el '+esc(y.fecha||'')+(y.cantidad?' · '+esc(String(y.cantidad))+' u.':'')+(y.llega?' · llega aprox. el <b>'+esc(y.llega)+'</b>':'')+'</div>';
   return '<div class="note warn" style="margin-top:6px"><b>'+(y.estado==='comprado'?'Ya se compró':'Ya se pidió')+':</b> '+(y.cantidad?esc(String(y.cantidad))+' u.':'')+
-    (y.fecha?' el '+esc(y.fecha):'')+(y.pidio?' · pidió <b>'+esc(y.pidio)+'</b>':'')+'</div>';
+    (y.fecha?' el '+esc(y.fecha):'')+(y.pidio?' · pidió <b>'+esc(y.pidio)+'</b>':'')+
+    // v269 (punto 12): si te equivocaste, se cambia la cantidad o se borra.
+    (y.clave&&y.estado!=='comprado'?'<br><button class="lnk" data-pedcl="'+esc(y.clave)+'" data-pedc="'+esc(String(y.cantidad||''))+'" onclick="pedEditarFicha(this)">cambiar cantidad</button> · <button class="lnk" style="color:var(--rojo)" data-pedcl="'+esc(y.clave)+'" onclick="pedBorrarFicha(this)">borrar el pedido</button>':'')+'</div>';
 }
+function pedEditarFicha(b){var c=prompt('¿Cuántas unidades?',b.getAttribute('data-pedc')||'');if(c===null)return;var n=Number(String(c).replace(/\D/g,''))||0;if(!(n>0)){alert('Poné la cantidad.');return}
+  b.disabled=true;api('pedidos_editar',{datos:JSON.stringify({clave:b.getAttribute('data-pedcl'),cantidad:n})}).then(function(){var box=$('fpedirbox');if(box)box.innerHTML='<div class="note pos" style="margin-top:6px">Listo: ahora el pedido es de '+n+' u.</div>'}).catch(function(e){b.disabled=false;alert(e.message)})}
+function pedBorrarFicha(b){if(!confirm('¿Borrar este pedido de la solapa PEDIDOS?'))return;
+  b.disabled=true;api('pedidos_editar',{datos:JSON.stringify({clave:b.getAttribute('data-pedcl'),borrar:true})}).then(function(){var box=$('fpedirbox');if(box)box.innerHTML='<div class="note pos" style="margin-top:6px">Pedido borrado.</div><div class="btns"><button class="btn sec" onclick="this.parentNode.parentNode.innerHTML=\'\';var f=$(\'fpedir\');if(f)f.classList.remove(\'oculto\')">Pedir de nuevo</button></div>'}).catch(function(e){b.disabled=false;alert(e.message)})}
 function fichaPedir(btn){
   var x=window.__fichaPed||{},box=$('fpedirbox');if(!box)return;btn.classList.add('oculto');
   var quien=esConsulta()?'':'Eze';
@@ -2333,8 +2404,8 @@ function fichaPedir(btn){
     if(!(c>0)){$('fped_msg').innerHTML='<span class="neg">Poné la cantidad.</span>';return}
     b.disabled=true;b.textContent='Pidiendo…';
     api('pedir_producto',{datos:JSON.stringify({codigo:x.codigo,cantidad:c,nota:$('fped_n').value,pidio:quien})}).then(function(r){
-      box.innerHTML='<div class="note pos" style="margin-top:6px">Pedido: '+esc(String(r.cantidad))+' u. de '+esc(r.producto||x.producto)+'. Quedó en PEDIDOS DE CAJERAS como pedido de '+esc(r.pidio||quien)+'.</div>'+
-        fichaYaPedido({estado:'pedido',cantidad:r.cantidad,fecha:r.fecha||'',pidio:r.pidio||quien});
+      box.innerHTML='<div class="note pos" style="margin-top:6px">Pedido: '+esc(String(r.cantidad))+' u. de '+esc(r.producto||x.producto)+'. Quedó en PEDIDOS como pedido de '+esc(r.pidio||quien)+'.</div>'+
+        fichaYaPedido({estado:'pedido',cantidad:r.cantidad,fecha:r.fecha||'',pidio:r.pidio||quien,clave:r.clave||''});
     }).catch(function(e){b.disabled=false;b.textContent='Pedir';$('fped_msg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'})};
 }
 function fichaCompMano(p,btn){
@@ -3362,6 +3433,29 @@ function pintarRanking(){
   }});
 }
 document.querySelectorAll('#rseg button').forEach(function(b){b.onclick=function(){RTAB=b.dataset.r;RVER=20;pintarRanking();guardarEstadoPronto()}});
+/* v269 (ECHU 8.13, punto 6): rankings de quiebres (solapa QUIEBRES DE STOCK, últimos 90 días). */
+var QB={d:null,tab:'rapido',ver:20,cargando:false};
+function cargarQuiebres(){if(QB.d||QB.cargando||!CFG.token)return;QB.cargando=true;$('qblista').innerHTML='<div class="note">Cargando…</div>';
+  api('quiebres_ranking').then(function(d){QB.cargando=false;QB.d=d||{rapido:[],lento:[]};pintarQuiebres()})
+    .catch(function(e){QB.cargando=false;$('qblista').innerHTML=/acci/i.test(e.message)?'<div class="note">Falta pegar ECHU 8.13 (Nueva versión).</div>':err(e)})}
+function pintarQuiebres(){
+  document.querySelectorAll('#qbseg button').forEach(function(b){b.classList.toggle('on',b.dataset.q===QB.tab)});
+  if(!QB.d)return;var l=QB.d[QB.tab]||[],u=function(x){return String(Math.round(x*10)/10).replace('.',',')};
+  $('qbnota').textContent=QB.tab==='rapido'?'Los que menos días tardan en agotarse después de comprarlos (y los que más veces se agotaron). Conviene comprar más de estos.':'Los que más días estuvieron sin stock en los últimos 90 días: tardan en volver a entrar (pedirlos antes o buscar otro proveedor).';
+  if(!l.length){$('qblista').innerHTML='<div class="note">Sin datos.</div>';$('qbmas').classList.add('oculto');return}
+  $('qblista').innerHTML=l.slice(0,QB.ver).map(function(x,i){
+    var dato=QB.tab==='rapido'?(x.diasEntreCompraYQuiebre?'<b>se agota en '+x.diasEntreCompraYQuiebre+' días</b> · ':'')+'se agotó '+x.veces+(x.veces===1?' vez':' veces')+' · vende '+u(x.ventaMes)+' u./mes'
+      :'<b class="neg">'+x.diasSin+' días sin stock</b> · se agotó '+x.veces+(x.veces===1?' vez':' veces')+(x.perdidas?' · '+x.perdidas+' ventas perdidas':'');
+    return '<div class="item" data-c="'+esc(x.codigo)+'"><div class="num">'+(i+1)+'</div><div class="n" style="flex:1"><div style="font-weight:600">'+esc(x.producto)+'</div>'+
+      '<div class="rk"><b style="color:#000">'+esc(x.codigo)+'</b> · '+esc(x.proveedor||'-')+'</div><div class="rk">'+dato+'</div></div></div>'}).join('');
+  $('qbmas').classList.toggle('oculto',l.length<=QB.ver);
+  $('qblista').querySelectorAll('.item').forEach(function(el){el.onclick=function(){verProducto(el.dataset.c)}});
+}
+document.querySelectorAll('#qbseg button').forEach(function(b){b.onclick=function(){QB.tab=b.dataset.q;QB.ver=20;if(QB.d)pintarQuiebres();else cargarQuiebres()}});
+$('qbmas').onclick=function(){QB.ver+=30;pintarQuiebres()};
+$('qbcard').addEventListener('click',function(ev){if(!QB.d&&!ev.target.closest('#qbseg'))cargarQuiebres()});
+document.querySelector('nav button[data-tab="productos"]').addEventListener('click',function(){setTimeout(cargarQuiebres,1500)});
+$('opdet').addEventListener('toggle',function(){$('opver').textContent=$('opdet').open?'ocultar ▴':'ver ▾'});
 $('rmas').onclick=function(){RVER+=30;pintarRanking()};
 document.querySelector('nav button[data-tab="productos"]').addEventListener('click',cargarRanking);
 
@@ -3555,12 +3649,152 @@ $('bcanc').onclick=function(){
   }).catch(function(err){b.disabled=false;$('echumsg').innerHTML='<b class="neg">'+esc(/desconocida/i.test(err.message)?'Se puede cuando ECHU esté en la versión 7.67.':err.message)+'</b>'});
 };
 document.querySelector('nav button[data-tab="ajustes"]').addEventListener('click',cargarEstadoEchu);
+/* ---------------- v269 (ECHU 8.13, punto 8): ARMAR CON LO PEDIDO (solapa PEDIDOS) ---------------- */
+var LP={d:null,cargando:false,sel:{},prov:'',pres:0,modelo:1};
+try{LP.modelo=Number(localStorage.getItem('sasha_pedpdf'))||1}catch(e){}
+function lpCargar(forzar){
+  if(LP.cargando||(!forzar&&LP.d))return lpPintar();
+  LP.cargando=true;$('lplista').innerHTML='<div class="card"><div class="note">Cargando lo pedido…</div></div>';
+  api('pedidos_armar_lista').then(function(d){LP.cargando=false;LP.d=d||{grupos:[],armados:[]};lpInicSel();lpPintar()})
+    .catch(function(e){LP.cargando=false;$('lplista').innerHTML=/acci/i.test(e.message)?'<div class="card"><div class="note">Falta pegar ECHU 8.13 (Nueva versión).</div></div>':err(e)});
+}
+function lpInicSel(){var s={};(LP.d.grupos||[]).forEach(function(g){g.items.forEach(function(x){var v=LP.sel[x.clave];s[x.clave]=v?v:{on:true,cant:x.cantidad>0?x.cantidad:1}})});LP.sel=s}
+function lpGrupos(){return (LP.d&&LP.d.grupos||[]).filter(function(g){return !LP.prov||g.proveedor===LP.prov})}
+function lpTotal(g){return g.items.reduce(function(a,x){var s=LP.sel[x.clave];return a+(s&&s.on?r2((x.costo||0)*s.cant):0)},0)}
+function lpPintar(){
+  if(!LP.d)return;var sel=$('lpprov'),gs=LP.d.grupos||[];
+  sel.innerHTML='<option value="">Todos los que tienen pedidos ('+gs.length+')</option>'+gs.map(function(g){return '<option value="'+esc(g.proveedor)+'"'+(g.proveedor===LP.prov?' selected':'')+'>'+esc(g.proveedor)+' · '+g.items.length+(g.items.length===1?' producto':' productos')+'</option>'}).join('');
+  var L=lpGrupos(),tot=L.reduce(function(a,g){return a+lpTotal(g)},0);
+  $('lpnota').innerHTML=!gs.length?'No hay nada pedido sin armar.':'Total elegido: <b class="'+(LP.pres>0?(tot<=LP.pres?'lpok':'lpmal'):'')+'">'+pesos2(tot)+'</b>'+(LP.pres>0?(tot<=LP.pres?' · <b class="lpok">te alcanza</b> (sobran '+pesos(LP.pres-tot)+')':' · <b class="lpmal">te pasás '+pesos(tot-LP.pres)+'</b>'):'');
+  $('lplista').innerHTML=L.map(function(g,gi){var t=lpTotal(g);
+    return '<div class="card" data-lpg="'+esc(g.proveedor)+'"><h2 style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(g.proveedor)+'</span><span>'+pesos2(t)+'</span></h2>'+
+      '<div class="rk">'+(g.llega?esc(g.llega.texto.charAt(0).toUpperCase()+g.llega.texto.slice(1)):'Sin días de entrega cargados en PROVEEDORES')+(g.datos&&g.datos.minimo?' · mínimo '+pesos(g.datos.minimo):'')+(g.datos&&g.datos.pago?' · '+esc(g.datos.pago):'')+'</div>'+
+      g.items.map(function(x){var s=LP.sel[x.clave]||{on:false,cant:1};
+        return '<div class="lpit"><input type="checkbox" style="width:auto;margin:0" data-lpon="'+esc(x.clave)+'"'+(s.on?' checked':'')+'>'+
+          '<div><b style="font-size:14px">'+esc(x.producto)+'</b><div class="rk">'+esc(x.codigo||'sin código')+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.otro&&x.actual?' · <span class="pos">más barato que en '+esc(x.actual)+'</span>':'')+'</div>'+
+          '<div class="rk">Pidió '+esc(x.pidio||'-')+' el '+esc(String(x.fecha||'').slice(0,5))+(x.cantidad?'':' · <span class="warn">sin cantidad (la pidió una cajera)</span>')+(x.nota?' · '+esc(x.nota):'')+
+          ' · <button class="lnk" style="color:var(--rojo);font-size:12px" data-lpborrar="'+esc(x.clave)+'">borrar</button></div></div>'+
+          '<div style="text-align:right"><input class="q" inputmode="numeric" data-lpc="'+esc(x.clave)+'" value="'+s.cant+'"><div class="rk" data-lpsub="'+esc(x.clave)+'">'+(x.costo?pesos2(x.costo*s.cant):'')+'</div></div></div>'}).join('')+
+      '<div class="btns"><button class="btn" data-lparmar="'+gi+'">Armar el pedido</button><button class="btn sec" data-lppdf="'+gi+'">PDF</button><button class="btn sec" data-lpxls="'+gi+'">Excel</button></div>'+
+      '<div class="note" data-lpmsg="'+gi+'"></div></div>'}).join('')+
+    (gs.length?'<div class="card"><label>Modelo del PDF</label><div class="seg" id="lpmod" style="margin-top:4px">'+[1,2,3].map(function(n){return '<button data-lpmod="'+n+'" class="'+(LP.modelo===n?'on':'')+'">Modelo '+n+'</button>'}).join('')+'</div></div>':'');
+  var arm=LP.d.armados||[];
+  $('lparmados').innerHTML=arm.length?'<div class="card"><h2>Pedidos armados</h2>'+arm.slice(0,10).map(function(a){var ll=String(a.llega||'');return '<div class="rowb"><span>'+esc(a.fecha.slice(0,5))+' · <b>'+esc(a.proveedor)+'</b> · '+a.items+(a.items===1?' producto':' productos')+(ll?'<br><span class="rk">llega aprox. el '+esc(ll.split('-').reverse().slice(0,2).join('/'))+'</span>':'')+'</span><b>'+pesos(a.total)+'</b></div>'}).join('')+'</div>':'';
+  lpBind();
+}
+function lpBind(){
+  var box=$('lplista');
+  box.querySelectorAll('[data-lpon]').forEach(function(c){c.onchange=function(){LP.sel[c.dataset.lpon].on=c.checked;lpPintar()}});
+  box.querySelectorAll('[data-lpc]').forEach(function(i){i.onchange=function(){var n=Math.max(1,Math.round(Number(String(i.value).replace(/\D/g,''))||1));LP.sel[i.dataset.lpc].cant=n;LP.sel[i.dataset.lpc].on=true;lpPintar()}});
+  box.querySelectorAll('[data-lpborrar]').forEach(function(b){b.onclick=function(){if(!confirm('¿Borrar este pedido de la solapa PEDIDOS?'))return;b.disabled=true;
+    api('pedidos_editar',{datos:JSON.stringify({clave:b.dataset.lpborrar,borrar:true})}).then(function(d){LP.d=d;lpInicSel();lpPintar()}).catch(function(e){b.disabled=false;alert(e.message)})}});
+  box.querySelectorAll('[data-lppdf]').forEach(function(b){b.onclick=function(){var g=lpGrupos()[Number(b.dataset.lppdf)];if(g)lpPdf(g,LP.modelo,b)}});
+  box.querySelectorAll('[data-lpxls]').forEach(function(b){b.onclick=function(){var g=lpGrupos()[Number(b.dataset.lpxls)];if(!g)return;var it=lpElegidos(g);if(!it.length){alert('Elegí al menos un producto.');return}
+    var t=b.textContent;b.disabled=true;b.textContent='Armando…';
+    api('pedidos_excel',{datos:JSON.stringify({proveedor:g.proveedor,items:it})}).then(function(r){b.disabled=false;b.textContent=t;
+      var bin=atob(r.b64),arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);bajarArchivo(arr,r.nombre,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
+      .catch(function(e){b.disabled=false;b.textContent=t;alert(e.message)})}});
+  box.querySelectorAll('[data-lparmar]').forEach(function(b){b.onclick=function(){var gi=Number(b.dataset.lparmar),g=lpGrupos()[gi];if(!g)return;var it=lpElegidos(g);if(!it.length){alert('Elegí al menos un producto.');return}
+    var tot=it.reduce(function(a,x){return a+x.costo*x.cantidad},0);
+    if(!confirm('¿Armar el pedido a '+g.proveedor+'? '+it.length+(it.length===1?' producto':' productos')+' por '+pesos2(tot)+'. Sale de la solapa PEDIDOS y queda como pedido.'))return;
+    b.disabled=true;b.textContent='Armando…';var msg=box.querySelector('[data-lpmsg="'+gi+'"]');
+    api('pedidos_armar',{datos:JSON.stringify({proveedor:g.proveedor,items:it.map(function(x){return {clave:x.clave,cantidad:x.cantidad}})})}).then(function(r){
+      var g2=Object.assign({},g,{items:g.items.filter(function(x){return it.some(function(y){return y.clave===x.clave})})}),sel2={};it.forEach(function(x){sel2[x.clave]={on:true,cant:x.cantidad}});
+      var viejoSel=LP.sel;LP.sel=Object.assign({},viejoSel,sel2);
+      LP.d={grupos:r.grupos,armados:r.armados};
+      lpPdf(g2,LP.modelo,null,r.numero,r.llega).then(function(){LP.sel=viejoSel;lpInicSel();lpPintar();
+        var n=$('lpnota');if(n)n.innerHTML='<b class="pos">✓ Pedido '+esc(r.numero)+' a '+esc(r.proveedor)+' armado: '+r.items+(r.items===1?' producto':' productos')+' por '+pesos2(r.total)+'.</b>'+(r.llega?' '+esc(r.llega.texto.charAt(0).toUpperCase()+r.llega.texto.slice(1))+'.':'')});
+    }).catch(function(e){b.disabled=false;b.textContent='Armar el pedido';if(msg)msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>'})}});
+  document.querySelectorAll('[data-lpmod]').forEach(function(b){b.onclick=function(){LP.modelo=Number(b.dataset.lpmod);try{localStorage.setItem('sasha_pedpdf',String(LP.modelo))}catch(e){}lpPintar()}});
+}
+function lpElegidos(g){return g.items.filter(function(x){var s=LP.sel[x.clave];return s&&s.on}).map(function(x){var s=LP.sel[x.clave];
+  return {clave:x.clave,codigo:x.codigo,codProv:x.codProv,barras:x.barras,producto:x.producto,cantidad:s.cant,costo:x.costo||0,pidio:x.pidio,fecha:x.fecha}})}
+// Con la plata que hay: de lo más viejo a lo más nuevo, mientras alcance.
+function lpAjustar(){var resto=LP.pres;if(!(resto>0)){alert('Poné cuánta plata tenés para comprar.');return}
+  var todos=[];lpGrupos().forEach(function(g){g.items.forEach(function(x){todos.push(x)})});
+  todos.sort(function(a,b){return lpFechaN(a.fecha)-lpFechaN(b.fecha)});
+  todos.forEach(function(x){var s=LP.sel[x.clave],c=(x.costo||0)*s.cant;if(c<=resto+0.005){s.on=true;resto-=c}else s.on=false});lpPintar()}
+function lpFechaN(f){var m=/^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}))?/.exec(String(f||''));return m?Number(m[3]+m[2]+m[1]+(m[4]||'00')+(m[5]||'00')):0}
+$('lpprov').onchange=function(){LP.prov=this.value;lpPintar()};
+$('lppres').addEventListener('input',formatearMientrasEscribe,true);
+$('lppres').addEventListener('input',function(){LP.pres=parsePesos(this.value);lpPintar()});
+$('lpajustar').onclick=lpAjustar;
+$('lptodo').onclick=function(){lpGrupos().forEach(function(g){g.items.forEach(function(x){LP.sel[x.clave].on=true})});lpPintar()};
+$('lprecargar').onclick=function(){lpCargar(true)};
+// El PDF del pedido (3 modelos para elegir).
+function lpPdf(g,modelo,btn,numero,llega){
+  var it=lpElegidos(g);if(!it.length){alert('Elegí al menos un producto.');return Promise.resolve()}
+  var t=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Armando…'}
+  return cargarLibPDF().then(function(L){return pdfPedidoProveedor(L,{proveedor:g.proveedor,items:it,numero:numero||'',llega:llega||g.llega||null,datos:g.datos||{},fecha:hoyTxt()},modelo)})
+    .then(function(bytes){if(btn){btn.disabled=false;btn.textContent=t}ULT_PDF={bytes:bytes,nombre:'pedido '+String(g.proveedor).toLowerCase().replace(/[^a-z0-9]+/g,'-')+' '+hoyTxt().replace(/\//g,'-')+'.pdf'};compartirPDF()})
+    .catch(function(e){if(btn){btn.disabled=false;btn.textContent=t}alert(e.message)});
+}
+function pdfPedidoProveedor(L,P,modelo){
+  return L.PDFDocument.create().then(function(pdf){return Promise.all([pdf.embedFont(L.StandardFonts.Helvetica),pdf.embedFont(L.StandardFonts.HelveticaBold)]).then(function(F){
+    var R=F[0],B=F[1],rgb=L.rgb,W=595,H=842,AZ=rgb(0.137,0.294,0.4),INK=rgb(0.11,0.17,0.23),GR=rgb(0.36,0.42,0.48),LIN=rgb(0.89,0.91,0.93),FON=rgb(0.953,0.965,0.976),BL=rgb(1,1,1);
+    var safe=function(t){return String(t==null?'':t).replace(/[−–]/g,'-').replace(/[^\x20-\x7e\xa0-\xff]/g,'')};
+    var p=pdf.addPage([W,H]),y=0;
+    var tx=function(t,x,yy,sz,f,c){p.drawText(safe(t),{x:x,y:yy,size:sz,font:f||R,color:c||INK})};
+    var txd=function(t,xd,yy,sz,f,c){t=safe(t);p.drawText(t,{x:xd-(f||R).widthOfTextAtSize(t,sz),y:yy,size:sz,font:f||R,color:c||INK})};
+    var corta=function(t,w,sz,f){t=safe(t);while(t&&(f||R).widthOfTextAtSize(t,sz)>w)t=t.slice(0,-1);return t};
+    var m=function(n){return pesos2(n).replace(/ /g,' ')};
+    var tot=P.items.reduce(function(a,x){return a+x.costo*x.cantidad},0),uni=P.items.reduce(function(a,x){return a+x.cantidad},0);
+    var ll=P.llega&&P.llega.texto?P.llega.texto.charAt(0).toUpperCase()+P.llega.texto.slice(1):'';
+    var nueva=function(enc){p=pdf.addPage([W,H]);y=H-50;if(enc)enc()};
+    if(modelo===2){
+      // Modelo 2: planilla compacta (renglones cebra, letra chica, entran muchos por hoja).
+      y=H-40;tx('PEDIDO A '+P.proveedor.toUpperCase(),40,y,14,B,AZ);txd(P.fecha+(P.numero?' · N° '+P.numero:''),555,y,9,R,GR);
+      y-=16;tx([ll,P.datos.pago?'Pago: '+P.datos.pago:'',P.datos.minimo?'Mínimo: '+m(P.datos.minimo):''].filter(Boolean).join('   ·   '),40,y,8.5,R,GR);
+      y-=10;p.drawLine({start:{x:40,y:y},end:{x:555,y:y},thickness:1.2,color:AZ});
+      var cab2=function(){y-=16;[['CÓD.',40],['CÓD. PROV.',86],['PRODUCTO',160]].forEach(function(c){tx(c[0],c[1],y,7.5,B,GR)});txd('CANT.',430,y,7.5,B,GR);txd('C/U',490,y,7.5,B,GR);txd('SUBTOTAL',555,y,7.5,B,GR);y-=6};
+      cab2();
+      P.items.forEach(function(x,i){if(y<70){nueva(cab2)}y-=14;if(i%2===0)p.drawRectangle({x:38,y:y-4,width:519,height:14,color:FON});
+        tx(corta(x.codigo,42,8.5),40,y,8.5);tx(corta(x.codProv,70,8.5),86,y,8.5,R,GR);tx(corta(x.producto,230,8.5),160,y,8.5);
+        txd(String(x.cantidad),430,y,8.5,B);txd(m(x.costo),490,y,8.5);txd(m(x.costo*x.cantidad),555,y,8.5,B)});
+      y-=20;p.drawLine({start:{x:300,y:y+12},end:{x:555,y:y+12},thickness:0.8,color:AZ});
+      tx(uni+' unidades · '+P.items.length+' productos',300,y,9,R,GR);txd('TOTAL '+m(tot),555,y,11,B,AZ);
+    }else if(modelo===3){
+      // Modelo 3: lista para controlar cuando llega (casilleros "Llegó" y "Cant. que llegó").
+      var top=H-40;p.drawRectangle({x:40,y:top-60,width:515,height:60,color:FON,borderColor:LIN,borderWidth:1});
+      tx('PEDIDO',54,top-22,9,B,GR);tx(P.proveedor.toUpperCase(),54,top-42,16,B,INK);
+      txd(P.fecha+(P.numero?'  ·  N° '+P.numero:''),541,top-22,9,R,GR);txd(ll||'',541,top-42,9,B,AZ);
+      y=top-84;
+      var cab3=function(){tx('LLEGÓ',44,y,7.5,B,GR);tx('PRODUCTO',86,y,7.5,B,GR);txd('PEDIDO',420,y,7.5,B,GR);txd('LLEGARON',480,y,7.5,B,GR);txd('SUBTOTAL',555,y,7.5,B,GR);y-=8};
+      cab3();
+      P.items.forEach(function(x){if(y<80){nueva(cab3)}y-=26;
+        p.drawRectangle({x:50,y:y-2,width:12,height:12,borderColor:GR,borderWidth:1,color:BL});
+        tx(corta(x.producto,280,10,B),86,y+4,10,B);tx(corta('Cód. '+(x.codigo||'-')+(x.codProv?'  ·  cód. prov. '+x.codProv:'')+'  ·  '+m(x.costo)+' c/u',300,7.5),86,y-6,7.5,R,GR);
+        txd(String(x.cantidad),420,y+2,11,B);p.drawLine({start:{x:440,y:y-3},end:{x:480,y:y-3},thickness:0.7,color:GR});txd(m(x.costo*x.cantidad),555,y+2,9.5);
+        p.drawLine({start:{x:40,y:y-10},end:{x:555,y:y-10},thickness:0.4,color:LIN})});
+      y-=30;p.drawRectangle({x:355,y:y-8,width:200,height:30,color:AZ});tx('TOTAL',367,y+3,9,B,BL);txd(m(tot),545,y+2,13,B,BL);
+      tx(uni+' unidades · '+P.items.length+' productos',40,y+3,9,R,GR);
+      y-=50;p.drawLine({start:{x:40,y:y},end:{x:240,y:y},thickness:0.7,color:GR});tx('Controló (firma y fecha)',40,y-12,7.5,R,GR);
+    }else{
+      // Modelo 1: franja azul (como el resto de los PDFs del sistema) y tabla con totales.
+      p.drawRectangle({x:0,y:H-90,width:W,height:90,color:AZ});
+      tx('PEDIDO A '+P.proveedor.toUpperCase(),40,H-45,18,B,BL);
+      tx(P.fecha+(P.numero?'   ·   N° '+P.numero:'')+(ll?'   ·   '+ll:''),40,H-68,9.5,R,BL);
+      y=H-118;
+      if(P.datos.pago||P.datos.minimo){tx([P.datos.pago?'Forma de pago: '+P.datos.pago:'',P.datos.minimo?'Pedido mínimo: '+m(P.datos.minimo):''].filter(Boolean).join('     '),40,y,9,R,GR);y-=18}
+      var cab1=function(){p.drawRectangle({x:40,y:y-6,width:515,height:20,color:FON});tx('CÓDIGO',48,y,8,B,GR);tx('CÓD. PROVEEDOR',100,y,8,B,GR);tx('PRODUCTO',190,y,8,B,GR);txd('CANT.',420,y,8,B,GR);txd('COSTO C/U',487,y,8,B,GR);txd('SUBTOTAL',549,y,8,B,GR);y-=10};
+      cab1();
+      P.items.forEach(function(x){if(y<90){nueva(cab1)}y-=18;
+        tx(corta(x.codigo,48,9.5),48,y,9.5);tx(corta(x.codProv,85,9.5),100,y,9.5,R,GR);tx(corta(x.producto,195,9.5),190,y,9.5);
+        txd(String(x.cantidad),420,y,9.5,B);txd(m(x.costo),487,y,9.5);txd(m(x.costo*x.cantidad),549,y,9.5,B);
+        p.drawLine({start:{x:40,y:y-6},end:{x:555,y:y-6},thickness:0.4,color:LIN})});
+      y-=34;p.drawRectangle({x:335,y:y-10,width:220,height:34,color:FON,borderColor:AZ,borderWidth:1});
+      tx('TOTAL',347,y+5,10,B,AZ);txd(m(tot),547,y+3,15,B,AZ);tx(uni+' unidades · '+P.items.length+' productos',40,y+5,9,R,GR);
+    }
+    return pdf.save();
+  })})}
 /* ---------------- v67: ARMAR PEDIDO (varios productos con un presupuesto) ---------------- */
 var CAND=null, CANDCARGANDO=null, PED=null;
 function modoSim(m){
   document.querySelectorAll('#simmodo button').forEach(function(b){b.classList.toggle('on',b.dataset.m===m)});
   $('simulador').classList.toggle('modo-ped',m==='ped');
+  $('simulador').classList.toggle('modo-lp',m==='lp');   // v269
   if(m==='ped')cargarCandidatos();
+  if(m==='lp')lpCargar();
   try{localStorage.setItem('sasha_sim_modo',m)}catch(e){}
 }
 document.querySelectorAll('#simmodo button').forEach(function(b){b.onclick=function(){modoSim(b.dataset.m);window.scrollTo(0,0)}});
@@ -3791,6 +4025,7 @@ function armarPDFPedido(f){
   });
 }
 try{if(localStorage.getItem('sasha_sim_modo')==='ped'){$('simulador').classList.add('modo-ped');document.querySelectorAll('#simmodo button').forEach(function(b){b.classList.toggle('on',b.dataset.m==='ped')})}}catch(e){}
+try{if(localStorage.getItem('sasha_sim_modo')==='lp'){$('simulador').classList.add('modo-lp');document.querySelectorAll('#simmodo button').forEach(function(b){b.classList.toggle('on',b.dataset.m==='lp')})}}catch(e){}
 document.querySelector('nav button[data-tab="simulador"]').addEventListener('click',function(){if($('simulador').classList.contains('modo-ped'))cargarCandidatos().catch(function(){})});
 /* v67: tarjeta de un pedido armado en Órdenes de compra (todos sus productos juntos). */
 function tarjetaPedido(o,idx){
@@ -4180,7 +4415,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=243');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=269');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -5211,28 +5446,42 @@ function sPagarForm(){
     var nv=sNovDe(e.id);
     return {id:e.id,nombre:e.nombre,tipo:p.tipo,total:r2(y?y.total:p.total),mp:r2(y?y.mp:p.mp),ef:r2(y?y.ef:p.ef),cuota:p.tipo==='monotributo'?r2(p.cuota):0,
       ferMonto:r2(p.ferMonto||0),ferFechas:p.ferMonto?(nv.fechas||[]):[],faltas:p.faltas||0,faltaMonto:r2(p.faltaMonto||0),
-      adel:r2(p.adelanto||0),adelantos:p.adelantos||[],
+      adel:r2(p.adelanto||0),adelantos:p.adelantos||[],cuotaEf:false,comp:null,
       susp:p.suspension||0,suspMotivo:p.suspMotivo||'',suspMonto:r2(p.suspMonto||0),descuentos:p.descuentos||[]}});
   box.innerHTML='<h2>Confirmá cómo se paga</h2><div class="note" style="margin-top:0">Así salen los PDFs. Cambiá lo que haya sido distinto.</div>'+
     '<label>Fecha del pago</label><input id="sp_fecha" type="date" value="'+lHoy()+'">'+
     SP.conf.map(function(x,i){return '<div class="sp"><b>'+esc(x.nombre)+'</b>'+
       '<div class="g3"><div><label>Total</label><input data-sp="total" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.total)+'"></div><div><label>Mercado Pago</label><input data-sp="mp" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.mp)+'"></div><div><label>Efectivo</label><input data-sp="ef" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.ef)+'"></div></div>'+
-      (x.cuota?'<div class="rk">El Mercado Pago incluye el monotributo ('+pesos(x.cuota)+').</div>':'')+
-      (x.adel?'<div class="rk">Ya se le adelantaron '+pesos(x.adel)+': Mercado Pago + efectivo = lo que falta.</div>':'')+'</div>'}).join('')+
+      // v269 (punto 1): el monotributo también se puede pagar en efectivo.
+      (x.cuota?'<div class="g2" style="align-items:end"><div><label>Monotributo ('+pesos(x.cuota)+') por</label><select data-spcuota="'+i+'"><option value="mp">Mercado Pago</option><option value="ef">Efectivo</option></select></div><div class="rk" data-spcuotanota="'+i+'">Va dentro del Mercado Pago.</div></div>':'')+
+      (x.adel?'<div class="rk">Ya se le adelantaron '+pesos(x.adel)+': Mercado Pago + efectivo = lo que falta.</div>':'')+
+      // v269 (punto 3): el comprobante de Mercado Pago del pago (va al PDF y queda guardado).
+      (x.mp>0?'<label class="btn sec" style="margin-top:6px;text-align:center;display:block;font-size:13px">Adjuntar comprobante de Mercado Pago (opcional)<input type="file" class="oculto" accept="application/pdf,image/*" data-spcomp="'+i+'"></label><div class="rk" data-spcompnota="'+i+'"></div>':'')+'</div>'}).join('')+
     '<div class="btns"><button class="btn" id="sp_ok">Confirmar y bajar PDFs</button><button class="btn sec" onclick="$(\'sform\').classList.add(\'oculto\')">Cancelar</button></div><div class="note" id="sp_msg"></div>';
   box.querySelectorAll('[data-sp]').forEach(function(inp){pesosEnVivo(inp);inp.value=pesosTxt(parsePesos(inp.value));inp.onchange=function(){
     var x=SP.conf[Number(inp.dataset.i)],v=Math.max(0,parsePesos(inp.value)),k=inp.dataset.sp;
     // el monotributo va siempre por Mercado Pago: el efectivo nunca se lo come
     // v265: lo que se paga ahora es el total menos los adelantos ya dados.
-    var ad=x.adel||0;
-    if(k==='total'){x.total=Math.max(v,x.cuota+ad);x.mp=Math.max(x.cuota,Math.min(x.mp,r2(x.total-ad)));x.ef=r2(x.total-ad-x.mp)}
-    else if(k==='mp'){x.mp=Math.max(x.cuota,Math.min(v,r2(x.total-ad)));x.ef=r2(x.total-ad-x.mp)}
-    else{x.ef=Math.min(v,r2(x.total-ad-x.cuota));x.mp=r2(x.total-ad-x.ef)}
+    var ad=x.adel||0,cM=x.cuotaEf?0:x.cuota,cE=x.cuotaEf?x.cuota:0;   // v269: el monotributo va donde se eligió
+    if(k==='total'){x.total=Math.max(v,x.cuota+ad);x.mp=Math.max(cM,Math.min(x.mp,r2(x.total-ad-cE)));x.ef=r2(x.total-ad-x.mp)}
+    else if(k==='mp'){x.mp=Math.max(cM,Math.min(v,r2(x.total-ad-cE)));x.ef=r2(x.total-ad-x.mp)}
+    else{x.ef=Math.max(cE,Math.min(v,r2(x.total-ad-cM)));x.mp=r2(x.total-ad-x.ef)}
     var q=function(n){return box.querySelector('[data-i="'+inp.dataset.i+'"][data-sp="'+n+'"]')};
     q('total').value=pesosTxt(x.total);q('mp').value=pesosTxt(x.mp);q('ef').value=pesosTxt(x.ef);
   }});
+  box.querySelectorAll('[data-spcuota]').forEach(function(sel){sel.onchange=function(){
+    var i=sel.dataset.spcuota,x=SP.conf[Number(i)],ef=sel.value==='ef';if(ef===x.cuotaEf)return;
+    if(ef){var m=Math.min(x.cuota,x.mp);x.mp=r2(x.mp-m);x.ef=r2(x.ef+m)}else{var e=Math.min(x.cuota,x.ef);x.ef=r2(x.ef-e);x.mp=r2(x.mp+e)}
+    x.cuotaEf=ef;var q=function(n){return box.querySelector('[data-i="'+i+'"][data-sp="'+n+'"]')};q('mp').value=pesosTxt(x.mp);q('ef').value=pesosTxt(x.ef);
+    box.querySelector('[data-spcuotanota="'+i+'"]').textContent=ef?'Va dentro del efectivo.':'Va dentro del Mercado Pago.'}});
+  box.querySelectorAll('[data-spcomp]').forEach(function(inp){inp.onchange=function(){var f=inp.files&&inp.files[0],x=SP.conf[Number(inp.dataset.spcomp)],nota=box.querySelector('[data-spcompnota="'+inp.dataset.spcomp+'"]');inp.value='';if(!f)return;
+    if(f.size>11*1024*1024){alert('El archivo es muy grande (hasta 11 MB).');return}
+    var esPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+    leerDataURL(f).then(function(u){x.comp={data:u,mime:esPdf?'application/pdf':(/png/i.test(f.type)?'image/png':'image/jpeg'),nombre:f.name};nota.innerHTML='<b class="pos">✓ '+esc(f.name)+'</b>'})}});
   box.scrollIntoView({behavior:'smooth',block:'start'});
   $('sp_ok').onclick=function(){var b=this;b.disabled=true;$('sp_msg').textContent='Armando los PDFs…';
+    // v269: los comprobantes adjuntados quedan guardados en ECHU (carpeta de comprobantes).
+    SP.conf.forEach(function(x){if(x.comp)lPost('sue_pago_comp',{datos:JSON.stringify({periodo:SU.per,empleado:x.id,importe:x.mp}),archivo:x.comp.data,mime:x.comp.mime}).catch(function(){})});
     var fecha=$('sp_fecha').value||lHoy(),conf=SP.conf.map(function(x){return {id:x.id,total:x.total,mp:x.mp,ef:x.ef}});
     sPagoPDF(SP.conf,fecha).then(function(n){$('sp_msg').innerHTML='<span class="pos">Listo: '+n+'</span> Registrando el pago…';
       // v138: el pago queda confirmado en ECHU y se tildan los sueldos en ADMINISTRACION (Inicio ya no los muestra por pagar).
@@ -5244,7 +5493,7 @@ function sPagarForm(){
 }
 // Un PDF con todo: el recibo o la factura de cada uno y, si cobra algo en efectivo, el recibo de efectivo (copia tuya y copia del empleado).
 function sPagoPDF(conf,fecha){
-  var d=SU.D,vistos={},faltan=[],nEf=0,nDoc=0;
+  var d=SU.D,vistos={},faltan=[],nEf=0,nDoc=0,nComp=0;
   return cargarLibPDF().then(function(L){return L.PDFDocument.create().then(function(pdf){
     return Promise.all([pdf.embedFont(L.StandardFonts.Helvetica),pdf.embedFont(L.StandardFonts.HelveticaBold)]).then(function(F){
       var i=0;
@@ -5255,17 +5504,38 @@ function sPagoPDF(conf,fecha){
         return traer.then(function(f){
           if(!f){faltan.push(x.nombre.split(' ')[0]);return}
           var clave=f.nombre+'|'+f.b64.length;if(vistos[clave])return;vistos[clave]=1;nDoc++;
-          var bytes=Uint8Array.from(atob(f.b64),function(c){return c.charCodeAt(0)});
-          if(/pdf/i.test(f.mime))return L.PDFDocument.load(bytes,{ignoreEncryption:true}).then(function(src){return pdf.copyPages(src,src.getPageIndices())}).then(function(ps){ps.forEach(function(p){pdf.addPage(p)})});
-          return (/png/i.test(f.mime)?pdf.embedPng(bytes):pdf.embedJpg(bytes)).then(function(img){var p=pdf.addPage([595,842]),k=Math.min(555/img.width,802/img.height);p.drawImage(img,{x:(595-img.width*k)/2,y:(842-img.height*k)/2,width:img.width*k,height:img.height*k})});
-        }).then(function(){if(x.ef>0){nEf++;sReciboEfectivo(pdf,F,L.rgb,x,fecha,d.periodo)}}).then(sig);
+          // v269 (punto 2): el recibo de sueldo va dos veces (uno lo firma el empleado y queda para vos; el otro es para él).
+          return sAgregarArchivoPDF(L,pdf,f.b64,f.mime,x.tipo==='monotributo'?1:2);
+        }).then(function(){if(x.ef>0){nEf++;sReciboEfectivo(pdf,F,L.rgb,x,fecha,d.periodo)}})
+        // v269 (punto 3): los comprobantes de Mercado Pago: los de los adelantos y el del pago (si lo adjuntaste).
+        .then(function(){return sComprobantesMP(L,pdf,x).then(function(n){nComp+=n})}).then(sig);
       };
       return sig();
     })})}).then(function(bytes){
       if(!nEf&&!nDoc)throw new Error('No hay nada para imprimir todavía (faltan los recibos y nadie cobra en efectivo).');
       ULT_PDF={bytes:bytes,nombre:'sueldos_'+d.periodo+'.pdf'};compartirPDF();
-      return (nDoc?nDoc+(nDoc===1?' recibo/factura':' recibos/facturas'):'')+(nDoc&&nEf?' y ':'')+(nEf?nEf+(nEf===1?' recibo de efectivo':' recibos de efectivo'):'')+'.'+(faltan.length?' Sin documento: '+faltan.join(', ')+'.':'');
+      return (nDoc?nDoc+(nDoc===1?' recibo/factura':' recibos/facturas'):'')+(nDoc&&nEf?' y ':'')+(nEf?nEf+(nEf===1?' recibo de efectivo':' recibos de efectivo'):'')+(nComp?' · '+nComp+(nComp===1?' comprobante de Mercado Pago':' comprobantes de Mercado Pago'):'')+'.'+(faltan.length?' Sin documento: '+faltan.join(', ')+'.':'');
     });
+}
+// v269: agrega al PDF un archivo (PDF o foto) una o más veces.
+function sAgregarArchivoPDF(L,pdf,b64,mime,veces){
+  var bytes=Uint8Array.from(atob(String(b64).replace(/^data:[^,]*,/,'')),function(c){return c.charCodeAt(0)}),n=veces||1,i=0;
+  var una=function(){
+    if(/pdf/i.test(mime))return L.PDFDocument.load(bytes,{ignoreEncryption:true}).then(function(src){return pdf.copyPages(src,src.getPageIndices())}).then(function(ps){ps.forEach(function(p){pdf.addPage(p)})});
+    return (/png/i.test(mime)?pdf.embedPng(bytes):pdf.embedJpg(bytes)).then(function(img){var p=pdf.addPage([595,842]),k=Math.min(555/img.width,802/img.height);p.drawImage(img,{x:(595-img.width*k)/2,y:(842-img.height*k)/2,width:img.width*k,height:img.height*k})});
+  };
+  var sig=function(){if(i>=n)return Promise.resolve();i++;return una().then(sig)};
+  return sig();
+}
+// v269 (punto 3): comprobantes de Mercado Pago de un empleado: los de sus adelantos por MP (de ECHU) y el del pago adjuntado.
+function sComprobantesMP(L,pdf,x){
+  var n=0,ads=(x.adelantos||[]).filter(function(a){return a.cuenta!=='EFECTIVO'&&a.comprobante&&a.fila}),i=0;
+  var sig=function(){
+    if(i>=ads.length)return x.comp?sAgregarArchivoPDF(L,pdf,x.comp.data,x.comp.mime,1).then(function(){n++;return n}).catch(function(){return n}):Promise.resolve(n);
+    var a=ads[i++];
+    return api('sue_adelanto_comp',{fila:a.fila}).then(function(f){return sAgregarArchivoPDF(L,pdf,f.b64,f.mime,1).then(function(){n++})}).catch(function(){}).then(sig);
+  };
+  return sig();
 }
 // Recibo de pago en efectivo: arriba la copia tuya (con cómo se repartió todo, la firma el empleado); abajo la del empleado (solo el efectivo, sin firma).
 function sReciboEfectivo(pdf,F,rgb,x,fecha,per){
@@ -5295,7 +5565,7 @@ function sReciboEfectivo(pdf,F,rgb,x,fecha,per){
       x.adel?'Adelantos ya cobrados'+((x.adelantos||[]).length?' ('+x.adelantos.map(function(a){return a.fecha.slice(8,10)+'/'+a.fecha.slice(5,7)+' '+(a.cuenta==='EFECTIVO'?'efectivo':'MP')}).join(', ')+')':'')+': -'+monto(x.adel):''].filter(Boolean).join('   ·   ');
     if(det){var dl=[],dp='';safe(det).split(' ').forEach(function(w){var nx=dp?dp+' '+w:w;if(B.widthOfTextAtSize(nx,8)>bw-40){dl.push(dp);dp=w}else dp=nx});if(dp)dl.push(dp);dl.slice(0,3).forEach(function(l){y-=11;tx(l,bx+20,y,8,B,INK)})}   // v266: varias líneas
     if(yo){
-      y-=36;var cw=(bw-40-16)/3,cajas=[['Mercado Pago',monto(x.mp),x.cuota?'Incluye monotributo '+monto(x.cuota):''],['Efectivo',monto(x.ef),''],['Total pagado',monto(x.total),x.adel?'Incluye adelantos '+monto(x.adel):'']];
+      y-=36;var cw=(bw-40-16)/3,cajas=[['Mercado Pago',monto(x.mp),x.cuota&&!x.cuotaEf?'Incluye monotributo '+monto(x.cuota):''],['Efectivo',monto(x.ef),x.cuota&&x.cuotaEf?'Incluye monotributo '+monto(x.cuota):''],['Total pagado',monto(x.total),x.adel?'Incluye adelantos '+monto(x.adel):'']];
       cajas.forEach(function(k,j){var cx=bx+20+j*(cw+8);p.drawRectangle({x:cx,y:y-(k[2]?8:0),width:cw,height:(k[2]?40:32),color:FON});tx(k[0],cx+8,y+19,8.5,R,INK);tx(k[1],cx+8,y+6,10.5,B,INK);if(k[2])tx(k[2],cx+8,y-4,6.8,R,GR)});
       y-=30;tx('Declaro haber recibido el importe indicado en efectivo.',bx+20,y,9);
       var yf=top-h+28;p.drawLine({start:{x:bx+20,y:yf+10},end:{x:bx+235,y:yf+10},thickness:.7,color:GR});p.drawLine({start:{x:bx+270,y:yf+10},end:{x:bx+bw-20,y:yf+10},thickness:.7,color:GR});

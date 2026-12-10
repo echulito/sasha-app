@@ -38,7 +38,8 @@ const CHIP = {pedido: 'chip verde', pedido_cajera: 'chip azul', no: 'chip gris'}
 function formPedido(id, producto) {
   const ops = (personas || []).map(p => '<option' + (p === yo ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
   return '<div class="pedir" data-form="' + esc(id) + '">' + (producto === null ? '<label>¿Qué producto falta?<input data-texto maxlength="120" placeholder="Ej.: Tintura 919 7.42"></label>' : '') +
-    '<div class="dos"><label>¿Quién lo pide?<select data-pidio><option value="">Elegí…</option>' + ops + '</select></label><label>Cantidad sugerida<input data-cant type="number" min="1" max="9999" inputmode="numeric" value="1"></label></div>' +
+    // v269 (ECHU 8.13): las cajeras no ponen cantidad: cuánto comprar lo deciden Eze y Gasti.
+    '<div class="dos"><label>¿Quién lo pide?<select data-pidio><option value="">Elegí…</option>' + ops + '</select></label></div>' +
     '<button class="primary" data-enviar>Enviar pedido</button><small data-msg></small></div>';
 }
 // v179: la oferta activada en Civil: qué oferta es y cuánto paga el cliente.
@@ -70,7 +71,9 @@ async function bajarCatalogo() {
   finally { bajando = false; }
 }
 function estadoLocal(cod) {
-  const k = normCod(cod), p = PEND[k] || PEND[cod], comprado = CAMINO.has(k) || (p && p.estado === 'pedido');
+  const k = normCod(cod), p = PEND[k] || PEND[cod], comprado = CAMINO.has(k) || (p && (p.estado === 'pedido' || p.estado === 'armado'));
+  // v269: armado desde la app: cuándo se pidió y cuándo llega.
+  if (p && p.estado === 'armado') return {estado: 'pedido', estadoTexto: '✓ Pedido el ' + p.fecha + (p.llega ? ' · llega aprox. el ' + p.llega : '')};
   return {estado: comprado ? 'pedido' : p ? 'pedido_cajera' : 'no', estadoTexto: comprado ? '✓ Pedido' + (p && p.quien ? ' (lo pidió ' + p.quien + ', ' + p.fecha + ')' : '') : p ? '✓ Pedido por cajeras (' + p.quien + ', ' + p.fecha + ')' : 'No está pedido'};
 }
 function buscarLocal(q) {
@@ -92,10 +95,10 @@ function pintarPedidos(forzar) {
   const firma = JSON.stringify(items); if (!forzar && firma === listaPintada && $('resultados').dataset.modo === 'lista') return;
   listaPintada = firma; $('resultados').dataset.modo = 'lista';
   const card = p => '<div class="prod"><div class="fila"><b>' + esc(p.nombre) + '</b>' + (p.cant ? '<span class="cant">' + esc(p.cant) + ' u.</span>' : '') + '</div>' +
-    '<div class="cod">' + (p.k.indexOf('T:') === 0 ? 'Sin código' : 'Cód. ' + esc(p.k)) + ' · lo pidió ' + esc(p.quien || '') + (p.fecha ? ' · ' + esc(p.fecha) : '') + '</div></div>';
+    '<div class="cod">' + (p.k.indexOf('T:') === 0 ? 'Sin código' : 'Cód. ' + esc(p.k)) + ' · lo pidió ' + esc(p.quien || '') + (p.fecha ? ' · ' + esc(p.fecha) : '') + (p.estado === 'armado' && p.llega ? ' · <b>llega aprox. el ' + esc(p.llega) + '</b>' : '') + '</div></div>';
   const grupo = (titulo, L, vacio) => '<h3 class="grupo">' + titulo + ' (' + L.length + ')</h3>' + (L.length ? L.map(card).join('') : '<p class="vacio">' + vacio + '</p>');
-  $('resultados').innerHTML = grupo('✓ Ya pedidos al proveedor', items.filter(p => p.estado === 'pedido'), 'Todavía no hay ninguno marcado como pedido.') +
-    grupo('Pedidos por cajeras · falta comprarlos', items.filter(p => p.estado !== 'pedido'), 'No hay pedidos esperando.');
+  $('resultados').innerHTML = grupo('✓ Ya pedidos al proveedor', items.filter(p => p.estado === 'pedido' || p.estado === 'armado'), 'Todavía no hay ninguno marcado como pedido.') +
+    grupo('Pedidos · falta comprarlos', items.filter(p => p.estado !== 'pedido' && p.estado !== 'armado'), 'No hay pedidos esperando.');
 }
 async function buscar(q) {
   q = q.trim(); if (q.length < 2) { pintarPedidos(true); return; }
@@ -113,10 +116,9 @@ $('resultados').addEventListener('click', async e => {
   if (e.target.matches('[data-pedir]') && card) { await cargarPersonas(); if (!card.querySelector('[data-form]')) card.insertAdjacentHTML('beforeend', formPedido(card.dataset.cod, '')); e.target.remove(); return; }
   if (e.target.matches('[data-libre]')) { await cargarPersonas(); $('libre').innerHTML = '<div class="prod">' + formPedido('', null) + '</div>'; $('libre').querySelector('[data-texto]').focus(); return; }
   if (e.target.matches('[data-enviar]')) {
-    const f = e.target.closest('[data-form]'), msg = f.querySelector('[data-msg]'), pidio = f.querySelector('[data-pidio]').value, cant = Number(f.querySelector('[data-cant]').value);
+    const f = e.target.closest('[data-form]'), msg = f.querySelector('[data-msg]'), pidio = f.querySelector('[data-pidio]').value, cant = 0;
     const texto = f.querySelector('[data-texto]') ? f.querySelector('[data-texto]').value.trim() : '';
     if (!pidio) { msg.textContent = 'Elegí quién lo pide.'; return; }
-    if (!(cant > 0)) { msg.textContent = 'Poné la cantidad.'; return; }
     if (f.querySelector('[data-texto]') && !texto) { msg.textContent = 'Escribí qué producto falta.'; return; }
     e.target.disabled = true; msg.textContent = 'Enviando…';
     try {
@@ -125,9 +127,9 @@ $('resultados').addEventListener('click', async e => {
       const card = f.closest('.prod'), chip = card && card.querySelector('[data-chip]');
       if (card && card.dataset.cod) PEND[normCod(card.dataset.cod)] = {estado: 'pendiente', quien: r.pidio, fecha: 'recién', producto: r.producto, cant: r.cantidad};
       else PEND['T:' + norm(r.producto)] = {estado: 'pendiente', quien: r.pidio, fecha: 'recién', producto: r.producto, cant: r.cantidad};
-      if (chip) { chip.className = CHIP.pedido_cajera; chip.textContent = '✓ Pedido por cajeras (' + r.pidio + ', ' + r.cantidad + ' u.)'; f.remove(); }
+      if (chip) { chip.className = CHIP.pedido_cajera; chip.textContent = '✓ Pedido por cajeras (' + r.pidio + ')'; f.remove(); }
       else (card || f).remove();
-      $('enviado').textContent = '✓ Pedido enviado: ' + r.cantidad + ' × ' + r.producto + ' (lo pidió ' + r.pidio + ').';
+      $('enviado').textContent = '✓ Pedido enviado: ' + r.producto + ' (lo pidió ' + r.pidio + ').';
     } catch (err) { e.target.disabled = false; msg.textContent = err.message; }
   }
 });
