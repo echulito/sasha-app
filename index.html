@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=270;
+var APP_V=271;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -3671,7 +3671,7 @@ function lpPintar(){
       g.items.map(function(x){var s=LP.sel[x.clave]||{on:false,cant:1};
         return '<div class="lpit"><input type="checkbox" style="width:auto;margin:0" data-lpon="'+esc(x.clave)+'"'+(s.on?' checked':'')+'>'+
           '<div><b style="font-size:14px">'+esc(x.producto)+'</b><div class="rk">'+esc(x.codigo||'sin código')+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.otro&&x.actual?' · <span class="pos">más barato que en '+esc(x.actual)+'</span>':'')+'</div>'+
-          '<div class="rk">Pidió '+esc(x.pidio||'-')+' el '+esc(String(x.fecha||'').slice(0,5))+(x.cantidad?'':' · <span class="warn">sin cantidad (la pidió una cajera)</span>')+(x.nota?' · '+esc(x.nota):'')+
+          '<div class="rk">Pidió '+esc(x.pidio||'-')+' el '+esc(String(x.fecha||'').slice(0,5))+(x.sugerida?' · <span class="warn">cantidad sugerida por el sistema'+(x.ventaMes!=null?' (vende '+String(x.ventaMes).replace('.',',')+' u./mes, stock '+(x.stock||0)+')':'')+'</span>':x.cantidad?'':' · <span class="warn">sin cantidad (la pidió una cajera)</span>')+(x.nota?' · '+esc(x.nota):'')+
           ' · <button class="lnk" style="color:var(--rojo);font-size:12px" data-lpborrar="'+esc(x.clave)+'">borrar</button></div></div>'+
           '<div style="text-align:right"><input class="q" inputmode="numeric" data-lpc="'+esc(x.clave)+'" value="'+s.cant+'"><div class="rk" data-lpsub="'+esc(x.clave)+'">'+(x.costo?pesos2(x.costo*s.cant):'')+'</div></div></div>'}).join('')+
       '<div class="btns"><button class="btn" data-lparmar="'+gi+'">Armar el pedido</button><button class="btn sec" data-lppdf="'+gi+'">PDF</button><button class="btn sec" data-lpxls="'+gi+'">Excel</button></div>'+

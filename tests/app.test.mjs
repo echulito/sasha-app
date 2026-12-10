@@ -2813,7 +2813,8 @@ test('v267 (ECHU 8.06): si se aplicó la paritaria del mes, Pagar sueldos lo mue
 test('v269 (ECHU 8.13, punto 8): Lo pedido: por proveedor, presupuesto en verde o rojo, armar con lo que alcanza, PDF (3 modelos), Excel y armar el pedido', async () => {
   const grupos = [{proveedor: 'EMYFA', total: 2300, llega: {dias: 4, fecha: '2026-12-14', corta: '14/12', texto: 'llega en 4 días (aprox. el lunes 14/12)'}, datos: {minimo: 50000, pago: 'Transferencia'},
     items: [{clave: 'A|Eze|1', fecha: '09/12/2026 12:00', pidio: 'Eze', codigo: '1', barras: '', producto: 'PRODUCTO UNO', codProv: 'E-1', cantidad: 2, costo: 1000, subtotal: 2000, otro: false},
-      {clave: 'B|Vanesa|2', fecha: '09/12/2026 13:00', pidio: 'Vanesa', codigo: '2', barras: '', producto: 'PRODUCTO DOS', codProv: 'E-2', cantidad: 0, costo: 300, subtotal: 0, otro: false}]},
+      {clave: 'B|Vanesa|2', fecha: '09/12/2026 13:00', pidio: 'Vanesa', codigo: '2', barras: '', producto: 'PRODUCTO DOS', codProv: 'E-2', cantidad: 0, costo: 300, subtotal: 0, otro: false},
+      {clave: 'D|Fernanda|4', fecha: '09/12/2026 14:00', pidio: 'Fernanda', codigo: '4', barras: '', producto: 'PRODUCTO CUATRO', codProv: 'E-4', cantidad: 5, costo: 0, subtotal: 0, otro: false, sugerida: true, ventaMes: 3.5, stock: 0}]},
     {proveedor: 'DAI NIPPON', total: 400, llega: null, items: [{clave: 'C|Eze|3', fecha: '08/12/2026 10:00', pidio: 'Eze', codigo: '3', producto: 'PRODUCTO TRES', codProv: 'D-3', cantidad: 1, costo: 400, otro: true, actual: 'EMYFA'}]}];
   DATOS.pedidos_armar_lista = {grupos: grupos, armados: []};
   let armado = null, excel = null;
@@ -2827,6 +2828,8 @@ test('v269 (ECHU 8.13, punto 8): Lo pedido: por proveedor, presupuesto en verde 
     let t = await page.locator('#lopedido').innerText();
     assert.match(t, /EMYFA\s*\$ 2\.300,00/); assert.match(t, /Llega en 4 días \(aprox\. el lunes 14\/12\)/);
     assert.match(t, /PRODUCTO DOS[\s\S]*sin cantidad \(la pidió una cajera\)/);
+    assert.match(t, /PRODUCTO CUATRO[\s\S]*cantidad sugerida por el sistema \(vende 3,5 u\.\/mes, stock 0\)/);
+    assert.equal(await page.inputValue('[data-lpc="D|Fernanda|4"]'), '5');
     assert.match(t, /PRODUCTO TRES[\s\S]*más barato que en EMYFA/);
     // presupuesto: 2.000 alcanza para lo más viejo (PRODUCTO TRES 400 + PRODUCTO UNO 2.000 no; arma lo que entra)
     await page.fill('#lppres', '2500');
@@ -2845,11 +2848,11 @@ test('v269 (ECHU 8.13, punto 8): Lo pedido: por proveedor, presupuesto en verde 
       await page.click('#pdfcerrar');
     }
     await page.click('[data-lpxls="0"]'); await page.waitForTimeout(300);
-    assert.equal(excel.proveedor, 'EMYFA'); assert.equal(excel.items.length, 2); assert.equal(excel.items[1].cantidad, 1, 'sin cantidad: va 1');
+    assert.equal(excel.proveedor, 'EMYFA'); assert.equal(excel.items.length, 3); assert.equal(excel.items[1].cantidad, 1, 'sin cantidad: va 1');
     page.once('dialog', d => d.accept());
     await page.click('[data-lparmar="0"]');
     await page.locator('#lpnota .pos').waitFor();
-    assert.deepEqual(armado, {proveedor: 'EMYFA', items: [{clave: 'A|Eze|1', cantidad: 2}, {clave: 'B|Vanesa|2', cantidad: 1}]});
+    assert.deepEqual(armado, {proveedor: 'EMYFA', items: [{clave: 'A|Eze|1', cantidad: 2}, {clave: 'B|Vanesa|2', cantidad: 1}, {clave: 'D|Fernanda|4', cantidad: 5}]});
     assert.match(await page.locator('#lpnota').innerText(), /Pedido P2612101700 a EMYFA armado: 2 productos[\s\S]*Llega en 4 días/);
     assert.match(await page.locator('#lparmados').innerText(), /EMYFA · 2 productos[\s\S]*llega aprox\. el 14\/12/);
     assert.deepEqual(errores, []);
