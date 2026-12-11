@@ -3171,3 +3171,31 @@ test('v281 (ECHU 8.26): Inicio: retorno de las compras del mes contra el mes pas
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
 });
+
+test('v284 (ECHU 8.29): Simulación de acciones: cuántas unidades vender para que sea rentable y para ganar plata (con este costo y este precio)', async () => {
+  const antes = DATOS.resumen;
+  DATOS.resumen = Object.assign({}, antes, {admin: Object.assign({}, antes.admin, {porVenta: 0.03, deseado: 0.45,
+    cuota: {formato: 3, etapa: 1, porProducto: 10000, porVenta: 0.05, gastosPorProducto: 10000, gastosPorVenta: 0.05, objPorProducto: 20000, objPorVenta: 0.1}})});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]');
+    assert.equal(await page.locator('#productos .bcomp button[data-t="simulador"]').innerText(), 'Acciones y pedidos');
+    await page.click('#productos .bcomp button[data-t="simulador"]');
+    assert.equal(await page.locator('#simmodo button[data-m="uno"]').innerText(), 'Simular acción');
+    await page.getByText('Simulación de acciones').waitFor();
+    await page.fill('#scosto', '600'); await page.dispatchEvent('#scosto', 'input');
+    await page.fill('#sprecio', '1000'); await page.dispatchEvent('#sprecio', 'input');
+    await page.fill('#scant', '40'); await page.dispatchEvent('#scant', 'input');
+    const card = page.locator('#sres .card', {hasText: '¿Cuánto tenés que vender?'});
+    await card.waitFor();
+    const t = await card.innerText();
+    // libre por unidad: rentable 1000·0,97 − 600 − 50 = 320 → 10.000/320 = 31,25; ganar: 970 − 600 − 100 = 270 → 20.000/270 = 74,07
+    assert.match(t, /Para que sea rentable \(paga su parte de los gastos\)\s*31,3 u\. por mes/);
+    assert.match(t, /Para ganar plata \(llega a tu objetivo 45%\)\s*74,1 u\. por mes/);
+    assert.match(t, /Comprando 40: alcanzan para ser rentable; para ganar plata hacen falta 75\./);
+    // un precio que no deja nada: no llega
+    await page.fill('#sprecio', '650'); await page.dispatchEvent('#sprecio', 'input');
+    assert.match(await card.innerText(), /no llega con este precio/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.resumen = antes; await ctx.close(); }
+});

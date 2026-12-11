@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=283;
+var APP_V=284;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -336,7 +336,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
   </section>
 
   <section id="productos" class="oculto">
-    <div class="seg bcomp" style="margin-top:0"><button class="on" data-t="productos">Productos</button><button data-t="simulador">Simular y pedidos</button></div>
+    <div class="seg bcomp" style="margin-top:0"><button class="on" data-t="productos">Productos</button><button data-t="simulador">Acciones y pedidos</button></div>
     <div class="card">
       <h2>Buscar producto</h2>
       <input id="q" placeholder="Nombre, código, código de barras o proveedor" autocomplete="off">
@@ -373,8 +373,8 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
   </section>
 
   <section id="simulador" class="oculto">
-    <div class="seg bcomp" style="margin-top:0"><button data-t="productos">Productos</button><button class="on" data-t="simulador">Simular y pedidos</button></div>
-    <div class="seg" id="simmodo" style="margin-top:0"><button data-m="uno" class="on">Un producto</button><button data-m="ped">Armar pedido</button><button data-m="lp">Lo pedido</button></div>
+    <div class="seg bcomp" style="margin-top:0"><button data-t="productos">Productos</button><button class="on" data-t="simulador">Acciones y pedidos</button></div>
+    <div class="seg" id="simmodo" style="margin-top:0"><button data-m="uno" class="on">Simular acción</button><button data-m="ped">Armar pedido</button><button data-m="lp">Lo pedido</button></div>
     <div id="lopedido">
       <div class="card">
         <h2>Armar con lo pedido</h2>
@@ -419,8 +419,8 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
       <div id="pres"></div>
     </div>
     <div class="card">
-      <h2>Simulador de compra</h2>
-      <div class="note" style="margin-top:0">Conseguiste un costo fuera de las listas: cargalo y mirá a cuánto venderlo, cuántos tenés que vender y cuántos comprar. (Opcional: elegí el producto para comparar con lo que tenés hoy.)</div>
+      <h2>Simulación de acciones</h2>
+      <div class="note" style="margin-top:0">Una acción = comprar a un costo y vender a un precio (con o sin oferta). Cargalo y mirá cuánto tenés que vender para que sea rentable y para ganar plata, y cuántos comprar. (Opcional: elegí el producto para comparar con lo que tenés hoy.)</div>
       <label>Producto (opcional)</label>
       <input id="sq" placeholder="Buscar producto…" autocomplete="off">
       <div class="lista" id="sresultados"></div>
@@ -2348,7 +2348,7 @@ function verProducto(c){
         else hh+='<div class="note">'+(act&&ref&&act.costo<ref-0.5?'La lista de '+esc(act.proveedor)+' es la más barata de las vigentes.':'El costo del sistema es el mejor de las listas vigentes.')+'</div>';
         return hh})()+
       (f.recomendacion?'<div class="note"><b>'+esc(f.recomendacion)+'</b></div>':'')+
-      '<div class="btns"><button class="btn" id="bsim">Simular una compra de este producto</button></div>'+
+      '<div class="btns"><button class="btn" id="bsim">Simular una acción con este producto</button></div>'+
       '<div class="btns solo-completo"><button class="btn sec" id="bsinest"></button></div><div class="note solo-completo" id="sinestmsg"></div></div>';
     h+='</div>'+(window.__ventasHtml||'');
     // v176 (ECHU 6.86): abajo de todo, "no tiene código de barras / de proveedor" (se guarda en PRODUCTOS de ECHU).
@@ -2684,6 +2684,8 @@ function recalcular(origen){
       :'<div class="row"><span>Para cubrir los gastos del local ('+pct(mn,0)+', promedio)</span><span>'+pesos(pMin)+'</span></div>')+
     '<div class="row"><span>Para llegar a tu margen deseado ('+pct(obj,0)+')</span><span class="pos">'+pesos(pObj)+'</span></div>'+
     (precioFijoCab()?'<div class="note">Precio de cabecera: no se cambia desde acá.</div>':'<div class="btns"><button class="btn sec" onclick="setPrecio('+pMin+')">'+(pParte?'Usar su parte':'Usar mínimo')+'</button><button class="btn" onclick="setPrecio('+pObj+')">Usar deseado</button></div>')+'</div>';
+  var hcv=htmlCuantoVender(P,c,pv,30,SPROD&&SPROD.ventaMensual>0?SPROD.ventaMensual:null,q);
+  if(hcv)h+='<div class="card"><h2>¿Cuánto tenés que vender?</h2>'+hcv+'<div class="note">Con este costo y este precio. Rentable = paga su parte de los gastos del local; ganar plata = paga además su parte de la ganancia que buscás. La parte de cada producto es la misma cuenta de ECHU (un fijo por producto más un % de lo que vende).</div></div>';
   if(q>0){
     var inv=q*c, recup=P*(1-pv)>0?Math.ceil(inv/(P*(1-pv))):null, cubre=(1-mn)>0&&P>0?Math.ceil(inv/(P*(1-mn))):null;
     var vm=SPROD?SPROD.ventaMensual:0;
@@ -2748,6 +2750,26 @@ function recalcular(origen){
 var EST={op:1,t1:false,t2:false,tObj:false,vm:0,editId:''};
 function r10(x){return Math.round(x/10)*10}
 // Objetivo del simulador: el MARGEN DESEADO de ADMINISTRACION (no el objetivo por clase del plan de subas).
+/* v284 (ECHU 8.29): SIMULACIÓN DE ACCIONES: con este costo y este precio, cuántas unidades por mes hay que vender
+   para que sea RENTABLE (paga su parte de los gastos del local) y para GANAR PLATA (paga además su parte de la ganancia
+   que buscás con el margen deseado). Parte de los gastos = fijo por producto + un % de lo que vende (la cuenta de ECHU). */
+function cuotaSim(){var cg=(ADMIN&&ADMIN.cuota)||(SPROD&&SPROD.cuotaGastos)||null;if(!cg)return null;
+  var gP=cg.gastosPorProducto!=null?cg.gastosPorProducto:(cg.etapa===1?cg.porProducto:null),gV=cg.gastosPorVenta!=null?cg.gastosPorVenta:(cg.etapa===1?cg.porVenta:null);
+  var oP=cg.objPorProducto!=null?cg.objPorProducto:(cg.etapa===2?cg.porProducto:null),oV=cg.objPorVenta!=null?cg.objPorVenta:(cg.etapa===2?cg.porVenta:null);
+  return {gP:gP,gV:gV||0,oP:oP,oV:oV||0}}
+// unidades por mes: lo que deja cada venta (después de comisiones y de su % de gastos) tiene que pagar el fijo del producto
+function unidadesPara(fijo,pctVenta,P,c,pv){if(fijo==null||!(P>0))return null;var libre=P*(1-pv)-c-pctVenta*P;return libre>0?fijo/libre:Infinity}
+function htmlCuantoVender(P,c,pv,dias,proy,q){
+  var cs=cuotaSim();if(!cs||!(P>0)||!(c>0))return '';
+  var u=function(x){return x===Infinity?'<b class="neg">no llega con este precio</b>':(Math.ceil(x*10)/10).toLocaleString('es-AR')+' u.'};
+  var r=unidadesPara(cs.gP,cs.gV,P,c,pv),g=unidadesPara(cs.oP,cs.oV,P,c,pv),k=(dias||30)/30,h='';
+  var fila=function(t,x,cls){if(x==null)return '';var en=x===Infinity?u(x):u(x*k)+(dias&&dias!==30?' en '+dias+' días':' por mes');
+    var ok=x!==Infinity&&proy!=null?(proy>=x*k?' <span class="pos">✓ llega</span>':' <span class="neg">no llega (venderías '+(Math.round(proy*10)/10).toLocaleString('es-AR')+')</span>'):'';
+    return '<div class="row"><span>'+t+'</span><span class="'+(cls||'')+'">'+en+ok+'</span></div>'};
+  h+=fila('Para que sea rentable (paga su parte de los gastos)',r)+fila('Para ganar plata (llega a tu objetivo '+pct(ADMIN.deseado||0,0)+')',g,'pos');
+  if(q>0&&r!=null&&r!==Infinity){var nr=Math.ceil(r*k),ng=g!=null&&g!==Infinity?Math.ceil(g*k):null;
+    h+='<div class="note">Comprando '+$$(q)+': '+(q>=nr?'alcanzan para ser rentable':'<b class="neg">no alcanzan para ser rentable</b> (hacen falta '+$$(nr)+')')+(ng?(q>=ng?' y para ganar plata.':'; para ganar plata hacen falta '+$$(ng)+'.'):'.')+'</div>'}
+  return h}
 function objetivoSim(){return ADMIN.deseado||(SPROD&&SPROD.objetivo)||0}
 function datosSim(){
   var c=num('scosto')||0, q=+$('scant').value||0;
@@ -2810,6 +2832,7 @@ function htmlOpcion(e){
       (e.objU>0?(falta<=0?'<div class="eval bien">Cumple el objetivo de '+$$(e.objU)+' u.</div>'
         :'<div class="eval bajo">No llega al objetivo: faltan '+Math.ceil(falta)+' u. Si no se venden, quedan '+pesos(falta*d.c)+' de plata parada.</div>'):'');
   }
+  h+=htmlCuantoVender(e.P,d.c,d.pv,e.dias,e.vm>0?e.proy:null,d.q);
   if(e.P<d.pMin)h+='<div class="eval mal">'+(d.parte?'No paga su parte de los gastos: con lo que vende necesita '+pesos(d.pMin)+'.':'Queda debajo del mínimo del local ('+pesos(d.pMin)+'): no cubre los gastos.')+'</div>';
   if(precioFijoCab())return h+'<div class="note" style="margin-top:8px">Está en la gama de una cabecera: <b>no se carga nada en el sistema</b> (ni costo ni precio). Solo se informa la compra.</div>';
   if(esCabeceraSim()){
