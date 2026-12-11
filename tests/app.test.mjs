@@ -3052,3 +3052,29 @@ test('v276 (ECHU 8.22): Inicio: Listas pedidas por WhatsApp con su estado (en co
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.lista_pedir; await ctx.close(); }
 });
+
+test('v277: Armar pedido: Plata rápida (solo lo que se vende en un mes, primero lo que devuelve antes la plata) y cuánto vuelve en el mes', async () => {
+  const items = [{codigo: 'B', producto: 'CON STOCK', stock: 5, ventaMes: 10, costo: 100, precio: 200, margen: 50, sugerido: 20},
+    {codigo: 'C', producto: 'POCA VENTA', stock: 0, ventaMes: 2, costo: 100, precio: 300, margen: 66.7, sugerido: 4},
+    {codigo: 'A', producto: 'VUELA', stock: 0, ventaMes: 10, costo: 1000, precio: 1500, margen: 33.3, sugerido: 17},
+    {codigo: 'D', producto: 'NO SE VENDE', stock: 0, ventaMes: 0, costo: 100, precio: 200, margen: 50, sugerido: 0}];
+  DATOS.armar_proveedor = p => p.proveedor ? {proveedores: [], items: items, llega: null, datos: {minimo: 0}, margenMin: 44.5}
+    : {proveedores: [{nombre: 'EMYFA', sinStock: 3, productos: 4}], items: []};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]'); await page.click('#productos .bcomp button[data-t="simulador"]');
+    await page.click('#simmodo button[data-m="ped"]');
+    await page.waitForFunction(() => document.querySelectorAll('#approv option').length > 1);
+    await page.selectOption('#approv', 'EMYFA');
+    await page.click('#aporden button[data-o="rapida"]');
+    await page.click('#apauto'); await page.locator('[data-apc="A"]').waitFor();
+    assert.deepEqual(await page.locator('[data-apc]').evaluateAll(l => l.map(i => i.dataset.apc + '=' + i.value)), ['A=10', 'C=2', 'B=5'], 'un mes de venta; primero lo que no tiene stock y más se vende');
+    let t = await page.locator('#aplista').innerText();
+    assert.match(t, /VUELA[\s\S]*lo vendés en ~30 días/);
+    assert.match(t, /En un mes vuelve ~\$ 16\.600 \(ganás ~\$ 5\.900\): recuperás lo invertido/);
+    await page.fill('[data-apc="A"]', '30'); await page.dispatchEvent('[data-apc="A"]', 'change');
+    t = await page.locator('#aplista').innerText();
+    assert.match(t, /lo vendés en ~90 días/); assert.match(t, /no vuelve todo en el mes/);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.armar_proveedor; await ctx.close(); }
+});

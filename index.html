@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=276;
+var APP_V=277;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -398,9 +398,9 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
           <div><label>Proveedor</label><select id="approv"><option value="">Elegí el proveedor…</option></select></div>
           <div><label>Plata para comprar ($)</label><input id="appres" type="text" inputmode="decimal" autocomplete="off" placeholder="$ 0 (opcional)"></div>
         </div>
-        <label>Priorizar</label><div class="seg" id="aporden" style="margin-top:0"><button data-o="quiebre" class="on">Quiebre de stock</button><button data-o="margen">Margen</button></div>
+        <label>Priorizar</label><div class="seg" id="aporden" style="margin-top:0"><button data-o="quiebre" class="on">Quiebre de stock</button><button data-o="margen">Margen</button><button data-o="rapida">Plata rápida</button></div>
         <div class="btns"><button class="btn" id="apauto">Automático</button><button class="btn sec" id="apmanual">Manual</button></div>
-        <div id="apnota" class="note">Automático por quiebre: primero los que no tienen stock y más se venden. Automático por margen: primero los que más margen dejan (de los que hay que reponer). Siempre con la cantidad que sugiere el sistema para no quebrar en el mes, hasta donde alcanza la plata. Manual: todos los productos del proveedor.</div>
+        <div id="apnota" class="note">Automático por quiebre: primero los que no tienen stock y más se venden. Automático por margen: primero los que más margen dejan (de los que hay que reponer). Plata rápida: solo lo que vendés en un mes (la plata vuelve en el mes), primero lo que no tiene stock y más rápido se vende. Siempre con la cantidad que sugiere el sistema para no quebrar en el mes, hasta donde alcanza la plata. Manual: todos los productos del proveedor.</div>
       </div>
       <div id="aplista"></div>
       <div class="card oculto" id="apvieja">
@@ -3713,11 +3713,23 @@ function apTraer(modo){var prov=$('approv').value;if(!prov){alert('Elegí el pro
   if(AP.d&&AP.prov===prov){apElegir();return}
   AP.prov=prov;$('aplista').innerHTML='<div class="card"><div class="note">Buscando los productos de '+esc(prov)+'…</div></div>';
   api('armar_proveedor',{proveedor:prov}).then(function(d){AP.d=d;apElegir()}).catch(function(e){$('aplista').innerHTML=err(e)})}
-function apOrdenados(){var L=(AP.d.items||[]).slice();if(AP.orden==='margen')L.sort(function(a,b){return mgCmp(a,b)||quiebreCmp(a,b)});return L}
+/* v277 (ECHU 8.22): PLATA RÁPIDA: comprar solo lo que se vende en un mes (la plata vuelve en el mes). */
+function apCantMes(x){var v=Number(x.ventaMes)||0;return v>0?Math.max(0,Math.ceil(v-Math.max(0,Number(x.stock)||0))):0}
+function apDias(x,c){var v=Number(x.ventaMes)||0;return v>0?Math.ceil((Math.max(0,Number(x.stock)||0)+c)/v*30):Infinity}
+function apEmpieza(x){var v=Number(x.ventaMes)||0;return v>0?Math.max(0,Number(x.stock)||0)/v:Infinity}
+function rapidaCmp(a,b){var ea=apEmpieza(a),eb=apEmpieza(b);return ea!==eb?(ea<eb?-1:1):((Number(b.ventaMes)||0)-(Number(a.ventaMes)||0))||mgCmp(a,b)}
+function apOrdenados(){var L=(AP.d.items||[]).slice();if(AP.orden==='margen')L.sort(function(a,b){return mgCmp(a,b)||quiebreCmp(a,b)});
+  else if(AP.orden==='rapida')L.sort(rapidaCmp);return L}
+// En un mes: cuánto vuelve de lo elegido (lo que se vende en 30 días, después del stock que ya hay) y cuánto se gana.
+function apVuelve(){var vu=0,ga=0;(AP.d.items||[]).forEach(function(x){var c=AP.sel[x.codigo]||0;if(!c||!x.precio)return;
+  var u=Math.min(c,Math.max(0,(Number(x.ventaMes)||0)-Math.max(0,Number(x.stock)||0)));vu+=u*x.precio;ga+=u*(x.precio-(x.costo||0))});return {vuelve:vu,gana:ga}}
+function apVuelveTxt(t){if(!t)return '';var r=apVuelve(),ok=r.vuelve>=t;
+  return ' · En un mes vuelve ~'+pesos(r.vuelve)+' (ganás ~'+pesos(r.gana)+'): <b class="'+(ok?'lpok':'lpmal')+'">'+(ok?'recuperás lo invertido':'no vuelve todo en el mes')+'</b>'}
+function apDiasTxt(x,c){if(!c)return '';var d=apDias(x,c);return d===Infinity?'':(d>30?' · <b class="lpmal">lo vendés en ~'+d+' días</b>':' · <span class="lpok">lo vendés en ~'+d+' días</span>')}
 function apElegir(){var L=apOrdenados();AP.sel={};
   if(AP.modo==='auto'){var resto=AP.pres>0?AP.pres:Infinity;
-    L.filter(function(x){return (AP.orden==='margen'||x.stock<=0)&&x.ventaMes>0&&x.sugerido>0&&!x.pedido}).forEach(function(x){
-      var c=x.sugerido;if(x.costo>0&&c*x.costo>resto)c=Math.floor(resto/x.costo);if(c<1)return;AP.sel[x.codigo]=c;resto-=c*(x.costo||0)})}
+    L.filter(function(x){return (AP.orden==='margen'||AP.orden==='rapida'||x.stock<=0)&&x.ventaMes>0&&(AP.orden==='rapida'?apCantMes(x)>0:x.sugerido>0)&&!x.pedido}).forEach(function(x){
+      var c=AP.orden==='rapida'?apCantMes(x):x.sugerido;if(x.costo>0&&c*x.costo>resto)c=Math.floor(resto/x.costo);if(c<1)return;AP.sel[x.codigo]=c;resto-=c*(x.costo||0)})}
   apPintar()}
 function apAlcanza(t){return AP.pres>0?'Plata: '+pesos(AP.pres)+' · <b class="'+(t<=AP.pres?'lpok':'lpmal')+'">'+(t<=AP.pres?'te alcanza (sobran '+pesos(AP.pres-t)+')':'te pasás '+pesos(t-AP.pres))+'</b>':'Sin tope de plata.'}
 function apTotal(){return (AP.d.items||[]).reduce(function(a,x){return a+(AP.sel[x.codigo]||0)*(x.costo||0)},0)}
@@ -3725,13 +3737,13 @@ function apPintar(){var L=apOrdenados(),mm=AP.d.margenMin||0,vis=AP.modo==='auto
   var ll=AP.d.llega;
   $('aplista').innerHTML='<div class="card"><h2 style="display:flex;justify-content:space-between"><span>'+esc(AP.prov)+'</span><span id="aptot">'+pesos2(t)+'</span></h2>'+
     '<div class="rk">'+(ll?esc(ll.texto.charAt(0).toUpperCase()+ll.texto.slice(1)):'Sin días de entrega cargados en PROVEEDORES')+(AP.d.datos&&AP.d.datos.minimo?' · mínimo '+pesos(AP.d.datos.minimo):'')+'</div>'+
-    '<div class="note"><span id="apalc">'+apAlcanza(t)+'</span>'+
-      (AP.modo==='auto'?(AP.orden==='margen'?' · '+vis.length+' para reponer, de los que más margen dejan a los que menos.':' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.'):' · Todos los productos'+(AP.orden==='margen'?', de más margen a menos':'')+': poné la cantidad en los que quieras.')+(mm?' Margen mínimo: '+String(mm).replace('.',',')+'%.':'')+'</div>'+
+    '<div class="note"><span id="apalc">'+apAlcanza(t)+apVuelveTxt(t)+'</span>'+
+      (AP.modo==='auto'?(AP.orden==='rapida'?' · '+vis.length+' que vendés en un mes, de los que primero devuelven la plata a los últimos.':AP.orden==='margen'?' · '+vis.length+' para reponer, de los que más margen dejan a los que menos.':' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.'):' · Todos los productos'+(AP.orden==='margen'?', de más margen a menos':'')+': poné la cantidad en los que quieras.')+(mm?' Margen mínimo: '+String(mm).replace('.',',')+'%.':'')+'</div>'+
     (vis.length?vis.map(function(x){var c=AP.sel[x.codigo]||0;
       return '<div class="lpit" style="grid-template-columns:1fr auto"><div><b style="font-size:14px">'+esc(x.producto)+'</b>'+
         '<div class="rk">'+esc(x.codigo)+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.precio?' · venta '+pesos2(x.precio):'')+'</div>'+
         '<div class="rk">'+mgTxt(x.margen,mm)+'</div>'+
-        '<div class="rk">'+(x.stock>0?'stock '+x.stock:'<b class="neg">sin stock</b>')+' · vende '+u(x.ventaMes)+' u./mes'+(x.sugerido?' · sugerido <button class="lnk" data-apsug="'+esc(x.codigo)+'">'+x.sugerido+'</button>':'')+
+        '<div class="rk">'+(x.stock>0?'stock '+x.stock:'<b class="neg">sin stock</b>')+' · vende '+u(x.ventaMes)+' u./mes'+(x.sugerido?' · sugerido <button class="lnk" data-apsug="'+esc(x.codigo)+'">'+x.sugerido+'</button>':'')+(apCantMes(x)?' · para un mes <button class="lnk" data-apmes="'+esc(x.codigo)+'">'+apCantMes(x)+'</button>':'')+'<span data-apdias="'+esc(x.codigo)+'">'+apDiasTxt(x,c)+'</span>'+
         (x.pedido?' · <span class="warn">ya pedido el '+esc(x.pedido.fecha)+'</span>':'')+'</div></div>'+
         '<div style="text-align:right"><input class="q" inputmode="numeric" data-apc="'+esc(x.codigo)+'" value="'+(c||'')+'" placeholder="0"><div class="rk" data-apsub="'+esc(x.codigo)+'">'+(c&&x.costo?pesos2(c*x.costo):'')+'</div></div></div>'}).join('')
       :'<div class="note">'+(AP.modo==='auto'?'No hay productos sin stock que se vendan en este proveedor (o no alcanza la plata). Probá con Manual.':'Este proveedor no tiene productos.')+'</div>')+
@@ -3739,7 +3751,9 @@ function apPintar(){var L=apOrdenados(),mm=AP.d.margenMin||0,vis=AP.modo==='auto
   // sin volver a dibujar (si no, el toque en un botón justo después se pierde)
   $('aplista').querySelectorAll('[data-apc]').forEach(function(i){i.onchange=function(){var n=Math.max(0,Math.round(Number(String(i.value).replace(/\D/g,''))||0));if(n)AP.sel[i.dataset.apc]=n;else delete AP.sel[i.dataset.apc];
     var x=L.filter(function(y){return y.codigo===i.dataset.apc})[0],sb=$('aplista').querySelector('[data-apsub="'+i.dataset.apc+'"]');if(sb)sb.textContent=n&&x&&x.costo?pesos2(n*x.costo):'';
-    var tt=apTotal();$('aptot').textContent=pesos2(tt);$('apalc').innerHTML=apAlcanza(tt)}});
+    var dd=$('aplista').querySelector('[data-apdias="'+i.dataset.apc+'"]');if(dd&&x)dd.innerHTML=apDiasTxt(x,n);
+    var tt=apTotal();$('aptot').textContent=pesos2(tt);$('apalc').innerHTML=apAlcanza(tt)+apVuelveTxt(tt)}});
+  $('aplista').querySelectorAll('[data-apmes]').forEach(function(b){b.onclick=function(){var x=L.filter(function(y){return y.codigo===b.dataset.apmes})[0];if(x){AP.sel[x.codigo]=apCantMes(x);apPintar()}}});
   $('aplista').querySelectorAll('[data-apsug]').forEach(function(b){b.onclick=function(){var x=L.filter(function(y){return y.codigo===b.dataset.apsug})[0];if(x){AP.sel[x.codigo]=x.sugerido;apPintar()}}});
   var grupo=function(){return {proveedor:AP.prov,llega:AP.d.llega,datos:AP.d.datos||{},items:L.filter(function(x){return AP.sel[x.codigo]}).map(function(x){return {clave:x.codigo,codigo:x.codigo,codProv:x.codProv,barras:x.barras,producto:x.producto,cantidad:AP.sel[x.codigo],costo:x.costo||0}})}};
   $('appdf').onclick=function(){var g=grupo();if(!g.items.length){alert('Elegí al menos un producto.');return}var b=this,t0=b.textContent;b.disabled=true;
