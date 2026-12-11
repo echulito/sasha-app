@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=273;
+var APP_V=274;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -383,6 +383,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
           <div><label>Proveedor</label><select id="lpprov"><option value="">Todos los que tienen pedidos</option></select></div>
           <div><label>Plata para comprar ($)</label><input id="lppres" type="text" inputmode="decimal" autocomplete="off" placeholder="$ 0 (opcional)"></div>
         </div>
+        <label>Priorizar</label><div class="seg" id="lporden" style="margin-top:0"><button data-o="fecha" class="on">Lo más viejo</button><button data-o="quiebre">Quiebre de stock</button><button data-o="margen">Margen</button></div>
         <div class="btns"><button class="btn sec" id="lpajustar">Armar con lo que alcanza</button><button class="btn sec" id="lptodo">Todo</button><button class="btn sec" id="lprecargar">Actualizar</button></div>
         <div id="lpnota" class="note"></div>
       </div>
@@ -397,8 +398,9 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
           <div><label>Proveedor</label><select id="approv"><option value="">Elegí el proveedor…</option></select></div>
           <div><label>Plata para comprar ($)</label><input id="appres" type="text" inputmode="decimal" autocomplete="off" placeholder="$ 0 (opcional)"></div>
         </div>
+        <label>Priorizar</label><div class="seg" id="aporden" style="margin-top:0"><button data-o="quiebre" class="on">Quiebre de stock</button><button data-o="margen">Margen</button></div>
         <div class="btns"><button class="btn" id="apauto">Automático</button><button class="btn sec" id="apmanual">Manual</button></div>
-        <div id="apnota" class="note">Automático: primero los que no tienen stock y más se venden, con la cantidad que sugiere el sistema para no quebrar en el mes, hasta donde alcanza la plata. Manual: todos los productos del proveedor.</div>
+        <div id="apnota" class="note">Automático por quiebre: primero los que no tienen stock y más se venden. Automático por margen: primero los que más margen dejan (de los que hay que reponer). Siempre con la cantidad que sugiere el sistema para no quebrar en el mes, hasta donde alcanza la plata. Manual: todos los productos del proveedor.</div>
       </div>
       <div id="aplista"></div>
       <div class="card oculto" id="apvieja">
@@ -3661,7 +3663,13 @@ $('bcanc').onclick=function(){
 };
 document.querySelector('nav button[data-tab="ajustes"]').addEventListener('click',cargarEstadoEchu);
 /* ---------------- v272 (ECHU 8.18): ARMAR PEDIDO SIMPLE ---------------- */
-var AP={provs:null,d:null,prov:'',pres:0,sel:{},modo:'',cargando:false};
+var AP={provs:null,d:null,prov:'',pres:0,sel:{},modo:'',cargando:false,orden:'quiebre'};
+/* v274 (ECHU 8.20): el margen de cada producto (precio de venta contra el costo al que se compra) y priorizar por margen o por quiebre. */
+function mgTxt(m,min){if(m==null)return '<span class="rk">sin margen (falta precio o costo)</span>';var mal=min>0&&m<min;
+  return '<b class="'+(mal?'lpmal':'lpok')+'">margen '+String(m).replace('.',',')+'%</b>'+(mal?' <span class="lpmal">(abajo del mínimo '+String(min).replace('.',',')+'%)</span>':'')}
+function mgCmp(a,b){return (b.margen==null?-1e9:b.margen)-(a.margen==null?-1e9:a.margen)}
+function cobertura(x){var v=Number(x.ventaMes)||0,st=Math.max(0,Number(x.stock)||0);return v>0?st/v:Infinity}
+function quiebreCmp(a,b){var ca=cobertura(a),cb=cobertura(b);return ca===cb?(Number(b.ventaMes)||0)-(Number(a.ventaMes)||0):(ca<cb?-1:1)}
 function apCargar(){if(AP.provs||AP.cargando)return;AP.cargando=true;
   api('armar_proveedor').then(function(d){AP.cargando=false;AP.provs=d.proveedores||[];
     $('approv').innerHTML='<option value="">Elegí el proveedor…</option>'+AP.provs.map(function(p){return '<option value="'+esc(p.nombre)+'">'+esc(p.nombre)+(p.sinStock?' · '+p.sinStock+' sin stock':'')+'</option>'}).join('');
@@ -3672,22 +3680,24 @@ function apTraer(modo){var prov=$('approv').value;if(!prov){alert('Elegí el pro
   if(AP.d&&AP.prov===prov){apElegir();return}
   AP.prov=prov;$('aplista').innerHTML='<div class="card"><div class="note">Buscando los productos de '+esc(prov)+'…</div></div>';
   api('armar_proveedor',{proveedor:prov}).then(function(d){AP.d=d;apElegir()}).catch(function(e){$('aplista').innerHTML=err(e)})}
-function apElegir(){var L=AP.d.items||[];AP.sel={};
+function apOrdenados(){var L=(AP.d.items||[]).slice();if(AP.orden==='margen')L.sort(function(a,b){return mgCmp(a,b)||quiebreCmp(a,b)});return L}
+function apElegir(){var L=apOrdenados();AP.sel={};
   if(AP.modo==='auto'){var resto=AP.pres>0?AP.pres:Infinity;
-    L.filter(function(x){return x.stock<=0&&x.ventaMes>0&&x.sugerido>0&&!x.pedido}).forEach(function(x){
+    L.filter(function(x){return (AP.orden==='margen'||x.stock<=0)&&x.ventaMes>0&&x.sugerido>0&&!x.pedido}).forEach(function(x){
       var c=x.sugerido;if(x.costo>0&&c*x.costo>resto)c=Math.floor(resto/x.costo);if(c<1)return;AP.sel[x.codigo]=c;resto-=c*(x.costo||0)})}
   apPintar()}
 function apAlcanza(t){return AP.pres>0?'Plata: '+pesos(AP.pres)+' · <b class="'+(t<=AP.pres?'lpok':'lpmal')+'">'+(t<=AP.pres?'te alcanza (sobran '+pesos(AP.pres-t)+')':'te pasás '+pesos(t-AP.pres))+'</b>':'Sin tope de plata.'}
 function apTotal(){return (AP.d.items||[]).reduce(function(a,x){return a+(AP.sel[x.codigo]||0)*(x.costo||0)},0)}
-function apPintar(){var L=AP.d.items||[],vis=AP.modo==='auto'?L.filter(function(x){return AP.sel[x.codigo]}):L,t=apTotal(),u=function(x){return String(x).replace('.',',')};
+function apPintar(){var L=apOrdenados(),mm=AP.d.margenMin||0,vis=AP.modo==='auto'?L.filter(function(x){return AP.sel[x.codigo]}):L,t=apTotal(),u=function(x){return String(x).replace('.',',')};
   var ll=AP.d.llega;
   $('aplista').innerHTML='<div class="card"><h2 style="display:flex;justify-content:space-between"><span>'+esc(AP.prov)+'</span><span id="aptot">'+pesos2(t)+'</span></h2>'+
     '<div class="rk">'+(ll?esc(ll.texto.charAt(0).toUpperCase()+ll.texto.slice(1)):'Sin días de entrega cargados en PROVEEDORES')+(AP.d.datos&&AP.d.datos.minimo?' · mínimo '+pesos(AP.d.datos.minimo):'')+'</div>'+
     '<div class="note"><span id="apalc">'+apAlcanza(t)+'</span>'+
-      (AP.modo==='auto'?' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.':' · Todos los productos: poné la cantidad en los que quieras.')+'</div>'+
+      (AP.modo==='auto'?(AP.orden==='margen'?' · '+vis.length+' para reponer, de los que más margen dejan a los que menos.':' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.'):' · Todos los productos'+(AP.orden==='margen'?', de más margen a menos':'')+': poné la cantidad en los que quieras.')+(mm?' Margen mínimo: '+String(mm).replace('.',',')+'%.':'')+'</div>'+
     (vis.length?vis.map(function(x){var c=AP.sel[x.codigo]||0;
       return '<div class="lpit" style="grid-template-columns:1fr auto"><div><b style="font-size:14px">'+esc(x.producto)+'</b>'+
-        '<div class="rk">'+esc(x.codigo)+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+'</div>'+
+        '<div class="rk">'+esc(x.codigo)+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.precio?' · venta '+pesos2(x.precio):'')+'</div>'+
+        '<div class="rk">'+mgTxt(x.margen,mm)+'</div>'+
         '<div class="rk">'+(x.stock>0?'stock '+x.stock:'<b class="neg">sin stock</b>')+' · vende '+u(x.ventaMes)+' u./mes'+(x.sugerido?' · sugerido <button class="lnk" data-apsug="'+esc(x.codigo)+'">'+x.sugerido+'</button>':'')+
         (x.pedido?' · <span class="warn">ya pedido el '+esc(x.pedido.fecha)+'</span>':'')+'</div></div>'+
         '<div style="text-align:right"><input class="q" inputmode="numeric" data-apc="'+esc(x.codigo)+'" value="'+(c||'')+'" placeholder="0"><div class="rk" data-apsub="'+esc(x.codigo)+'">'+(c&&x.costo?pesos2(c*x.costo):'')+'</div></div></div>'}).join('')
@@ -3718,12 +3728,13 @@ function apPintar(){var L=AP.d.items||[],vis=AP.modo==='auto'?L.filter(function(
     }).catch(function(e){b.disabled=false;b.textContent='Armar el pedido';$('apmsg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'})};
 }
 $('apauto').onclick=function(){apTraer('auto')};
+$('aporden').querySelectorAll('button').forEach(function(b){b.onclick=function(){AP.orden=b.dataset.o;$('aporden').querySelectorAll('button').forEach(function(y){y.classList.toggle('on',y===b)});if(AP.d&&AP.modo)apElegir()}});
 $('apmanual').onclick=function(){apTraer('manual')};
 $('approv').onchange=function(){AP.d=null};
 $('appres').addEventListener('input',formatearMientrasEscribe,true);
 $('appres').addEventListener('change',function(){AP.pres=parsePesos(this.value);if(AP.d)apPintar()});
 /* ---------------- v269 (ECHU 8.13, punto 8): ARMAR CON LO PEDIDO (solapa PEDIDOS) ---------------- */
-var LP={d:null,cargando:false,sel:{},prov:'',pres:0,modelo:1};   // v270: queda el modelo 1 (franja azul), el que eligió Eze
+var LP={d:null,cargando:false,sel:{},prov:'',pres:0,modelo:1,orden:'fecha'};   // v270: queda el modelo 1 (franja azul), el que eligió Eze
 function lpCargar(forzar){
   if(LP.cargando||(!forzar&&LP.d))return lpPintar();
   LP.cargando=true;$('lplista').innerHTML='<div class="card"><div class="note">Cargando lo pedido…</div></div>';
@@ -3741,9 +3752,10 @@ function lpPintar(){
   $('lplista').innerHTML=L.map(function(g,gi){var t=lpTotal(g);
     return '<div class="card" data-lpg="'+esc(g.proveedor)+'"><h2 style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(g.proveedor)+'</span><span>'+pesos2(t)+'</span></h2>'+
       '<div class="rk">'+(g.llega?esc(g.llega.texto.charAt(0).toUpperCase()+g.llega.texto.slice(1)):'Sin días de entrega cargados en PROVEEDORES')+(g.datos&&g.datos.minimo?' · mínimo '+pesos(g.datos.minimo):'')+(g.datos&&g.datos.pago?' · '+esc(g.datos.pago):'')+'</div>'+
-      g.items.map(function(x){var s=LP.sel[x.clave]||{on:false,cant:1};
+      lpOrdenar(g.items).map(function(x){var s=LP.sel[x.clave]||{on:false,cant:1};
         return '<div class="lpit"><input type="checkbox" style="width:auto;margin:0" data-lpon="'+esc(x.clave)+'"'+(s.on?' checked':'')+'>'+
           '<div><b style="font-size:14px">'+esc(x.producto)+'</b><div class="rk">'+esc(x.codigo||'sin código')+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.otro&&x.actual?' · <span class="pos">más barato que en '+esc(x.actual)+'</span>':'')+'</div>'+
+          '<div class="rk">'+mgTxt(x.margen,LP.d.margenMin||0)+(x.precio?' · venta '+pesos2(x.precio):'')+(x.stock!=null&&!x.sugerida?' · stock '+x.stock+(x.ventaMes!=null?' · vende '+String(x.ventaMes).replace('.',',')+' u./mes':''):'')+'</div>'+
           '<div class="rk">Pidió '+esc(x.pidio||'-')+' el '+esc(String(x.fecha||'').slice(0,5))+(x.sugerida?' · <span class="warn">cantidad sugerida por el sistema'+(x.ventaMes!=null?' (vende '+String(x.ventaMes).replace('.',',')+' u./mes, stock '+(x.stock||0)+')':'')+'</span>':x.cantidad?'':' · <span class="warn">sin cantidad (la pidió una cajera)</span>')+(x.nota?' · '+esc(x.nota):'')+
           ' · <button class="lnk" style="color:var(--rojo);font-size:12px" data-lpborrar="'+esc(x.clave)+'">borrar</button></div></div>'+
           '<div style="text-align:right"><input class="q" inputmode="numeric" data-lpc="'+esc(x.clave)+'" value="'+s.cant+'"><div class="rk" data-lpsub="'+esc(x.clave)+'">'+(x.costo?pesos2(x.costo*s.cant):'')+'</div></div></div>'}).join('')+
@@ -3789,8 +3801,13 @@ function lpElegidos(g){return g.items.filter(function(x){var s=LP.sel[x.clave];r
 // Con la plata que hay: de lo más viejo a lo más nuevo, mientras alcance.
 function lpAjustar(){var resto=LP.pres;if(!(resto>0)){alert('Poné cuánta plata tenés para comprar.');return}
   var todos=[];lpGrupos().forEach(function(g){g.items.forEach(function(x){todos.push(x)})});
-  todos.sort(function(a,b){return lpFechaN(a.fecha)-lpFechaN(b.fecha)});
+  todos=lpOrdenar(todos);
   todos.forEach(function(x){var s=LP.sel[x.clave],c=(x.costo||0)*s.cant;if(c<=resto+0.005){s.on=true;resto-=c}else s.on=false});lpPintar()}
+function lpOrdenar(L){L=L.slice();
+  if(LP.orden==='margen')L.sort(function(a,b){return mgCmp(a,b)||lpFechaN(a.fecha)-lpFechaN(b.fecha)});
+  else if(LP.orden==='quiebre')L.sort(function(a,b){return quiebreCmp(a,b)||lpFechaN(a.fecha)-lpFechaN(b.fecha)});
+  else L.sort(function(a,b){return lpFechaN(a.fecha)-lpFechaN(b.fecha)});return L}
+$('lporden').querySelectorAll('button').forEach(function(b){b.onclick=function(){LP.orden=b.dataset.o;$('lporden').querySelectorAll('button').forEach(function(y){y.classList.toggle('on',y===b)});lpPintar()}});
 function lpFechaN(f){var m=/^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}))?/.exec(String(f||''));return m?Number(m[3]+m[2]+m[1]+(m[4]||'00')+(m[5]||'00')):0}
 $('lpprov').onchange=function(){LP.prov=this.value;lpPintar()};
 $('lppres').addEventListener('input',formatearMientrasEscribe,true);

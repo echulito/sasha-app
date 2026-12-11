@@ -2952,3 +2952,42 @@ test('v272 (ECHU 8.18): Armar pedido simple: proveedor + plata, sin stock que m�
     assert.deepEqual(errores, []);
   } finally { delete DATOS.armar_proveedor; delete DATOS.armar_proveedor_pedir; await ctx.close(); }
 });
+
+test('v274 (ECHU 8.20): el margen en Armar pedido y Lo pedido; priorizar por margen o por quiebre', async () => {
+  const items = [{codigo: '2', codProv: 'E2', barras: '', producto: 'VENDE MUCHO', stock: 0, ventaMes: 10, costo: 1000, sugerido: 17, precio: 1250, margen: 20},
+    {codigo: '1', codProv: 'E1', barras: '', producto: 'VENDE POCO', stock: 0, ventaMes: 2, costo: 500, sugerido: 4, precio: 1000, margen: 50},
+    {codigo: '3', codProv: 'E3', barras: '', producto: 'CON STOCK', stock: 1, ventaMes: 5, costo: 300, sugerido: 6, precio: 1000, margen: 70}];
+  DATOS.armar_proveedor = p => p.proveedor ? {proveedores: [], items: items, llega: null, datos: {minimo: 0}, margenMin: 44.5}
+    : {proveedores: [{nombre: 'EMYFA', sinStock: 2, productos: 3}], items: []};
+  DATOS.pedidos_armar_lista = {margenMin: 44.5, armados: [], grupos: [{proveedor: 'EMYFA', total: 0, llega: null, items: [
+    {clave: 'A', fecha: '01/12/2026 10:00', pidio: 'Eze', codigo: '1', producto: 'VIEJO POCO MARGEN', cantidad: 1, costo: 900, margen: 10, precio: 1000, stock: 9, ventaMes: 1},
+    {clave: 'B', fecha: '05/12/2026 10:00', pidio: 'Eze', codigo: '2', producto: 'NUEVO MUCHO MARGEN', cantidad: 1, costo: 400, margen: 60, precio: 1000, stock: 5, ventaMes: 1},
+    {clave: 'C', fecha: '09/12/2026 10:00', pidio: 'Eze', codigo: '3', producto: 'SIN STOCK', cantidad: 1, costo: 500, margen: 50, precio: 1000, stock: 0, ventaMes: 8}]}]};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]'); await page.click('#productos .bcomp button[data-t="simulador"]');
+    await page.click('#simmodo button[data-m="ped"]');
+    await page.waitForFunction(() => document.querySelectorAll('#approv option').length > 1);
+    await page.selectOption('#approv', 'EMYFA');
+    await page.fill('#appres', '20000'); await page.dispatchEvent('#appres', 'change');
+    await page.click('#apauto'); await page.locator('[data-apc="1"]').waitFor();
+    let t = await page.locator('#aplista').innerText();
+    assert.match(t, /VENDE MUCHO[\s\S]*margen 20% \(abajo del mínimo 44,5%\)/);
+    assert.match(t, /VENDE POCO[\s\S]*margen 50%/);
+    await page.click('#aporden button[data-o="margen"]'); await page.locator('[data-apc="3"]').waitFor();
+    assert.equal(await page.inputValue('[data-apc="3"]'), '6', 'por margen entra primero el de 70% aunque tenga stock');
+    assert.equal(await page.inputValue('[data-apc="1"]'), '4');
+    assert.equal(await page.inputValue('[data-apc="2"]'), '16', 'el de 20% queda último, con lo que sobra de plata');
+    await page.click('#simmodo button[data-m="lp"]'); await page.locator('[data-lpg="EMYFA"]').waitFor();
+    const orden = () => page.locator('#lplista .lpit b').allInnerTexts();
+    assert.deepEqual((await orden()).filter(x => /[A-Z]{3}/.test(x)), ['VIEJO POCO MARGEN', 'NUEVO MUCHO MARGEN', 'SIN STOCK']);
+    assert.match(await page.locator('#lplista').innerText(), /margen 10% \(abajo del mínimo 44,5%\)/);
+    await page.click('#lporden button[data-o="margen"]');
+    assert.deepEqual((await orden()).filter(x => /[A-Z]{3}/.test(x)), ['NUEVO MUCHO MARGEN', 'SIN STOCK', 'VIEJO POCO MARGEN']);
+    await page.click('#lporden button[data-o="quiebre"]');
+    assert.deepEqual((await orden()).filter(x => /[A-Z]{3}/.test(x)), ['SIN STOCK', 'NUEVO MUCHO MARGEN', 'VIEJO POCO MARGEN']);
+    await page.fill('#lppres', '$ 900'); await page.click('#lpajustar');
+    assert.equal(await page.isChecked('[data-lpon="C"]'), true); assert.equal(await page.isChecked('[data-lpon="B"]'), true); assert.equal(await page.isChecked('[data-lpon="A"]'), false);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.armar_proveedor; delete DATOS.pedidos_armar_lista; await ctx.close(); }
+});
