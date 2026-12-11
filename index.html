@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=277;
+var APP_V=279;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -900,6 +900,7 @@ function iniBoton(a){
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
   return '<button class="btn '+t[1]+'" data-ir="'+esc(a.ir)+'">'+t[0]+'</button>';
 }
+var INI_ABIERTOS={};
 function pintarInicio(){
   var el=$('inicio-c');if(!el)return;
   var h=iniDatosAlDia()+'<div id="iag">'+iniAgente(INI&&INI.agente)+'</div>',m=D&&D.mes,ult=D&&D.dias&&D.dias[D.dias.length-1],pl=INI&&INI.plata,pg=INI&&INI.pagos;
@@ -921,7 +922,11 @@ function pintarInicio(){
       var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
-      h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
+      // v279: toda lista del Inicio queda cerrada (se abre con "Ver los N"); el detalle no repite los nombres.
+      var bot=iniBoton(a),det=String(a.detalle||''),n=(a.lista||[]).length;
+      if(n){var nom=a.lista.map(function(x){return x.proveedor||''}).join(', ');if(nom&&det.indexOf(nom)===0)det=det.slice(nom.length).replace(/^[.\s]+/,'');
+        var ab=!!INI_ABIERTOS[a.ir];bot='<button class="btn sec" data-desp="'+esc(a.ir)+'">'+(ab?'Ocultar ▴':'Ver '+(n===1?'el detalle':'los '+n)+' ▾')+'</button><div class="'+(ab?'':'oculto')+'" data-despbox>'+bot+'</div>'}
+      h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(det)+'</p>'+bot+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
     });
     if((INI.errores||[]).length)h+='<div class="note">No se pudo leer: '+esc(INI.errores.join(' · '))+'</div>';
     // v227 (ECHU 7.32): el PDF de ofertas (activos y descontinuados) para controlar la góndola.
@@ -934,6 +939,8 @@ function pintarInicio(){
   }
   el.innerHTML=h;
   el.querySelectorAll('[data-ir]').forEach(function(x){x.onclick=function(ev){ev.stopPropagation();iniIr(x.dataset.ir,x)}});
+  el.querySelectorAll('[data-desp]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var box=b.nextElementSibling,n=box.children.length,ab=box.classList.toggle('oculto')===false;
+    INI_ABIERTOS[b.dataset.desp]=ab;var cnt=box.querySelectorAll('[data-lvrow]').length||n;b.textContent=ab?'Ocultar ▴':'Ver '+(cnt===1?'el detalle':'los '+cnt)+' ▾'}});
   iniAgenteSeguir();
   el.querySelectorAll('[data-transf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();
     if(!confirm('¿Ya hiciste en Civil la transferencia a las cajas (Envío Datos del Sistema)?'))return;
@@ -3723,8 +3730,19 @@ function apOrdenados(){var L=(AP.d.items||[]).slice();if(AP.orden==='margen')L.s
 // En un mes: cuánto vuelve de lo elegido (lo que se vende en 30 días, después del stock que ya hay) y cuánto se gana.
 function apVuelve(){var vu=0,ga=0;(AP.d.items||[]).forEach(function(x){var c=AP.sel[x.codigo]||0;if(!c||!x.precio)return;
   var u=Math.min(c,Math.max(0,(Number(x.ventaMes)||0)-Math.max(0,Number(x.stock)||0)));vu+=u*x.precio;ga+=u*(x.precio-(x.costo||0))});return {vuelve:vu,gana:ga}}
-function apVuelveTxt(t){if(!t)return '';var r=apVuelve(),ok=r.vuelve>=t;
-  return ' · En un mes vuelve ~'+pesos(r.vuelve)+' (ganás ~'+pesos(r.gana)+'): <b class="'+(ok?'lpok':'lpmal')+'">'+(ok?'recuperás lo invertido':'no vuelve todo en el mes')+'</b>'}
+function apVuelveTxt(t){if(!t)return '';var r=apVuelve(),ok=r.vuelve>=t,g=AP.d&&AP.d.acierto&&AP.d.acierto.general,conf=g&&g.confirmado,sg=conf?'':'~';
+  return ' · En un mes vuelve '+sg+pesos(r.vuelve)+' (ganás '+sg+pesos(r.gana)+'): <b class="'+(ok?'lpok':'lpmal')+'">'+(ok?'recuperás lo invertido':'no vuelve todo en el mes')+'</b>'+
+    (conf?'':' <span class="rk">(estimación'+(g&&g.medidos?': acierta '+g.acierto+'%':'')+')</span>')}
+/* v278 (ECHU 8.23): qué tan acertada es la estimación (pedidos medidos 30 días contra lo vendido de verdad). */
+function apAciertoHtml(){var a=AP.d&&AP.d.acierto;if(!a)return '';var g=a.general||{},P=a.pedidos||[];
+  var tit=g.confirmado?'<b class="lpok">Estimación confirmada</b>: acierta '+g.acierto+'% en '+g.medidos+' pedidos medidos':
+    g.medidos?'Qué tan acertada es la estimación: <b class="'+(g.acierto>=80?'lpok':'lpmal')+'">'+g.acierto+'%</b> en '+g.medidos+(g.medidos===1?' pedido medido':' pedidos medidos')+' (se vendió '+pesos(g.vendido)+' de '+pesos(g.estimado)+' estimados)':
+    'Qué tan acertada es la estimación: todavía no hay pedidos medidos (se mide cada pedido 30 días desde que llega)';
+  return '<div class="rk" style="margin-top:6px">'+tit+(P.length?' · <button class="lnk" id="apacver">'+(AP.verAc?'ocultar':'ver cómo viene')+'</button>':'')+'</div>'+
+    (AP.verAc&&P.length?'<div id="apaclista" style="margin-top:4px">'+P.map(function(x){
+      var cab=esc(x.proveedor)+' · pedido del '+esc(String(x.fecha||'').split('-').reverse().slice(0,2).join('/'));
+      if(x.estado==='ESPERANDO')return '<div class="rk">'+cab+' · <span class="warn">esperando: todavía no llegó o faltan cargar los movimientos</span></div>';
+      return '<div class="rk">'+cab+' · '+(x.estado==='MEDIDO'?'medido (30 días)':'día '+x.dias+' de 30')+' · vendiste '+pesos(x.vendido)+' de '+pesos(x.estimado)+' estimados · <b class="'+(x.acierto>=80?'lpok':'lpmal')+'">acierto '+x.acierto+'%</b></div>'}).join('')+'</div>':'')}
 function apDiasTxt(x,c){if(!c)return '';var d=apDias(x,c);return d===Infinity?'':(d>30?' · <b class="lpmal">lo vendés en ~'+d+' días</b>':' · <span class="lpok">lo vendés en ~'+d+' días</span>')}
 function apElegir(){var L=apOrdenados();AP.sel={};
   if(AP.modo==='auto'){var resto=AP.pres>0?AP.pres:Infinity;
@@ -3738,7 +3756,7 @@ function apPintar(){var L=apOrdenados(),mm=AP.d.margenMin||0,vis=AP.modo==='auto
   $('aplista').innerHTML='<div class="card"><h2 style="display:flex;justify-content:space-between"><span>'+esc(AP.prov)+'</span><span id="aptot">'+pesos2(t)+'</span></h2>'+
     '<div class="rk">'+(ll?esc(ll.texto.charAt(0).toUpperCase()+ll.texto.slice(1)):'Sin días de entrega cargados en PROVEEDORES')+(AP.d.datos&&AP.d.datos.minimo?' · mínimo '+pesos(AP.d.datos.minimo):'')+'</div>'+
     '<div class="note"><span id="apalc">'+apAlcanza(t)+apVuelveTxt(t)+'</span>'+
-      (AP.modo==='auto'?(AP.orden==='rapida'?' · '+vis.length+' que vendés en un mes, de los que primero devuelven la plata a los últimos.':AP.orden==='margen'?' · '+vis.length+' para reponer, de los que más margen dejan a los que menos.':' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.'):' · Todos los productos'+(AP.orden==='margen'?', de más margen a menos':'')+': poné la cantidad en los que quieras.')+(mm?' Margen mínimo: '+String(mm).replace('.',',')+'%.':'')+'</div>'+
+      (AP.modo==='auto'?(AP.orden==='rapida'?' · '+vis.length+' que vendés en un mes, de los que primero devuelven la plata a los últimos.':AP.orden==='margen'?' · '+vis.length+' para reponer, de los que más margen dejan a los que menos.':' · '+vis.length+' sin stock que se venden, de los que más se venden a los que menos.'):' · Todos los productos'+(AP.orden==='margen'?', de más margen a menos':'')+': poné la cantidad en los que quieras.')+(mm?' Margen mínimo: '+String(mm).replace('.',',')+'%.':'')+'</div><div id="apac">'+apAciertoHtml()+'</div>'+
     (vis.length?vis.map(function(x){var c=AP.sel[x.codigo]||0;
       return '<div class="lpit" style="grid-template-columns:1fr auto"><div><b style="font-size:14px">'+esc(x.producto)+'</b>'+
         '<div class="rk">'+esc(x.codigo)+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.precio?' · venta '+pesos2(x.precio):'')+'</div>'+
@@ -3753,6 +3771,7 @@ function apPintar(){var L=apOrdenados(),mm=AP.d.margenMin||0,vis=AP.modo==='auto
     var x=L.filter(function(y){return y.codigo===i.dataset.apc})[0],sb=$('aplista').querySelector('[data-apsub="'+i.dataset.apc+'"]');if(sb)sb.textContent=n&&x&&x.costo?pesos2(n*x.costo):'';
     var dd=$('aplista').querySelector('[data-apdias="'+i.dataset.apc+'"]');if(dd&&x)dd.innerHTML=apDiasTxt(x,n);
     var tt=apTotal();$('aptot').textContent=pesos2(tt);$('apalc').innerHTML=apAlcanza(tt)+apVuelveTxt(tt)}});
+  var acb=function(){var b=$('apacver');if(b)b.onclick=function(){AP.verAc=!AP.verAc;$('apac').innerHTML=apAciertoHtml();acb()}};acb();
   $('aplista').querySelectorAll('[data-apmes]').forEach(function(b){b.onclick=function(){var x=L.filter(function(y){return y.codigo===b.dataset.apmes})[0];if(x){AP.sel[x.codigo]=apCantMes(x);apPintar()}}});
   $('aplista').querySelectorAll('[data-apsug]').forEach(function(b){b.onclick=function(){var x=L.filter(function(y){return y.codigo===b.dataset.apsug})[0];if(x){AP.sel[x.codigo]=x.sugerido;apPintar()}}});
   var grupo=function(){return {proveedor:AP.prov,llega:AP.d.llega,datos:AP.d.datos||{},items:L.filter(function(x){return AP.sel[x.codigo]}).map(function(x){return {clave:x.codigo,codigo:x.codigo,codProv:x.codProv,barras:x.barras,producto:x.producto,cantidad:AP.sel[x.codigo],costo:x.costo||0}})}};

@@ -2874,6 +2874,7 @@ test('v269 (ECHU 8.13, puntos 4, 9 y 10): Inicio: cambios de precio del reporte 
     await page.click('[data-reppdf]'); await page.locator('#pdfbarra').waitFor();
     assert.equal(pidioPdf, '2026-12-10');
     await page.click('#pdfcerrar');
+    await page.click('[data-desp="listasviejas"]');
     await page.setInputFiles('[data-lvsubir="EMYFA"]', {name: 'LISTA EMYFA 14-12.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('PK')});
     await page.locator('[data-lvmsg] .pos').waitFor();
     assert.deepEqual(subida, {proveedor: 'EMYFA', nombre: 'LISTA EMYFA 14-12.xlsx'});
@@ -3005,6 +3006,10 @@ test('v275 (ECHU 8.21): Inicio: Pedir lista por WhatsApp (carga el número si fa
     return {proveedor: d.proveedor, agenteVivo: d.proveedor !== 'PIRINEO', pedido: {estado: 'PENDIENTE', creado: '2026-12-11 02:30:00'}}; };
   const {ctx, page, errores} = await abrir();
   try {
+    await page.locator('[data-desp="listasviejas"]').waitFor();
+    assert.equal(await page.locator('[data-lvpedir="EMYFA"]').isVisible(), false, 'la lista arranca cerrada');
+    assert.equal(await page.locator('[data-desp="listasviejas"]').innerText(), 'Ver los 3 ▾');
+    await page.click('[data-desp="listasviejas"]');
     await page.locator('[data-lvpedir="EMYFA"]').waitFor();
     let t = await page.locator('[data-lvrow="DOAN"]').innerText();
     assert.match(t, /✓ Mandada el 11\/12 01:01 · esperando respuesta del vendedor/); assert.match(t, /ver captura/); assert.match(t, /Pedir de nuevo/);
@@ -3041,6 +3046,7 @@ test('v276 (ECHU 8.22): Inicio: Listas pedidas por WhatsApp con su estado (en co
   DATOS.lista_pedir = p => { pidio = JSON.parse(p.datos); return {proveedor: 'DILER', agenteVivo: true, pedido: {estado: 'PENDIENTE', creado: '2026-12-11 03:00:00'}}; };
   const {ctx, page, errores} = await abrir();
   try {
+    await page.click('[data-desp="listaspedidas"]');
     await page.locator('[data-lvrow="PIRINEO"]').waitFor();
     assert.match(await page.locator('[data-lvrow="JESELS"]').innerText(), /la manda el Agente Echulito/);
     assert.match(await page.locator('[data-lvrow="EMYFA"]').innerText(), /Mandada el 11\/12 02:01[\s\S]*esperando respuesta del vendedor[\s\S]*Bajada del WhatsApp: LISTA EMYFA\.xlsx/);
@@ -3077,4 +3083,58 @@ test('v277: Armar pedido: Plata rápida (solo lo que se vende en un mes, primero
     assert.match(t, /lo vendés en ~90 días/); assert.match(t, /no vuelve todo en el mes/);
     assert.deepEqual(errores, []);
   } finally { delete DATOS.armar_proveedor; await ctx.close(); }
+});
+
+test('v278 (ECHU 8.23): Armar pedido: qué tan acertada es la estimación (general y por pedido) y "confirmada" cuando llega', async () => {
+  const items = [{codigo: 'A', producto: 'VUELA', stock: 0, ventaMes: 10, costo: 1000, precio: 1500, margen: 33.3, sugerido: 17}];
+  let acierto = {general: {medidos: 2, acierto: 78, estimado: 40000, vendido: 31200, confirmado: false}, pedidos: [
+    {numero: 'P1', fecha: '2026-11-01', proveedor: 'EMYFA', estado: 'MEDIDO', dias: 30, acierto: 80, estimado: 20000, vendido: 16000},
+    {numero: 'P2', fecha: '2026-12-05', proveedor: 'EMYFA', estado: 'MIDIENDO', dias: 3, acierto: 60, estimado: 3000, vendido: 1800},
+    {numero: 'P3', fecha: '2026-12-10', proveedor: 'DOAN', estado: 'ESPERANDO', dias: 0}]};
+  DATOS.armar_proveedor = p => p.proveedor ? {proveedores: [], items: items, llega: null, datos: {minimo: 0}, margenMin: 44.5, acierto: acierto}
+    : {proveedores: [{nombre: 'EMYFA', sinStock: 1, productos: 1}], items: []};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="productos"]'); await page.click('#productos .bcomp button[data-t="simulador"]');
+    await page.click('#simmodo button[data-m="ped"]');
+    await page.waitForFunction(() => document.querySelectorAll('#approv option').length > 1);
+    await page.selectOption('#approv', 'EMYFA');
+    await page.click('#apauto'); await page.locator('[data-apc="A"]').waitFor();
+    let t = await page.locator('#aplista').innerText();
+    assert.match(t, /Qué tan acertada es la estimación: 78% en 2 pedidos medidos/);
+    assert.match(t, /En un mes vuelve ~\$ 15\.000[\s\S]*\(estimación: acierta 78%\)/);
+    await page.click('#apacver');
+    t = await page.locator('#apaclista').innerText();
+    assert.match(t, /EMYFA · pedido del 01\/11 · medido \(30 días\) · vendiste \$ 16\.000 de \$ 20\.000 estimados · acierto 80%/);
+    assert.match(t, /día 3 de 30/); assert.match(t, /DOAN[\s\S]*esperando/);
+    // confirmada: sin "~" ni "estimación"
+    acierto = {general: {medidos: 6, acierto: 96, estimado: 1, vendido: 1, confirmado: true}, pedidos: []};
+    await page.selectOption('#approv', 'DOAN').catch(() => {});
+    await page.evaluate(() => { AP.d = null; });
+    await page.selectOption('#approv', 'EMYFA'); await page.click('#apauto'); await page.locator('#aplista', {hasText: 'Estimación confirmada'}).waitFor();
+    t = await page.locator('#aplista').innerText();
+    assert.match(t, /En un mes vuelve \$ 15\.000/); assert.doesNotMatch(t, /\(estimación/);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.armar_proveedor; await ctx.close(); }
+});
+
+test('v279: Inicio: toda lista arranca cerrada, el detalle no repite los nombres, y queda abierta al volver a dibujar', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'amarillo', ir: 'listasviejas', titulo: '2 proveedores con la lista vencida',
+    detalle: 'EMYFA, DOAN. Pedila por WhatsApp o subí la nueva desde acá.', lista: [{proveedor: 'EMYFA', vencio: '07/12/2026', vigencia: 'SEMANAL'}, {proveedor: 'DOAN', vencio: '07/12/2026', vigencia: 'SEMANAL'}]}]});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-desp="listasviejas"]').waitFor();
+    const card = page.locator('.iav', {hasText: 'con la lista vencida'});
+    assert.doesNotMatch(await card.locator('p').innerText(), /EMYFA/); assert.match(await card.locator('p').innerText(), /^Pedila por WhatsApp/);
+    assert.equal(await page.locator('[data-lvrow="EMYFA"]').isVisible(), false);
+    await page.click('[data-desp="listasviejas"]');
+    assert.equal(await page.locator('[data-lvrow="EMYFA"]').isVisible(), true);
+    assert.equal(await page.locator('[data-desp="listasviejas"]').innerText(), 'Ocultar ▴');
+    await page.evaluate(() => pintarInicio());
+    assert.equal(await page.locator('[data-lvrow="EMYFA"]').isVisible(), true, 'sigue abierta');
+    await page.click('[data-desp="listasviejas"]');
+    assert.equal(await page.locator('[data-lvrow="EMYFA"]').isVisible(), false);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; await ctx.close(); }
 });
