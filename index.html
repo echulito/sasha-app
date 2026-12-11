@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=284;
+var APP_V=285;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1181,16 +1181,10 @@ function iniKpis(){
   h+=tile('Proyección del mes',pesos(M.proyeccion),(prevTotal?'mes pasado '+pesos(prevTotal)+flecha(M.proyeccion,prevTotal):'')+(minimo>0?(prevTotal?'<br>':'')+'<span class="'+(M.proyeccion>=minimo?'pos':'neg')+'">'+Math.round(M.proyeccion/minimo*100)+'% del mínimo</span>':''));
   h+=tile('Margen del mes',mm.margen!=null?pct(mm.margen):'-',(mm.anterior!=null?'mes pasado '+pct(mm.anterior)+flecha(mm.margen,mm.anterior):'')+(mm.minimo?(mm.anterior!=null?'<br>':'')+'<span class="'+(mm.margen>=mm.minimo?'pos':'neg')+'">mínimo '+pct(mm.minimo)+'</span>':''));
   // v281 (ECHU 8.26): retorno de las compras del mes (de lo comprado, cuánto volvió ya en ventas), contra el mes pasado a la misma altura.
-  var rc=INI&&INI.retornoCompras;
-  if(rc&&rc.actual){var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
-    // v283: "Capital recuperado" (volvió ÷ invertido) y abajo el ROI (ganancia ÷ invertido).
-    var roi=function(x){return x&&x.invertido>0&&x.ganancia!=null?Math.round(x.ganancia/x.invertido*1000)/10:null},rA=roi(A),rP=roi(P);
-    h+=tile('Capital recuperado',A.pct!=null?String(A.pct).replace('.',',')+'%':'-',
-      (rA!=null?'<b>ROI '+String(rA).replace('.',',')+'%</b>'+(rP!=null?' · mes pasado '+String(rP).replace('.',',')+'%'+flecha(rA,rP):'')+'<br>':'')+
-      (A.invertido>0?'compraste '+pesos(A.invertido)+' · volvió '+pesos(A.volvio)+(A.ganancia!=null?' (ganancia '+pesos(A.ganancia)+')':'')+'<br>':'sin compras en los movimientos<br>')+
-      (P&&P.pct!=null?'recuperado mes pasado '+String(P.pct).replace('.',',')+'%'+(A.pct!=null?flecha(A.pct,P.pct):''):'sin datos del mes pasado')+
-      (rc.promedio!=null&&rc.meses>1?'<br>recuperado promedio '+rc.meses+' meses '+String(rc.promedio).replace('.',',')+'%':'')+
-      '<br><span class="rk">datos al '+esc(f)+(A.sinCosto?' · '+A.sinCosto+(A.sinCosto===1?' producto sin costo no cuenta':' productos sin costo no cuentan'):'')+'</span>','pedido');}
+  var rr=retornoTxt(INI&&INI.retornoCompras);
+  if(rr)h+=tile('Capital recuperado',rr.big,rr.sub,'pedido');
+  var mt=mercaderiaTxt(INI&&INI.retornoCompras);
+  if(mt)h+=tile('Mercadería: repusiste',mt.big,mt.sub,'pedido');
   h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
   return h+'</div>';
 }
@@ -1930,8 +1924,60 @@ function pintarResumen(d){
     'Queda un ícono como una app más. Entrás con tu PIN, sin cuenta de Google.</div></div></div>';
   $('resumen').innerHTML=h;
   if($('detdias'))pintarDetalleDias(d);
+  var rr=retornoTxt(d.retornoCompras);
+  var mt2=mercaderiaTxt(d.retornoCompras);
+  if(rr||mt2)$('resumen').insertAdjacentHTML('beforeend','<div class="card" id="rvroi" style="margin-top:12px">'+
+    (mt2?'<h2>Mercadería comprada y vendida</h2><div class="big">'+mt2.big+'</div><div class="note" style="margin-top:4px;color:var(--txt)">'+mt2.sub+'</div>'+
+      '<div class="note">Si comprás menos de lo que vendés (a costo), te descapitalizás: queda menos mercadería. Contra el mes pasado a la misma altura.</div>':'')+
+    (rr?'<h2 style="margin-top:14px">ROI y capital recuperado</h2><div class="big">'+rr.big+'</div><div class="note" style="margin-top:4px;color:var(--txt)">'+rr.sub+'</div>'+
+      '<div class="note">Capital recuperado: de lo que se compró este mes, cuánto ya volvió en ventas (sin comisiones). ROI: la ganancia de lo vendido de esas compras ÷ lo invertido.</div>':'')+'</div>');
+  rmCard();
 }
 
+/* v285 (ECHU 8.30): RESÚMENES DE CADA MES: elegir cualquier mes cerrado, verlo completo (con el ROI de las compras) y bajar el PDF
+   (ECHU guarda además una copia en Drive, carpeta RESUMENES MENSUALES). */
+// v285: Capital recuperado y ROI de las compras (Inicio y Ventas, también en la app de consultas).
+function retornoTxt(rc){
+  if(!rc||!rc.actual)return null;
+  var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
+  var roi=function(x){return x&&x.invertido>0&&x.ganancia!=null?Math.round(x.ganancia/x.invertido*1000)/10:null},rA=roi(A),rP=roi(P);
+  return {big:A.pct!=null?String(A.pct).replace('.',',')+'%':'-',
+    sub:(rA!=null?'<b>ROI '+String(rA).replace('.',',')+'%</b>'+(rP!=null?' · mes pasado '+String(rP).replace('.',',')+'%'+flecha(rA,rP):'')+'<br>':'')+
+      (A.invertido>0?'compraste '+pesos(A.invertido)+' · volvió '+pesos(A.volvio)+(A.ganancia!=null?' (ganancia '+pesos(A.ganancia)+')':'')+'<br>':'sin compras en los movimientos<br>')+
+      (P&&P.pct!=null?'recuperado mes pasado '+String(P.pct).replace('.',',')+'%'+(A.pct!=null?flecha(A.pct,P.pct):''):'sin datos del mes pasado')+
+      (rc.mesPasadoCompleto?'<br>'+esc(mesLargo(rc.mesPasadoCompleto.mes))+' completo: compraste '+pesos(rc.mesPasadoCompleto.invertido)+' · volvió '+pesos(rc.mesPasadoCompleto.volvio)+' · ROI '+String(Math.round(rc.mesPasadoCompleto.roi*1000)/10).replace('.',',')+'%':'')+
+      (rc.promedio!=null&&rc.meses>1?'<br>recuperado promedio '+rc.meses+' meses '+String(rc.promedio).replace('.',',')+'%':'')+
+      '<br><span class="rk">datos al '+esc(f)+(A.sinCosto?' · '+A.sinCosto+(A.sinCosto===1?' producto sin costo no cuenta':' productos sin costo no cuentan'):'')+'</span>'}}
+// v285: mercadería vendida (a su costo) contra la comprada: ¿se repuso lo que se vendió o el negocio se descapitaliza?
+function mercaderiaTxt(rc){
+  if(!rc||!rc.actual||!(rc.actual.vendidoCosto>0))return null;
+  var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
+  var rp=function(x){return x&&x.vendidoCosto>0?Math.round(x.invertido/x.vendidoCosto*1000)/10:null},rA=rp(A),rP=rp(P),cap=A.invertido-A.vendidoCosto;
+  return {big:String(rA).replace('.',',')+'%',
+    sub:'vendiste '+pesos(A.vendidoCosto)+' (a costo) · compraste '+pesos(A.invertido)+'<br>'+
+      (cap>=0?'<b class="pos">capitalizaste '+pesos(cap)+'</b>':'<b class="neg">te descapitalizaste '+pesos(-cap)+'</b>')+
+      (rP!=null?'<br>mes pasado repusiste '+String(rP).replace('.',',')+'%'+flecha(rA,rP):'')+
+      '<br><span class="rk">repusiste = comprada ÷ vendida · datos al '+esc(f)+'</span>'}}
+function mesLargo(m){var n=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];return n[+String(m).slice(5,7)-1]+' '+String(m).slice(0,4)}
+function rmCard(){
+  var hoy=new Date(),ops='';
+  for(var k=1;k<=12;k++){var f=new Date(hoy.getFullYear(),hoy.getMonth()-k,1),m=f.getFullYear()+'-'+('0'+(f.getMonth()+1)).slice(-2);ops+='<option value="'+m+'">'+mesLargo(m)+'</option>'}
+  $('resumen').insertAdjacentHTML('beforeend','<div class="card solo-completo" id="rmcard" style="margin-top:12px"><h2>Resúmenes de cada mes</h2>'+
+    '<div class="note" style="margin-top:0">Facturación, margen, ganancia, compras y el ROI de lo que se compró. Elegí el mes para verlo o bajar el PDF cuando quieras.</div>'+
+    '<select id="rmmes">'+ops+'</select><div class="btns"><button class="btn" id="rmver">Ver</button><button class="btn sec" id="rmpdf">Bajar PDF</button></div><div class="note oculto" data-rmmsg></div><div id="rmres"></div></div>');
+  $('rmver').onclick=function(){var b=this;b.disabled=true;$('rmres').innerHTML='<div class="note">Armando el resumen…</div>';
+    api('resumen_mes',{mes:$('rmmes').value}).then(function(r){b.disabled=false;$('rmres').innerHTML=rmHtml(r)}).catch(function(e){b.disabled=false;$('rmres').innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})};
+  $('rmpdf').onclick=function(){iniPdfApi(this,'resumen_mes_pdf',{mes:$('rmmes').value},'[data-rmmsg]')};
+}
+function rmHtml(r){
+  var fm=function(f,v){return v===null||v===undefined?'-':f.tipo==='$'?pesos(v):f.tipo==='%'?String(Math.round(v*1000)/10).replace('.',',')+'%':Math.round(v).toLocaleString('es-AR')};
+  var h='<div style="margin-top:8px"><b>'+esc(r.mes)+'</b> · comparado con '+esc(r.anterior)+'</div>';
+  if(r.alcanzo!==null&&r.alcanzo!==undefined)h+='<div class="eval '+(r.alcanzo?'bien':'mal')+'">'+(r.alcanzo?'El margen alcanzó para no perder plata':'El margen NO alcanzó: se perdieron '+pesos(r.perdio))+'</div>';
+  (r.filas||[]).forEach(function(f){
+    if(f.clave==='retVendido')h+='<div class="rk" style="margin-top:10px"><b>Mercadería y ROI de las compras</b></div>';
+    h+='<div class="row"><span>'+esc(f.nombre)+'</span><span>'+fm(f,f.valor)+(f.pct!==null&&f.pct!==undefined?' <span class="'+(f.mejor===true?'pos':f.mejor===false?'neg':'rk')+'">('+(f.pct>0?'+':'')+String(Math.round(f.pct*1000)/10).replace('.',',')+'%)</span>':'')+'</span></div>'});
+  if(r.retorno&&!r.retorno.completo)h+='<div class="note">Las compras se midieron hasta el '+esc(String(r.retorno.hasta).split('-').reverse().join('/'))+': los movimientos todavía no cubren el mes entero.</div>';
+  return h}
 /* v230 (ECHU 7.35): DETALLE POR DÍA con filtro (modelo 3). Arranca en el mes en curso; el desplegable cambia a mes anterior,
    últimos 2 o 3 meses, todos, o "Elegir desde / hasta…" (aparecen dos selectores de mes). Un solo mes: sus días (los 10
    primeros y "ver los que faltan") con el total. Varios meses: cada uno plegado con su total; se toca y se abre. */

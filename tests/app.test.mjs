@@ -3199,3 +3199,67 @@ test('v284 (ECHU 8.29): Simulación de acciones: cuántas unidades vender para q
     assert.deepEqual(errores, []);
   } finally { DATOS.resumen = antes; await ctx.close(); }
 });
+
+test('v285 (ECHU 8.30): Ventas: capital recuperado y ROI (también con la app de consultas) y Resúmenes de cada mes con el ROI y el PDF', async () => {
+  const antesR = DATOS.resumen;
+  const rc = {hasta: '2026-12-06', actual: {mes: '2026-12', invertido: 1500000, volvio: 930000, ganancia: 310000, pct: 62, productos: 40, sinCosto: 0, vendidoCosto: 2000000},
+    anterior: {mes: '2026-11', invertido: 1200000, volvio: 660000, ganancia: 240000, pct: 55, productos: 35, vendidoCosto: 1000000},
+    mesPasadoCompleto: {mes: '2026-11', invertido: 3200000, volvio: 2900000, ganancia: 800000, roi: 0.25}, promedio: 51.5, meses: 3};
+  DATOS.resumen = Object.assign({}, antesR, {retornoCompras: rc});
+  let pidioMes = null, pidioPdf = null;
+  DATOS.resumen_mes = p => { pidioMes = p.mes; return {mes: 'noviembre 2026', anterior: 'octubre 2026', clave: '2026-11', alcanzo: true, perdio: 0,
+    retorno: {hasta: '2026-11-30', completo: true, sinCosto: 0}, filas: [
+      {nombre: 'Facturación', clave: 'fact', tipo: '$', valor: 24000000, pct: 0.1, mejor: true},
+      {nombre: 'Mercadería vendida (a su costo)', clave: 'retVendido', tipo: '$', valor: 3500000, pct: 0.1, mejor: null},
+      {nombre: 'Mercadería comprada (a su costo)', clave: 'retInvertido', tipo: '$', valor: 3200000, pct: 0.6, mejor: null},
+      {nombre: 'Capitalización (+) o descapitalización (−) de mercadería', clave: 'retCapital', tipo: '$', valor: -300000, pct: null, mejor: null},
+      {nombre: 'ROI de las compras del mes (ganancia ÷ invertido)', clave: 'retRoi', tipo: '%', valor: 0.2, pct: -0.11, mejor: false}]}; };
+  DATOS.resumen_mes_pdf = p => { pidioPdf = p.mes; return {base64: 'JVBERi0xLjQK', nombre: 'Resumen noviembre 2026.pdf'}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    const card = page.locator('#rvroi');
+    await card.waitFor();
+    const t = await card.innerText();
+    assert.match(t, /Mercadería comprada y vendida\s*75%/i); assert.match(t, /75%\s*vendiste \$ 2\.000\.000 \(a costo\) · compraste \$ 1\.500\.000\s*te descapitalizaste \$ 500\.000\s*mes pasado repusiste 120%\s*▼ 37,5%/);
+    assert.match(t, /ROI y capital recuperado/i);
+    assert.match(t, /62%/); assert.match(t, /ROI 20,7% · mes pasado 20%/); assert.match(t, /noviembre 2026 completo: compraste \$ 3\.200\.000 · volvió \$ 2\.900\.000 · ROI 25%/);
+    await page.selectOption('#rmmes', '2026-11').catch(() => {});
+    await page.evaluate(() => { $('rmmes').innerHTML += '<option value="2026-11">noviembre 2026</option>'; $('rmmes').value = '2026-11'; });
+    await page.click('#rmver');
+    await page.locator('#rmres', {hasText: 'Mercadería y ROI de las compras'}).waitFor();
+    const r = await page.locator('#rmres').innerText();
+    assert.equal(pidioMes, '2026-11');
+    assert.match(r, /ROI de las compras del mes \(ganancia ÷ invertido\)\s*20% \(-11%\)/);
+    assert.match(r, /El margen alcanzó para no perder plata/);
+    assert.match(r, /Capitalización \(\+\) o descapitalización \(−\) de mercadería\s*-\$ 300\.000/);
+    await page.click('#rmpdf');
+    await page.waitForFunction(() => window.ULT_PDF || document.querySelector('#pdfbarra'));
+    assert.equal(pidioPdf, '2026-11');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.resumen = antesR; delete DATOS.resumen_mes; delete DATOS.resumen_mes_pdf; await ctx.close(); }
+  // app de consultas: ve el ROI en Ventas (no ve los resúmenes de cada mes)
+  DATOS.resumen = Object.assign({}, antesR, {retornoCompras: rc});
+  const c2 = await abrir({consulta: true, ruta: '?consulta'});
+  try {
+    await c2.page.locator('#rvroi').waitFor({state: 'attached'});
+    assert.match(await c2.page.locator('#rvroi').innerText(), /ROI 20,7%/);
+    assert.equal(await c2.page.locator('#rmcard').isVisible(), false);
+  } finally { DATOS.resumen = antesR; await c2.ctx.close(); }
+});
+
+test('v285: Inicio: la tarjeta de mercadería (repusiste lo vendido o te descapitalizaste) llena el hueco de Cómo viene el mes', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {retornoCompras: {hasta: '2026-12-06', actual: {invertido: 2400000, volvio: 900000, ganancia: 300000, pct: 37.5, vendidoCosto: 2000000},
+    anterior: {invertido: 900000, volvio: 600000, ganancia: 200000, pct: 66.7, vendidoCosto: 1000000}, promedio: null, meses: 1}});
+  const {ctx, page, errores} = await abrir();
+  try {
+    const card = page.locator('.ikp .card', {hasText: 'Mercadería: repusiste'});
+    await card.waitFor();
+    const t = await card.innerText();
+    assert.match(t, /120%/); assert.match(t, /vendiste \$ 2\.000\.000 \(a costo\) · compraste \$ 2\.400\.000/); assert.match(t, /capitalizaste \$ 400\.000/);
+    assert.match(t, /mes pasado repusiste 90%\s*▲ 33,3%/);
+    assert.equal((await page.locator('.ikp .card').count()) % 2, 0, 'sin hueco');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; await ctx.close(); }
+});
