@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=280;
+var APP_V=281;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1180,6 +1180,14 @@ function iniKpis(){
   h+=tile('Facturación a hoy',pesos(vA||M.fact),(vP>0||M.prevMismaAltura>0)?'mes pasado '+pesos(vP||M.prevMismaAltura)+flecha(vA||M.fact,vP||M.prevMismaAltura):'sin datos del mes pasado');
   h+=tile('Proyección del mes',pesos(M.proyeccion),(prevTotal?'mes pasado '+pesos(prevTotal)+flecha(M.proyeccion,prevTotal):'')+(minimo>0?(prevTotal?'<br>':'')+'<span class="'+(M.proyeccion>=minimo?'pos':'neg')+'">'+Math.round(M.proyeccion/minimo*100)+'% del mínimo</span>':''));
   h+=tile('Margen del mes',mm.margen!=null?pct(mm.margen):'-',(mm.anterior!=null?'mes pasado '+pct(mm.anterior)+flecha(mm.margen,mm.anterior):'')+(mm.minimo?(mm.anterior!=null?'<br>':'')+'<span class="'+(mm.margen>=mm.minimo?'pos':'neg')+'">mínimo '+pct(mm.minimo)+'</span>':''));
+  // v281 (ECHU 8.26): retorno de las compras del mes (de lo comprado, cuánto volvió ya en ventas), contra el mes pasado a la misma altura.
+  var rc=INI&&INI.retornoCompras;
+  if(rc&&rc.actual){var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
+    h+=tile('Retorno de las compras',A.pct!=null?String(A.pct).replace('.',',')+'%':'-',
+      (A.invertido>0?'compraste '+pesos(A.invertido)+' · volvió '+pesos(A.volvio)+'<br>':'sin compras en los movimientos<br>')+
+      (P&&P.pct!=null?'mes pasado '+String(P.pct).replace('.',',')+'%'+(A.pct!=null?flecha(A.pct,P.pct):''):'sin datos del mes pasado')+
+      (rc.promedio!=null&&rc.meses>1?'<br>promedio '+rc.meses+' meses '+String(rc.promedio).replace('.',',')+'%':'')+
+      '<br><span class="rk">movimientos al '+esc(f)+'</span>','pedido');}
   h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
   return h+'</div>';
 }
