@@ -2991,3 +2991,40 @@ test('v274 (ECHU 8.20): el margen en Armar pedido y Lo pedido; priorizar por mar
     assert.deepEqual(errores, []);
   } finally { delete DATOS.armar_proveedor; delete DATOS.pedidos_armar_lista; await ctx.close(); }
 });
+
+test('v275 (ECHU 8.21): Inicio: Pedir lista por WhatsApp (carga el número si falta, no repite sin preguntar, estados)', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [
+    {nivel: 'amarillo', ir: 'listasviejas', titulo: '3 proveedores con la lista vencida', detalle: '…', lista: [
+      {proveedor: 'EMYFA', vencio: '07/12/2026', vigencia: 'SEMANAL', whatsapp: ''},
+      {proveedor: 'DOAN', vencio: '07/12/2026', vigencia: 'SEMANAL', whatsapp: '11 2345-6789', pedido: {estado: 'ENVIADO', creado: '2026-12-11 01:00:00', fin: '2026-12-11 01:01:10', captura: 'https://drive.example/x'}},
+      {proveedor: 'PIRINEO', vencio: '01/09/2026', vigencia: 'MENSUAL', whatsapp: '351 234-5678', pedido: {estado: 'ERROR', creado: '2026-12-10 10:00:00', detalle: 'El número no tiene WhatsApp'}}]}]});
+  const pedidos = [];
+  DATOS.lista_pedir = p => { const d = JSON.parse(p.datos); pedidos.push(d);
+    if (d.proveedor === 'DOAN' && !d.forzar) return {repetido: true, proveedor: 'DOAN', pedido: {estado: 'ENVIADO', creado: '2026-12-11 01:00:00'}};
+    return {proveedor: d.proveedor, agenteVivo: d.proveedor !== 'PIRINEO', pedido: {estado: 'PENDIENTE', creado: '2026-12-11 02:30:00'}}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-lvpedir="EMYFA"]').waitFor();
+    let t = await page.locator('[data-lvrow="DOAN"]').innerText();
+    assert.match(t, /✓ Pedida por WhatsApp el 11\/12 01:01/); assert.match(t, /ver captura/); assert.match(t, /Pedir de nuevo/);
+    assert.match(await page.locator('[data-lvrow="PIRINEO"]').innerText(), /No se pudo mandar: El número no tiene WhatsApp/);
+    // EMYFA sin WhatsApp: pide el número antes de mandar
+    await page.click('[data-lvpedir="EMYFA"]');
+    assert.equal(pedidos.length, 0);
+    await page.fill('[data-lvrow="EMYFA"] [data-lvtelin]', '11 5555-4444');
+    await page.click('[data-lvrow="EMYFA"] [data-lvwspok]');
+    await page.waitForFunction(() => /la manda el Agente Echulito/.test(document.querySelector('[data-lvrow="EMYFA"]').innerText));
+    assert.deepEqual(pedidos[0], {proveedor: 'EMYFA', whatsapp: '11 5555-4444', forzar: false});
+    assert.equal(await page.locator('[data-lvrow="EMYFA"] [data-lvwsp]').isVisible(), false);
+    // DOAN ya pedida hoy: pregunta antes de mandar otra vez
+    page.once('dialog', d => d.accept());
+    await page.click('[data-lvpedir="DOAN"]');
+    await page.waitForFunction(() => /la manda el Agente/.test(document.querySelector('[data-lvrow="DOAN"]').innerText));
+    assert.deepEqual(pedidos.slice(1).map(x => [x.proveedor, x.forzar]), [['DOAN', false], ['DOAN', true]]);
+    // agente desconectado: lo avisa
+    await page.click('[data-lvpedir="PIRINEO"]');
+    await page.waitForFunction(() => /no está conectado/.test(document.querySelector('[data-lvrow="PIRINEO"]').innerText));
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.lista_pedir; await ctx.close(); }
+});

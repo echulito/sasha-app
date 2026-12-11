@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=274;
+var APP_V=275;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -676,7 +676,7 @@ function postECHU(cuerpoObj,ms){
 var ESCRITURAS={guardar_propuesta:'Guardado',borrar_propuesta:'Borrado',marcar_pedido:'Guardado',marcar_cargado:'Guardado',marcar_pedido_grupo:'Guardado',
   guardar_pedido:'Guardado',borrar_pedido:'Borrado',limpieza_config_guardar:'Guardado',limpieza_sync:'Guardado',conta_config_guardar:'Guardado',
   conta_proveedor:'Guardado',act_prog:'Guardado',conta_borrar:'Borrado',sue_empleado:'Guardado',sue_borrar_liq:'Borrado',actualizar_echu:'Pedido',
-  limpieza_importar:'Guardado',limpieza_emitir:'Guardado',gastos_guardar:'Guardado',pago_registrar:'Guardado',sue_liquidar:'Guardado',sue_config:'Guardado',conta_guardar:'Guardado',sue_doc_subir:'Guardado',sue_monotributo:'Guardado',sue_adelanto:'Guardado',sue_adelanto_borrar:'Borrado',lista_subir:'Guardado',sue_pago_comp:'Guardado',pedidos_armar:'Guardado',pedidos_editar:'Guardado',contador_subir:'Guardado',contador_enviar:'Mandado'};
+  limpieza_importar:'Guardado',limpieza_emitir:'Guardado',gastos_guardar:'Guardado',pago_registrar:'Guardado',sue_liquidar:'Guardado',sue_config:'Guardado',conta_guardar:'Guardado',sue_doc_subir:'Guardado',sue_monotributo:'Guardado',sue_adelanto:'Guardado',sue_adelanto_borrar:'Borrado',lista_subir:'Guardado',lista_pedir:'Pedido',sue_pago_comp:'Guardado',pedidos_armar:'Guardado',pedidos_editar:'Guardado',contador_subir:'Guardado',contador_enviar:'Mandado'};
 // Cargas que muestran "Llegó completo" arriba (no las que corren solas de fondo).
 var CARGAS_AVISO={resumen:1,producto:1,oportunidades:1,sugerencias:1,ranking:1,propuestas:1,conta_mes:1,sue_datos:1,gastos_datos:1,limpieza_recibos:1,candidatos_pedido:1,candidatos_gama:1};
 function api(accion,params,intento){
@@ -887,8 +887,12 @@ function iniBoton(a){
   // v269 (ECHU 8.13, punto 9): los precios que cambiaron en el reporte de productos (también los hechos a mano).
   if(a.ir==='repcambios')return '<button class="btn" data-reppdf="'+esc(a.fecha||'')+'">Bajar PDF de cambios de precios</button><button class="btn sec" data-repvisto="'+esc(a.fecha||'')+'">Ya lo vi</button><div class="note oculto" data-repmsg></div>';
   // v269 (punto 10): proveedores con la lista vencida: subir la nueva desde acá (va a su carpeta de Drive).
-  if(a.ir==='listasviejas')return (a.lista||[]).map(function(x){return '<div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk">venció el '+esc(x.vencio||'')+' · '+esc(String(x.vigencia||'').toLowerCase())+'</span></span>'+
-    '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">Subir lista<input type="file" class="oculto" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.ods,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-lvsubir="'+esc(x.proveedor)+'"></label></div>'}).join('')+'<div class="note oculto" data-lvmsg></div>';
+  // v275 (ECHU 8.21): Pedir lista: la manda el Agente Echulito desde el WhatsApp de la empresa.
+  if(a.ir==='listasviejas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk">venció el '+esc(x.vencio||'')+' · '+esc(String(x.vigencia||'').toLowerCase())+'</span>'+
+    '<br><span class="rk" data-lvest>'+lvEstado(x.pedido)+'</span></span>'+
+    '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="'+esc(x.whatsapp||'')+'">'+(x.pedido&&x.pedido.estado!=='ERROR'?'Pedir de nuevo':'Pedir lista')+'</button>'+
+    '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">Subir lista<input type="file" class="oculto" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.ods,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-lvsubir="'+esc(x.proveedor)+'"></label></span></div>'+
+    '<div class="oculto" data-lvwsp style="margin:0 0 8px"><div class="rk">WhatsApp del vendedor de '+esc(x.proveedor)+' (con característica)</div><div style="display:flex;gap:6px;margin-top:4px"><input type="tel" inputmode="tel" placeholder="ej. 11 2345-6789" value="'+esc(x.whatsapp||'')+'" data-lvtelin><button class="btn" style="margin:0;white-space:nowrap" data-lvwspok>Guardar y pedir</button></div></div></div>'}).join('')+'<div class="note oculto" data-lvmsg></div>';
   // v269 (punto 4): terminado el mes, el resumen de cajeras para imprimir o mandar por WhatsApp.
   if(a.ir==='cajresumen')return '<button class="btn" data-cajres="'+esc(a.mes||'')+'">Ver resumen de cajeras</button><button class="btn sec" data-cajresvisto="'+esc(a.mes||'')+'">Ya lo vi</button>';
   var t={caja:['Resolver',''],pagos:['Ver pagos','sec'],pedido:['Armar pedido','sec'],tareas:['Ver tareas','sec'],costos:['Cambiar precios',''],gastos:['Ver y aprobar',''],listas:['Actualizar ECHU','']}[a.ir]||['Ver','sec'];
@@ -949,6 +953,30 @@ function pintarInicio(){
   el.querySelectorAll('[data-cajres]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniCajResumen(b.dataset.cajres)}});
   el.querySelectorAll('[data-cajresvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('cajresumen_visto',{mes:b.dataset.cajresvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-lvsubir]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){iniSubirLista(inp)}});
+  el.querySelectorAll('[data-lvpedir]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var row=b.closest('[data-lvrow]'),box=row.querySelector('[data-lvwsp]');
+    if(!b.dataset.lvtel){box.classList.remove('oculto');var i=box.querySelector('[data-lvtelin]');if(i)i.focus();return}
+    lvPedir(row,b.dataset.lvpedir,'',false)}});
+  el.querySelectorAll('[data-lvwspok]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var row=b.closest('[data-lvrow]'),t=row.querySelector('[data-lvtelin]').value.trim();
+    if(!t){alert('Poné el WhatsApp del vendedor.');return}lvPedir(row,row.dataset.lvrow,t,false)}});
+  el.querySelectorAll('[data-lvtelin]').forEach(function(i){i.onclick=function(ev){ev.stopPropagation()}});
+}
+// v275 (ECHU 8.21): estado del pedido de lista por WhatsApp.
+function lvFecha(t){var m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t||''));return m?m[3]+'/'+m[2]+' '+m[4]+':'+m[5]:''}
+function lvEstado(o){if(!o)return '';var cap=o.captura?' · <a href="'+esc(o.captura)+'" target="_blank" rel="noopener">ver captura</a>':'';
+  if(o.estado==='PENDIENTE'||o.estado==='TOMADO')return '<span class="warn">Pedida el '+esc(lvFecha(o.creado))+' · la manda el Agente Echulito por WhatsApp</span>';
+  if(o.estado==='ENVIADO')return '<span class="pos">✓ Pedida por WhatsApp el '+esc(lvFecha(o.fin||o.creado))+'</span>'+cap;
+  if(o.estado==='SIN_CONFIRMAR')return '<span class="warn">Mandada el '+esc(lvFecha(o.fin||o.creado))+', sin poder confirmarlo en pantalla</span>'+cap;
+  return '<span class="neg">No se pudo mandar'+(o.detalle?': '+esc(o.detalle):'')+'</span>'+cap}
+function lvPedir(row,prov,tel,forzar){
+  var b=row.querySelector('[data-lvpedir]'),est=row.querySelector('[data-lvest]'),box=row.querySelector('[data-lvwsp]'),ok=row.querySelector('[data-lvwspok]');
+  if(b)b.disabled=true;if(ok)ok.disabled=true;
+  var fin=function(){if(b)b.disabled=false;if(ok)ok.disabled=false};
+  api('lista_pedir',{datos:JSON.stringify({proveedor:prov,whatsapp:tel,forzar:!!forzar})}).then(function(r){fin();
+    if(r.faltaWhatsapp){box.classList.remove('oculto');return}
+    if(r.repetido){if(confirm('A '+r.proveedor+' ya se le pidió la lista el '+lvFecha(r.pedido.creado)+'. ¿Mandarle el mensaje otra vez?'))lvPedir(row,prov,tel,true);return}
+    box.classList.add('oculto');if(tel&&b)b.dataset.lvtel=tel;if(b)b.textContent='Pedir de nuevo';
+    if(est)est.innerHTML=lvEstado(r.pedido)+(r.agenteVivo?'':' <span class="neg">· el Agente Echulito no está conectado: sale cuando se conecte</span>');
+  }).catch(function(e){fin();if(est)est.innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
 }
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
