@@ -3291,3 +3291,32 @@ test('v288 (ECHU 8.32): lo que entró este mes pero es de facturas del mes anter
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
 });
+
+test('v289 (ECHU 8.33): Inicio: falta cargar una factura de compra; se le saca foto y se lee y se guarda sola', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'amarillo', ir: 'faltafacturas', titulo: 'Faltan cargar 2 facturas de compra · $ 413.862 con IVA',
+    detalle: 'Entró mercadería a Civil y en Contabilidad no está su factura (o falta una parte). Sacale foto: se lee y se guarda sola.', lista: [
+      {numero: '00006146', dia: '2026-12-01', proveedor: 'DAI NIPPON', neto: 1086145.11, conIva: 1314236, cargado: 870049.53, falta: 216095.58, faltaConIva: 261476,
+        facturas: [{fecha: '2026-11-30', numero: '0022-00013954', neto: 45087.7}, {}, {}, {}], faltaria: ['0022-00013956']},
+      {numero: '00006145', dia: '2026-12-01', proveedor: 'COMPRA BEAUTY (DOAN MAYORISTA)', neto: 125939.11, conIva: 152386, cargado: 0, falta: 125939.11, faltaConIva: 152386, facturas: [], faltaria: []}]}]});
+  let leida = null, guardada = null;
+  DATOS.conta_leer = p => { leida = p; return {ok: true, tipo: 'factura', letra: 'A', pv: '0022', numero: '00013956', fecha: '2026-11-30', cuit: '30644206463', nombre: 'DAI NIPPON',
+    neto: {'21': 216095.58}, iva: {'21': 45380.07}, total: 261475.65, dudas: []}; };
+  DATOS.conta_guardar = p => { guardada = JSON.parse(p.datos); return {comprobante: Object.assign({}, guardada, {id: 'N9', estado: 'ok'})}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-desp="faltafacturas"]');
+    const fila = page.locator('[data-lvrow="00006146"]');
+    const t = await fila.innerText();
+    assert.match(t, /DAI NIPPON · compra N° 6146 de Civil, entró el 01\/12/);
+    assert.match(t, /neto \$ 1\.086\.145 \(\$ 1\.314\.236 con IVA\) · ya cargado \$ 870\.050 \(4 facturas\)/);
+    assert.match(t, /Falta \$ 216\.096 \+ IVA = \$ 261\.476 · ¿será la 0022-00013956\?/);
+    assert.match(await page.locator('[data-lvrow="00006145"]').innerText(), /no hay ninguna factura cargada/);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await fila.locator('[data-fffoto]').first().setInputFiles({name: 'factura.png', mimeType: 'image/png', buffer: png});
+    await page.waitForFunction(() => /Cargada: factura A 0022-00013956 del 30\/11\/2026/.test(document.querySelector('[data-lvrow="00006146"] [data-ffmsg]').innerText));
+    assert.equal(leida.tipo, 'factura'); assert.match(leida.imagen, /^data:image\/jpeg;base64,/);
+    assert.equal(guardada.lado, 'compra'); assert.equal(guardada.emisorCuit, '30644206463'); assert.equal(guardada.pv, '0022'); assert.equal(guardada.numero, '00013956'); assert.equal(guardada.periodo, '2026-11');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.conta_leer; delete DATOS.conta_guardar; await ctx.close(); }
+});
