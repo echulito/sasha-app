@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=279;
+var APP_V=280;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -888,6 +888,9 @@ function iniBoton(a){
   if(a.ir==='repcambios')return '<button class="btn" data-reppdf="'+esc(a.fecha||'')+'">Bajar PDF de cambios de precios</button><button class="btn sec" data-repvisto="'+esc(a.fecha||'')+'">Ya lo vi</button><div class="note oculto" data-repmsg></div>';
   // v269 (punto 10): proveedores con la lista vencida: subir la nueva desde acá (va a su carpeta de Drive).
   // v275 (ECHU 8.21): Pedir lista: la manda el Agente Echulito desde el WhatsApp de la empresa.
+  // v280 (ECHU 8.25): compras con oferta que llegaron y no están activadas en Civil.
+  if(a.ir==='ofertasactivar')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.codigo)+'" class="rowb" style="display:block"><b>'+esc(x.codigo)+'</b> · '+esc(x.producto)+
+    '<br><span class="rk">'+(x.motivo==='OTRO_PCT'?'<b class="neg">En el sistema está con '+String(x.enSistema).replace('.',',')+'%</b>: cambiala a ':'<b class="neg">Activar en el sistema</b>: ')+esc(x.oferta)+(x.llego?' · llegó el '+esc(String(x.llego).split('-').reverse().slice(0,2).join('/')):'')+'</span></div>'}).join('');
   if(a.ir==='listaspedidas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk" data-lvest>'+lvEstado(x)+'</span></span>'+
     (x.estado==='ERROR'?'<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="1">Pedir de nuevo</button>':'')+'</div></div>'}).join('');
   if(a.ir==='listasviejas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk">venció el '+esc(x.vencio||'')+' · '+esc(String(x.vigencia||'').toLowerCase())+'</span>'+
@@ -919,7 +922,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'?'%':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       // v279: toda lista del Inicio queda cerrada (se abre con "Ver los N"); el detalle no repite los nombres.

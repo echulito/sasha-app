@@ -3138,3 +3138,20 @@ test('v279: Inicio: toda lista arranca cerrada, el detalle no repite los nombres
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
 });
+
+test('v280 (ECHU 8.25): Inicio: ofertas para cargar en el sistema (código interno y la oferta), lista cerrada', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'rojo', ir: 'ofertasactivar', titulo: '2 ofertas para cargar en el sistema',
+    detalle: 'Entró la mercadería con oferta y no está activada en Civil (último listado de ofertas: 10/12 23:40). Cargala en el sistema y activá la oferta.',
+    lista: [{proveedor: '22817 · DOVE', codigo: '22817', producto: 'DOVE JABON ORIGINAL X 90 X 3U', oferta: '20% → paga $ 10.400 (lista $ 13.000)', motivo: 'NO_ESTA', llego: '2026-11-17'},
+      {proveedor: '200 · OTRO', codigo: '200', producto: 'OTRO', oferta: '20% → paga $ 800 (lista $ 1.000)', motivo: 'OTRO_PCT', enSistema: 10, llego: '2026-11-18'}]}]});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-desp="ofertasactivar"]').waitFor();
+    assert.equal(await page.locator('[data-lvrow="22817"]').isVisible(), false);
+    await page.click('[data-desp="ofertasactivar"]');
+    assert.match(await page.locator('[data-lvrow="22817"]').innerText(), /22817 · DOVE JABON ORIGINAL X 90 X 3U\s*Activar en el sistema: 20% → paga \$ 10\.400 \(lista \$ 13\.000\) · llegó el 17\/11/);
+    assert.match(await page.locator('[data-lvrow="200"]').innerText(), /En el sistema está con 10%: cambiala a 20%/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; await ctx.close(); }
+});
