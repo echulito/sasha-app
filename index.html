@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=287;
+var APP_V=288;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1945,22 +1945,28 @@ function retornoTxt(rc,largo){
   if(!rc||!rc.actual)return null;
   var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
   var roi=function(x){return x&&x.invertido>0&&x.ganancia!=null?Math.round(x.ganancia/x.invertido*1000)/10:null},rA=roi(A),rP=roi(P);
-  var fila=function(t,x,r,cmp){return '<div class="cmpf"><b>'+t+'</b><br>'+(x&&x.invertido>0?'compraste '+pesos(x.invertido)+' · volvió '+pesos(x.volvio)+'<br>recuperado '+pctTxt(x.pct)+' · ROI '+pctTxt(r)+(cmp||''):'sin compras')+'</div>'};
-  var sub=fila('Este mes ('+rangoTxt(rc.desde||String(rc.hasta).slice(0,8)+'01',rc.hasta)+')',A,rA)+
+  // v288 (ECHU 8.32): lo que entró este mes pero es de facturas del mes pasado, con la constancia, y la compra real del mes.
+  var dA=function(da,x){if(!da||!(da.total>0)||!x)return '';return '<br><span class="warn">de eso '+pesos(da.total)+' es de facturas del mes anterior: '+da.items.map(function(i){
+      return esc(i.proveedor)+' (entró el '+i.dia.slice(8,10)+'/'+i.dia.slice(5,7)+', facturas del '+i.facturas.map(function(f){return f.fecha.slice(8,10)+'/'+f.fecha.slice(5,7)}).filter(function(v,k,a){return a.indexOf(v)===k}).join(', ')+')'}).join(', ')+
+    '</span><br><b>compra real del mes '+pesos(x.invertido-da.total)+'</b>'};
+  var DA=rc.delAnterior||{};
+  var fila=function(t,x,r,cmp,da){return '<div class="cmpf"><b>'+t+'</b><br>'+(x&&x.invertido>0?'entró al stock '+pesos(x.invertido)+dA(da,x)+'<br>volvió '+pesos(x.volvio)+' · recuperado '+pctTxt(x.pct)+' · ROI '+pctTxt(r)+(cmp||''):'sin compras')+'</div>'};
+  var sub=fila('Este mes ('+rangoTxt(rc.desde||String(rc.hasta).slice(0,8)+'01',rc.hasta)+')',A,rA,'',DA.actual)+
     (P?fila('Mes pasado ('+rangoTxt(rc.desdeAnt||String(P.hasta).slice(0,8)+'01',P.hasta)+')',P,rP,
-      (A.pct!=null&&P.pct!=null?'<br>recuperado '+flechaPts(A.pct/100,P.pct/100)+(rA!=null&&rP!=null?' · ROI '+flechaPts(rA/100,rP/100):''):'')):'<div class="cmpf">mes pasado: sin datos</div>');
+      (A.pct!=null&&P.pct!=null?'<br>recuperado '+flechaPts(A.pct/100,P.pct/100)+(rA!=null&&rP!=null?' · ROI '+flechaPts(rA/100,rP/100):''):''),DA.anterior):'<div class="cmpf">mes pasado: sin datos</div>');
   if(rc.mesPasadoCompleto){var M=rc.mesPasadoCompleto;sub+='<div class="cmpf"><b>'+esc(mesLargo(M.mes))+' completo</b> (todo lo comprado ese mes, vendido hasta hoy)<br>compraste '+pesos(M.invertido)+' · volvió '+pesos(M.volvio)+' · ROI '+pctTxt(M.roi*100)+'</div>'}
   if(largo&&rc.masEntro&&rc.masEntro.length)sub+='<div class="cmpf"><b>Lo que más entró al stock este mes</b><br>'+rc.masEntro.map(function(x){return esc(x.proveedor)+' '+pesos(x.monto)+' ('+x.dias.map(function(d){return d.slice(8,10)+'/'+d.slice(5,7)}).join(', ')+')'}).join('<br>')+'</div>';
   if(largo&&rc.conta)sub+='<div class="cmpf"><b>Facturas y remitos de compra cargados</b> (Contabilidad, mismos días)<br>este mes '+pesos(rc.conta.actual)+' · mes pasado '+pesos(rc.conta.anterior)+'</div>';
-  sub+='<span class="rk">compraste = lo que entró al stock en Civil esos días, al costo del sistema · datos al '+esc(f)+(A.sinCosto?' · '+A.sinCosto+(A.sinCosto===1?' producto sin costo no cuenta':' productos sin costo no cuentan'):'')+'</span>';
+  sub+='<span class="rk">entró al stock = lo que se cargó en Civil esos días, al costo del sistema · datos al '+esc(f)+(A.sinCosto?' · '+A.sinCosto+(A.sinCosto===1?' producto sin costo no cuenta':' productos sin costo no cuentan'):'')+'</span>';
   return {big:A.pct!=null?pctTxt(A.pct):'-',sub:sub}}
 // v285/v287: mercadería vendida (a su costo) contra la comprada, este mes y el mes pasado (mismos días).
 function mercaderiaTxt(rc){
   if(!rc||!rc.actual||!(rc.actual.vendidoCosto>0))return null;
-  var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
+  var A=Object.assign({},rc.actual),P=rc.anterior?Object.assign({},rc.anterior):null,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/'),DA=rc.delAnterior||{};
+  if(DA.actual&&DA.actual.total>0)A.real=A.invertido-DA.actual.total;if(P&&DA.anterior&&DA.anterior.total>0)P.real=P.invertido-DA.anterior.total;
   var rp=function(x){return x&&x.vendidoCosto>0?Math.round(x.invertido/x.vendidoCosto*1000)/10:null},rA=rp(A),rP=rp(P);
   var fila=function(t,x,r,cmp){if(!x||!(x.vendidoCosto>0))return '<div class="cmpf"><b>'+t+'</b><br>sin datos</div>';var cap=x.invertido-x.vendidoCosto;
-    return '<div class="cmpf"><b>'+t+'</b><br>vendiste '+pesos(x.vendidoCosto)+' · compraste '+pesos(x.invertido)+'<br>repusiste '+pctTxt(r)+' · '+(cap>=0?'<b class="pos">capitalizaste '+pesos(cap)+'</b>':'<b class="neg">te descapitalizaste '+pesos(-cap)+'</b>')+(cmp||'')+'</div>'};
+    return '<div class="cmpf"><b>'+t+'</b><br>vendiste '+pesos(x.vendidoCosto)+' · entró '+pesos(x.invertido)+(x.real!=null?' (compra real del mes '+pesos(x.real)+')':'')+'<br>repusiste '+pctTxt(r)+' · '+(cap>=0?'<b class="pos">capitalizaste '+pesos(cap)+'</b>':'<b class="neg">te descapitalizaste '+pesos(-cap)+'</b>')+(cmp||'')+'</div>'};
   return {big:pctTxt(rA),
     sub:fila('Este mes ('+rangoTxt(rc.desde||String(rc.hasta).slice(0,8)+'01',rc.hasta)+')',A,rA)+
       (P?fila('Mes pasado ('+rangoTxt(rc.desdeAnt||String(P.hasta).slice(0,8)+'01',P.hasta)+')',P,rP,rA!=null&&rP!=null?'<br>repusiste '+flechaPts(rA/100,rP/100):''):'')+

@@ -3166,8 +3166,8 @@ test('v281 (ECHU 8.26): Inicio: retorno de las compras del mes contra el mes pas
     await card.waitFor();
     const t = await card.innerText();
     assert.match(t, /62%/);
-    assert.match(t, /Este mes \(1 al 06\/12\)\s*compraste \$ 1\.500\.000 · volvió \$ 930\.000\s*recuperado 62% · ROI 20,7%/);
-    assert.match(t, /Mes pasado \(1 al 06\/11\)\s*compraste \$ 1\.200\.000 · volvió \$ 660\.000\s*recuperado 55% · ROI 20%\s*recuperado ▲ 7,0 pts · ROI ▲ 0,7 pts/);
+    assert.match(t, /Este mes \(1 al 06\/12\)\s*entró al stock \$ 1\.500\.000\s*volvió \$ 930\.000 · recuperado 62% · ROI 20,7%/);
+    assert.match(t, /Mes pasado \(1 al 06\/11\)\s*entró al stock \$ 1\.200\.000\s*volvió \$ 660\.000 · recuperado 55% · ROI 20%\s*recuperado ▲ 7,0 pts · ROI ▲ 0,7 pts/);
     assert.match(t, /datos al 06\/12 · 2 productos sin costo no cuentan/);
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
@@ -3224,8 +3224,8 @@ test('v285 (ECHU 8.30): Ventas: capital recuperado y ROI (también con la app de
     await card.waitFor();
     const t = await card.innerText();
     assert.match(t, /Mercadería comprada y vendida\s*75%/i);
-    assert.match(t, /Este mes \(1 al 06\/12\)\s*vendiste \$ 2\.000\.000 · compraste \$ 1\.500\.000\s*repusiste 75% · te descapitalizaste \$ 500\.000/);
-    assert.match(t, /Mes pasado \(1 al 06\/11\)\s*vendiste \$ 1\.000\.000 · compraste \$ 1\.200\.000\s*repusiste 120% · capitalizaste \$ 200\.000\s*repusiste ▼ 45,0 pts/);
+    assert.match(t, /Este mes \(1 al 06\/12\)\s*vendiste \$ 2\.000\.000 · entró \$ 1\.500\.000\s*repusiste 75% · te descapitalizaste \$ 500\.000/);
+    assert.match(t, /Mes pasado \(1 al 06\/11\)\s*vendiste \$ 1\.000\.000 · entró \$ 1\.200\.000\s*repusiste 120% · capitalizaste \$ 200\.000\s*repusiste ▼ 45,0 pts/);
     assert.match(t, /Lo que más entró al stock este mes\s*DAI NIPPON \$ 1\.421\.841 \(01\/12\)/);
     assert.match(t, /Facturas y remitos de compra cargados \(Contabilidad, mismos días\)\s*este mes \$ 1\.820\.000 · mes pasado \$ 900\.000/);
     assert.match(t, /ROI y capital recuperado/i);
@@ -3263,12 +3263,31 @@ test('v285: Inicio: la tarjeta de mercadería (repusiste lo vendido o te descapi
     const card = page.locator('.ikp .card', {hasText: 'Mercadería: repusiste'});
     await card.waitFor();
     const t = await card.innerText();
-    assert.match(t, /120%/); assert.match(t, /Este mes \(1 al 06\/12\)\s*vendiste \$ 2\.000\.000 · compraste \$ 2\.400\.000\s*repusiste 120% · capitalizaste \$ 400\.000/);
+    assert.match(t, /120%/); assert.match(t, /Este mes \(1 al 06\/12\)\s*vendiste \$ 2\.000\.000 · entró \$ 2\.400\.000\s*repusiste 120% · capitalizaste \$ 400\.000/);
     assert.match(t, /Mes pasado \(1 al 06\/11\)[\s\S]*repusiste 90% · te descapitalizaste \$ 100\.000\s*repusiste ▲ 30,0 pts/);
     assert.equal((await page.locator('.ikp .card').count()) % 2, 0, 'sin hueco');
     const tit = await page.locator('.ikp .card').evaluateAll(l => l.map(c => c.innerText.split('\n')[0]));
     assert.equal(tit[tit.length - 1], 'Mercadería: repusiste', 'al lado del ticket promedio');
     assert.equal(tit[tit.length - 2], 'Ticket promedio');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; await ctx.close(); }
+});
+
+test('v288 (ECHU 8.32): lo que entró este mes pero es de facturas del mes anterior queda aclarado, con la compra real del mes', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {retornoCompras: {hasta: '2026-12-10', desde: '2026-12-01', desdeAnt: '2026-11-01',
+    actual: {invertido: 3225648, volvio: 1378614, ganancia: 484223, pct: 42.7, vendidoCosto: 5453241},
+    anterior: {hasta: '2026-11-10', invertido: 2421848, volvio: 390000, ganancia: 148000, pct: 16.1, vendidoCosto: 4750000},
+    delAnterior: {actual: {total: 1421841, items: [{proveedor: 'DAI NIPPON', dia: '2026-12-01', monto: 1421841, facturas: [{fecha: '2026-11-30', numero: '22-13957', total: 939463}, {fecha: '2026-11-30', numero: '22-13958', total: 25438}]}]},
+      anterior: {total: 0, items: []}}}});
+  const {ctx, page, errores} = await abrir();
+  try {
+    const card = page.locator('.ikp .card', {hasText: 'Capital recuperado'});
+    await card.waitFor();
+    const t = await card.innerText();
+    assert.match(t, /Este mes \(1 al 10\/12\)\s*entró al stock \$ 3\.225\.648\s*de eso \$ 1\.421\.841 es de facturas del mes anterior: DAI NIPPON \(entró el 01\/12, facturas del 30\/11\)\s*compra real del mes \$ 1\.803\.807/);
+    const m = await page.locator('.ikp .card', {hasText: 'Mercadería: repusiste'}).innerText();
+    assert.match(m, /entró \$ 3\.225\.648 \(compra real del mes \$ 1\.803\.807\)/);
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
 });
