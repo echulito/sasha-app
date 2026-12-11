@@ -3320,3 +3320,59 @@ test('v289 (ECHU 8.33): Inicio: falta cargar una factura de compra; se le saca f
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.conta_leer; delete DATOS.conta_guardar; await ctx.close(); }
 });
+
+test('v290 (ECHU 8.35): Inicio: facturas para cargar en Civil: se leen los renglones, se ve con qué proveedor va y se manda al agente', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 2 para cargar', detalle: 'Las facturas de compra que cargaste con foto.', lista: []}]});
+  const R = (n, codigo, unidades, desc, cod, prod, provSis, estado, avisos) => ({n, codigo, tipear: codigo, unidades, cant: unidades, bulto: 1, desc, cod, prod, provSis, estado, avisos: avisos || []});
+  const base = {proveedor: 'DAI NIPPON', fecha: '2026-12-10', civil: {prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038'},
+    familia: [{prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038', coinciden: 15}, {prov: 'DAI NIPPON', cod: '00864', coinciden: 3}], porCodigo: 'Proveedor', frenos: [], subtotal: 254291.71, flete: 6942.15};
+  const f65 = Object.assign({}, base, {id: 'C65', comp: 'F A 0022-00016465', estado: 'LISTA', estadoTxt: 'Lista para cargar', cambiar: 1, renglones: [
+    R(1, '120141701', 3, 'DOVE OleoSERUM BOND REPAIR 110 ml', '56126', 'DOVE OLEO INTENSE REPAIR X 110', 'COMPRA BEAUTY (DAI NIPPON)', 'OK'),
+    R(2, '180142001', 2, 'DOVE SERUM CORP.HIALURONICO 200 ml', '56320', 'DOVE SERUM COR HIALUR X 200', 'EMYFA', 'OTRO_PROV', ['En el sistema está con EMYFA (cód. 5636): hay que pasarlo a COMPRA BEAUTY (DAI NIPPON) antes de cargar.'])]});
+  const f66sin = {id: 'C66', comp: 'F A 0022-00016466', proveedor: 'DAI NIPPON', fecha: '2026-12-10', estado: 'SIN_LEER', estadoTxt: 'Sin leer', renglones: []};
+  const f66 = Object.assign({}, base, {id: 'C66', comp: 'F A 0022-00016466', estado: 'LISTA', estadoTxt: 'Lista para cargar', cambiar: 0, subtotal: 35206.49, flete: 0,
+    renglones: [Object.assign(R(1, '220142302', 12, 'AXE PREMIUM DES.AER.BLUE LAV 150 ml', '55619', 'AXE BODY DEO BLUE X 150', 'COMPRA BEAUTY (DAI NIPPON)', 'OK'), {cant: 1, bulto: 12})]});
+  let leidas = [], cargada = null;
+  DATOS.fciv_lista = () => ({lista: [f65, f66sin], pendientes: 2});
+  DATOS.fciv_leer = p => { leidas.push(p.id); return f66; };
+  DATOS.fciv_cargar = p => { cargada = p; return Object.assign({}, f65, {estado: 'EN_COLA', estadoTxt: 'En cola del agente'}); };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="C66"] [data-fcren]');   // la sin leer se lee sola
+    assert.deepEqual(leidas, ['C66']);
+    const t66 = await page.locator('[data-fcid="C66"]').innerText();
+    assert.match(t66, /DAI NIPPON · F A 0022-00016466 · 10\/12/);
+    assert.match(t66, /220142302 × 12 \(1 × 12\)/);
+    assert.match(t66, /→ 55619 AXE BODY DEO BLUE X 150/);
+    const t65 = await page.locator('[data-fcid="C65"]').innerText();
+    assert.match(t65, /Lista para cargar/);
+    assert.match(t65, /1 producto está con otro proveedor/);
+    assert.equal(await page.locator('[data-fcid="C65"] [data-fcprov]').inputValue(), 'COMPRA BEAUTY (DAI NIPPON)');
+    await page.click('[data-fcid="C65"] [data-fcren]');
+    assert.match(await page.locator('[data-fcid="C65"] [data-fcrenbox]').innerText(), /EMYFA/);
+    page.once('dialog', d => d.accept());
+    await page.click('[data-fcid="C65"] [data-fccargar]');
+    await page.waitForFunction(() => /En cola del agente/.test(document.querySelector('[data-fcid="C65"]') ? document.querySelector('[data-fcid="C65"]').innerText : ''));
+    assert.equal(cargada.id, 'C65'); assert.equal(cargada.forzar, '1');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_leer; delete DATOS.fciv_cargar; await ctx.close(); }
+});
+
+test('v290 (ECHU 8.35): la ficha muestra los dos costos cuando entraron dos facturas de proveedores distintos', async () => {
+  DATOS.producto = {codigo: '15521', producto: 'REXONA CLINICAL M CLASSIC X 58', precio: 14580, costo: 8700.12, costoSistema: 8700.12, margen: 0.4, stock: 7, ventaMensual: 6, ficha: {}, ventas: {ultimas: []}, bultos: [],
+    lotes: {lotes: [{prov: 'COMPRA BEAUTY (DAI NIPPON)', costo: 8700.12, u: 6, quedan: 3, comp: 'F A 0022-00016467'}, {prov: 'DOAN MAYORISTA', costo: 8143.9, u: 4, quedan: 4, comp: 'F A 0003-00001234'}],
+      texto: 'En el sistema va el más caro (COMPRA BEAUTY (DAI NIPPON)); cuando se terminen esas unidades, entra el costo más barato.'}};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => verProducto('15521'));
+    await page.locator('#flotes').waitFor();
+    const t = await page.locator('#flotes').innerText();
+    assert.match(t, /Tiene 2 costos/);
+    assert.match(t, /COMPRA BEAUTY \(DAI NIPPON\): \$ ?8\.700,12 · quedan 3 de 6 u\./);
+    assert.match(t, /DOAN MAYORISTA: \$ ?8\.143,90 · quedan 4 de 4 u\./);
+    assert.match(t, /va el más caro/);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.producto; await ctx.close(); }
+});

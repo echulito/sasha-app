@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=289;
+var APP_V=290;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -896,6 +896,8 @@ function iniBoton(a){
       '<br><b class="neg">Falta '+pesos(x.falta)+' + IVA = '+pesos(x.faltaConIva)+'</b>'+(x.faltaria&&x.faltaria.length?' · <span class="warn">¿será la '+x.faltaria.map(esc).join(' o la ')+'?</span>':'')+
       '<div class="btns" style="margin-top:6px"><label class="btn" style="margin:0;padding:6px 12px;font-size:13px">📷 Sacar foto<input type="file" accept="image/*" capture="environment" class="oculto" data-fffoto></label>'+
       '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">Adjuntar<input type="file" accept="image/*,application/pdf" class="oculto" data-fffoto></label></div><div class="note oculto" data-ffmsg></div></div>'}).join('');
+  // v290 (ECHU 8.35): facturas de compra para que el Agente Echulito las cargue en Civil.
+  if(a.ir==='fciv')return '<button class="btn" data-fciv="1">Ver facturas</button><div data-fcivbox></div>';
   // v280 (ECHU 8.25): compras con oferta que llegaron y no están activadas en Civil.
   if(a.ir==='ofertasactivar')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.codigo)+'" class="rowb" style="display:block"><b>'+esc(x.codigo)+'</b> · '+esc(x.producto)+
     '<br><span class="rk">'+(x.motivo==='OTRO_PCT'?'<b class="neg">En el sistema está con '+String(x.enSistema).replace('.',',')+'%</b>: cambiala a ':'<b class="neg">Activar en el sistema</b>: ')+esc(x.oferta)+(x.llego?' · llegó el '+esc(String(x.llego).split('-').reverse().slice(0,2).join('/')):'')+'</span></div>'}).join('');
@@ -930,7 +932,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'?'%':a.ir==='faltafacturas'?'▤':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'?'%':a.ir==='faltafacturas'?'▤':a.ir==='fciv'?'⇲':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       // v279: toda lista del Inicio queda cerrada (se abre con "Ver los N"); el detalle no repite los nombres.
@@ -974,6 +976,7 @@ function pintarInicio(){
   el.querySelectorAll('[data-cajresvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('cajresumen_visto',{mes:b.dataset.cajresvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-lvsubir]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){iniSubirLista(inp)}});
   el.querySelectorAll('[data-fffoto]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){ffCargar(inp)}});
+  el.querySelectorAll('[data-fciv]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();fcAbrir(b)}});
   el.querySelectorAll('[data-lvpedir]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var row=b.closest('[data-lvrow]'),box=row.querySelector('[data-lvwsp]');
     if(!b.dataset.lvtel){box.classList.remove('oculto');var i=box.querySelector('[data-lvtelin]');if(i)i.focus();return}
     lvPedir(row,b.dataset.lvpedir,'',false)}});
@@ -981,6 +984,72 @@ function pintarInicio(){
     if(!t){alert('Poné el WhatsApp del vendedor.');return}lvPedir(row,row.dataset.lvrow,t,false)}});
   el.querySelectorAll('[data-lvtelin]').forEach(function(i){i.onclick=function(ev){ev.stopPropagation()}});
 }
+// v290 (ECHU 8.35): FACTURAS PARA CARGAR EN CIVIL. La lista sale de ECHU (solapa FACTURAS PARA CIVIL): se leen los renglones de la
+// foto de Contabilidad, se elige con qué proveedor va en Civil y el agente la carga (y guarda e imprime el PDF).
+var FC_LISTA=[],FC_ABIERTAS={};
+function fcAbrir(b){var box=b.parentNode.querySelector('[data-fcivbox]');
+  if(b.dataset.ab==='1'){box.innerHTML='';b.dataset.ab='';b.textContent='Ver facturas';return}
+  b.dataset.ab='1';b.textContent='Ocultar facturas';box.innerHTML='<div class="cargando">Buscando las facturas…</div>';
+  cPost('fciv_lista',{}).then(function(d){FC_LISTA=d.lista||[];fcPintar(box);var sl=FC_LISTA.filter(function(f){return f.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
+    .catch(function(e){box.innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})}
+function fcEstIcono(e){return {OK:'<b class="pos">✓</b>',OTRO_PROV:'<b class="warn">⚠</b>',SIN_CODIGO:'<b class="warn">⚠</b>',SIN_IDENT:'<b class="neg">✗</b>',DUDOSO:'<b class="neg">?</b>'}[e]||''}
+function fcTarjeta(f){
+  var fe=f.fecha?String(f.fecha).slice(8,10)+'/'+String(f.fecha).slice(5,7):'',e=f.estado,h='';
+  var col={LISTA:'pos',CONTROLADA:'pos',YA_CARGADA:'pos',CARGADA:'pos',FRENADA:'neg',ERROR:'neg',DIFERENCIA:'neg'}[e]||'warn';
+  h+='<div data-lvrow="'+esc(f.id)+'" data-fcid="'+esc(f.id)+'" style="padding:10px 0;border-bottom:1px dashed #e3e6ea"><b>'+esc(f.proveedor)+'</b> · '+esc(f.comp)+(fe?' · '+fe:'')+
+    '<br><span class="'+col+'" style="font-weight:600">'+esc(f.estadoTxt)+'</span>'+(f.mov?' · movimiento '+esc(String(+f.mov)):'')+(f.motivo?'<br><span class="rk">'+esc(f.motivo)+'</span>':'');
+  if(e==='SIN_LEER'||e==='LEYENDO')return h+'<div class="btns" style="margin-top:6px"><button class="btn" data-fcleer>Leer los renglones</button></div><div class="note oculto" data-fcmsg></div></div>';
+  if(f.civil&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0){
+    h+='<div style="margin-top:6px"><span class="rk">En Civil va con</span> <select data-fcprov style="max-width:100%">'+(f.familia||[]).map(function(x){var v=x.prov;return '<option value="'+esc(v)+'"'+(f.civil.prov===v?' selected':'')+'>'+esc(v+(x.cod?' · '+x.cod:' · sin número de Civil')+(x.coinciden?' · '+x.coinciden+' precios iguales':''))+'</option>'}).join('')+'</select>'+
+      '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span></div>';
+  }
+  if((f.frenos||[]).length)h+='<div class="neg" style="margin-top:6px">Frenada: '+f.frenos.map(esc).join(' · ')+'</div>';
+  if(f.cambiar&&['LISTA','ERROR'].indexOf(e)>=0)h+='<div class="warn" style="margin-top:6px">'+f.cambiar+(f.cambiar===1?' producto está':' productos están')+' con otro proveedor o sin ese código en el sistema: Civil no los va a encontrar con el código de la factura.</div>';
+  var rs=f.renglones||[];
+  if(rs.length){var ab=!!FC_ABIERTAS[f.id];
+    h+='<button class="btn sec" style="margin-top:6px;padding:4px 10px;font-size:13px" data-fcren>'+(ab?'Ocultar renglones ▴':'Ver los '+rs.length+' renglones ▾')+'</button><div class="'+(ab?'':'oculto')+'" data-fcrenbox>'+
+      rs.map(function(r){return '<div class="rowb" style="display:block;padding:4px 0;border-bottom:1px solid #f0f2f4;font-size:13px">'+fcEstIcono(r.estado)+' <b>'+esc(r.tipear||r.codigo)+'</b> × '+esc(String(r.unidades))+
+        (r.bulto>1?' <span class="rk">('+esc(String(r.cant))+' × '+esc(String(r.bulto))+')</span>':'')+'<br><span class="rk">'+esc(r.desc)+'</span>'+(r.cod?'<br>→ '+esc(r.cod)+' '+esc(r.prod)+(r.provSis?' <span class="rk">('+esc(r.provSis)+')</span>':''):'')+
+        (r.avisos&&r.avisos.length?'<br><span class="'+(r.estado==='OK'?'rk':'warn')+'">'+r.avisos.map(esc).join(' ')+'</span>':'')+
+        (['SIN_IDENT','DUDOSO','OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+'</div>'}).join('')+'</div>'}
+  var bt='';
+  if(['LISTA','ERROR'].indexOf(e)>=0){
+    if(f.cambiar)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
+    bt+='<button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fccargar>'+(f.cambiar?'Ya los cambié: cargar en Civil':'Cargar en Civil')+'</button>';}
+  if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcdesc>Ya la cargué a mano</button>';
+  if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">PDF de Civil</a>';
+  if(f.resumenUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.resumenUrl)+'">Resumen para analizar</a>';
+  if(f.control&&(f.control.diferencias||[]).length)h+='<div class="neg" style="margin-top:6px">'+f.control.diferencias.map(esc).join('<br>')+'</div>';
+  if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
+  return h+'<div class="note oculto" data-fcmsg></div></div>'}
+function fcPintar(box){
+  if(!FC_LISTA.length){box.innerHTML='<div class="note">No hay facturas de compra para cargar en Civil.</div>';return}
+  box.innerHTML=FC_LISTA.map(fcTarjeta).join('');
+  box.querySelectorAll('[data-fcid]').forEach(function(row){var id=row.dataset.fcid,q=function(s){return row.querySelector(s)},msg=q('[data-fcmsg]');
+    var err=function(e){msg.classList.remove('oculto');msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>';row.querySelectorAll('button,select').forEach(function(x){x.disabled=false})};
+    var esperar=function(t){row.querySelectorAll('button,select').forEach(function(x){x.disabled=true});msg.classList.remove('oculto');msg.textContent=t};
+    var poner=function(f){FC_LISTA=FC_LISTA.map(function(x){return x.id===f.id?f:x});fcPintar(box)};
+    row.onclick=function(ev){ev.stopPropagation()};
+    if(q('[data-fcleer]'))q('[data-fcleer]').onclick=function(){fcLeer(box,id,'')};
+    if(q('[data-fcprov]'))q('[data-fcprov]').onchange=function(){esperar('Volviendo a cruzar con '+this.value+'…');cPost('fciv_leer',{id:id,prov:this.value}).then(poner).catch(err)};
+    if(q('[data-fcren]'))q('[data-fcren]').onclick=function(){FC_ABIERTAS[id]=!FC_ABIERTAS[id];fcPintar(box)};
+    row.querySelectorAll('[data-fccor]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fccor,r=(FC_LISTA.filter(function(x){return x.id===id})[0].renglones||[]).filter(function(x){return x.n===n})[0]||{};
+      var c=prompt('Código del renglón '+n+' (tal cual la factura):',r.codigo||'');if(c===null)return;var u=prompt('Unidades del renglón '+n+':',String(r.unidades||''));if(u===null)return;
+      esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:n,codigo:c.trim(),unidades:u.trim()}]})}).then(poner).catch(err)}});
+    if(q('[data-fccambiar]'))q('[data-fccambiar]').onclick=function(){esperar('Armando los cambios de proveedor…');
+      cPost('fciv_cambiar',{id:id}).then(function(d){poner(d.factura);alert(d.cambios+' cambio(s) de proveedor en TAREAS AGENTE ECHULITO: el agente los hace con la próxima orden de cambios de precios. Después tocá "Cargar en Civil".')}).catch(err)};
+    if(q('[data-fccargar]'))q('[data-fccargar]').onclick=function(){var f=FC_LISTA.filter(function(x){return x.id===id})[0];
+      if(f.cambiar&&!confirm('¿Ya pasaste esos '+f.cambiar+' productos a '+f.civil.prov+' en Civil? Si no, Civil no los va a encontrar y el agente va a frenar.'))return;
+      if(!f.cambiar&&!confirm('El Agente Echulito va a cargar en Civil la '+f.comp+' de '+f.civil.prov+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
+      esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:f.cambiar?'1':''}).then(function(x){poner(x);
+        api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c)c.innerHTML=iniAgente(d);iniAgenteSeguir()}).catch(function(){})}).catch(err)};
+    if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Sale de esta lista.'))return;
+      esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,descartar:true})}).then(poner).catch(err)};
+  })}
+function fcLeer(box,id,prov){var row=box.querySelector('[data-fcid="'+id+'"]');if(row){row.querySelectorAll('button').forEach(function(x){x.disabled=true});var m=row.querySelector('[data-fcmsg]');m.classList.remove('oculto');m.textContent='Leyendo los renglones de la foto (puede tardar un minuto)…'}
+  cPost('fciv_leer',{id:id,prov:prov||''}).then(function(f){FC_LISTA=FC_LISTA.map(function(x){return x.id===f.id?f:x});FC_ABIERTAS[f.id]=true;fcPintar(box);
+    var sl=FC_LISTA.filter(function(x){return x.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
+    .catch(function(e){var r=box.querySelector('[data-fcid="'+id+'"]');if(r){r.querySelectorAll('button').forEach(function(x){x.disabled=false});var m=r.querySelector('[data-fcmsg]');m.classList.remove('oculto');m.innerHTML='<span class="neg">'+esc(e.message)+'</span>'}})}
 // v289 (ECHU 8.33): la foto de la factura que falta: se achica, se lee (como en Contabilidad) y se guarda sin más pasos.
 function ffImagen(f){return new Promise(function(ok,mal){
   if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){if(f.size>9.5*1024*1024)return mal(new Error('El PDF es muy grande (hasta 9 MB).'));
@@ -2316,6 +2385,12 @@ function verProducto(c){
     if(cc&&cc.costo>0){cUso=cc.costo;origen='de la compra ('+esc(cc.proveedor||'otro proveedor')+')';
       aviso='<div class="eval ok" style="margin-top:8px">Comprado a <b>'+pesos2(cc.costo)+'</b>'+(cc.llego?' (llegó el '+esc(cc.llego)+')':'')+
         '. Hasta que se vendan esas '+$$(cc.entraron||0)+' u.'+(cc.quedan!=null?' (quedan '+$$(cc.quedan)+')':'')+' la ganancia se calcula con este costo, aunque en el sistema figure '+pesos(cs)+'.</div>';}
+    // v290 (ECHU 8.35): dos facturas de proveedores distintos con costos distintos: en el sistema va el más caro; se venden
+    // primero las caras y, cuando se terminan, entra el costo más barato.
+    var lt=p.lotes;
+    if(lt&&lt.lotes&&lt.lotes.length)aviso+='<div class="note" id="flotes" style="margin-top:8px"><b>Tiene '+lt.lotes.length+' costos</b> (entraron facturas de proveedores distintos):'+
+      lt.lotes.map(function(l){return '<br>· '+esc(l.prov)+': <b>'+pesos2(l.costo)+'</b> · quedan '+$$(l.quedan)+' de '+$$(l.u)+' u.'+(l.comp?' <span class="rk">('+esc(l.comp)+')</span>':'')}).join('')+
+      '<br>'+esc(lt.texto)+'</div>';
     // v232 (ECHU 7.38): con una oferta activa, la ganancia, el margen y la evaluación salen del precio CON la oferta
     // (el que paga el cliente); el margen sin la oferta queda como dato aparte.
     var conOf=p.oferta&&p.oferta.precio>0, pvM=conOf?p.oferta.precio:pv;
