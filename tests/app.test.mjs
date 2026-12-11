@@ -3260,6 +3260,9 @@ test('v285: Inicio: la tarjeta de mercadería (repusiste lo vendido o te descapi
     assert.match(t, /120%/); assert.match(t, /vendiste \$ 2\.000\.000 \(a costo\) · compraste \$ 2\.400\.000/); assert.match(t, /capitalizaste \$ 400\.000/);
     assert.match(t, /mes pasado repusiste 90%\s*▲ 33,3%/);
     assert.equal((await page.locator('.ikp .card').count()) % 2, 0, 'sin hueco');
+    const tit = await page.locator('.ikp .card').evaluateAll(l => l.map(c => c.innerText.split('\n')[0]));
+    assert.equal(tit[tit.length - 1], 'Mercadería: repusiste', 'al lado del ticket promedio');
+    assert.equal(tit[tit.length - 2], 'Ticket promedio');
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
 });

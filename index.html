@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=285;
+var APP_V=286;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1183,9 +1183,10 @@ function iniKpis(){
   // v281 (ECHU 8.26): retorno de las compras del mes (de lo comprado, cuánto volvió ya en ventas), contra el mes pasado a la misma altura.
   var rr=retornoTxt(INI&&INI.retornoCompras);
   if(rr)h+=tile('Capital recuperado',rr.big,rr.sub,'pedido');
+  h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
+  // v286: la mercadería (comprada contra vendida) va al lado del ticket promedio, en el hueco.
   var mt=mercaderiaTxt(INI&&INI.retornoCompras);
   if(mt)h+=tile('Mercadería: repusiste',mt.big,mt.sub,'pedido');
-  h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
   return h+'</div>';
 }
 // v249 (ECHU 7.59): el resumen del mes pasado como un aviso más (corto arriba; el desglose va en el PDF).
