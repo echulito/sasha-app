@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=275;
+var APP_V=276;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -888,6 +888,8 @@ function iniBoton(a){
   if(a.ir==='repcambios')return '<button class="btn" data-reppdf="'+esc(a.fecha||'')+'">Bajar PDF de cambios de precios</button><button class="btn sec" data-repvisto="'+esc(a.fecha||'')+'">Ya lo vi</button><div class="note oculto" data-repmsg></div>';
   // v269 (punto 10): proveedores con la lista vencida: subir la nueva desde acá (va a su carpeta de Drive).
   // v275 (ECHU 8.21): Pedir lista: la manda el Agente Echulito desde el WhatsApp de la empresa.
+  if(a.ir==='listaspedidas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk" data-lvest>'+lvEstado(x)+'</span></span>'+
+    (x.estado==='ERROR'?'<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="1">Pedir de nuevo</button>':'')+'</div></div>'}).join('');
   if(a.ir==='listasviejas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk">venció el '+esc(x.vencio||'')+' · '+esc(String(x.vigencia||'').toLowerCase())+'</span>'+
     '<br><span class="rk" data-lvest>'+lvEstado(x.pedido)+'</span></span>'+
     '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="'+esc(x.whatsapp||'')+'">'+(x.pedido&&x.pedido.estado!=='ERROR'?'Pedir de nuevo':'Pedir lista')+'</button>'+
@@ -916,7 +918,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       h+='<div class="card iav"><div class="ic '+esc(a.nivel)+'">'+ic+'</div><div><b>'+esc(a.titulo)+'</b><p>'+esc(a.detalle)+'</p>'+iniBoton(a)+contar+'<div class="note oculto" data-contarmsg></div></div></div>';
@@ -964,17 +966,20 @@ function pintarInicio(){
 function lvFecha(t){var m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t||''));return m?m[3]+'/'+m[2]+' '+m[4]+':'+m[5]:''}
 function lvEstado(o){if(!o)return '';var cap=o.captura?' · <a href="'+esc(o.captura)+'" target="_blank" rel="noopener">ver captura</a>':'';
   if(o.estado==='PENDIENTE'||o.estado==='TOMADO')return '<span class="warn">Pedida el '+esc(lvFecha(o.creado))+' · la manda el Agente Echulito por WhatsApp</span>';
-  if(o.estado==='ENVIADO')return '<span class="pos">✓ Pedida por WhatsApp el '+esc(lvFecha(o.fin||o.creado))+'</span>'+cap;
-  if(o.estado==='SIN_CONFIRMAR')return '<span class="warn">Mandada el '+esc(lvFecha(o.fin||o.creado))+', sin poder confirmarlo en pantalla</span>'+cap;
+  // v276 (ECHU 8.22): mandada → esperando respuesta del vendedor → recibida.
+  var det=o.detalle&&/^(Bajada|No se pudo bajar)/.test(o.detalle)?'<br><span class="'+(/^No/.test(o.detalle)?'neg':'rk')+'">'+esc(o.detalle)+'</span>':'';
+  if(o.estado==='RECIBIDA')return '<span class="pos">✓ Recibida el '+esc(lvFecha(o.fin))+(o.detalle?': '+esc(String(o.detalle).replace(/^Llegó /,'')):'')+'</span> · entra en la próxima actualización';
+  if(o.estado==='ENVIADO')return '<span class="pos">✓ Mandada el '+esc(lvFecha(o.fin||o.creado))+'</span> · <span class="warn">esperando respuesta del vendedor</span>'+cap+det;
+  if(o.estado==='SIN_CONFIRMAR')return '<span class="warn">Mandada el '+esc(lvFecha(o.fin||o.creado))+' (sin poder confirmarlo en pantalla) · esperando respuesta del vendedor</span>'+cap+det;
   return '<span class="neg">No se pudo mandar'+(o.detalle?': '+esc(o.detalle):'')+'</span>'+cap}
 function lvPedir(row,prov,tel,forzar){
   var b=row.querySelector('[data-lvpedir]'),est=row.querySelector('[data-lvest]'),box=row.querySelector('[data-lvwsp]'),ok=row.querySelector('[data-lvwspok]');
   if(b)b.disabled=true;if(ok)ok.disabled=true;
   var fin=function(){if(b)b.disabled=false;if(ok)ok.disabled=false};
   api('lista_pedir',{datos:JSON.stringify({proveedor:prov,whatsapp:tel,forzar:!!forzar})}).then(function(r){fin();
-    if(r.faltaWhatsapp){box.classList.remove('oculto');return}
+    if(r.faltaWhatsapp){if(box)box.classList.remove('oculto');return}
     if(r.repetido){if(confirm('A '+r.proveedor+' ya se le pidió la lista el '+lvFecha(r.pedido.creado)+'. ¿Mandarle el mensaje otra vez?'))lvPedir(row,prov,tel,true);return}
-    box.classList.add('oculto');if(tel&&b)b.dataset.lvtel=tel;if(b)b.textContent='Pedir de nuevo';
+    if(box)box.classList.add('oculto');if(tel&&b)b.dataset.lvtel=tel;if(b)b.textContent='Pedir de nuevo';
     if(est)est.innerHTML=lvEstado(r.pedido)+(r.agenteVivo?'':' <span class="neg">· el Agente Echulito no está conectado: sale cuando se conecte</span>');
   }).catch(function(e){fin();if(est)est.innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
 }

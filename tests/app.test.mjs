@@ -3007,7 +3007,7 @@ test('v275 (ECHU 8.21): Inicio: Pedir lista por WhatsApp (carga el número si fa
   try {
     await page.locator('[data-lvpedir="EMYFA"]').waitFor();
     let t = await page.locator('[data-lvrow="DOAN"]').innerText();
-    assert.match(t, /✓ Pedida por WhatsApp el 11\/12 01:01/); assert.match(t, /ver captura/); assert.match(t, /Pedir de nuevo/);
+    assert.match(t, /✓ Mandada el 11\/12 01:01 · esperando respuesta del vendedor/); assert.match(t, /ver captura/); assert.match(t, /Pedir de nuevo/);
     assert.match(await page.locator('[data-lvrow="PIRINEO"]').innerText(), /No se pudo mandar: El número no tiene WhatsApp/);
     // EMYFA sin WhatsApp: pide el número antes de mandar
     await page.click('[data-lvpedir="EMYFA"]');
@@ -3025,6 +3025,30 @@ test('v275 (ECHU 8.21): Inicio: Pedir lista por WhatsApp (carga el número si fa
     // agente desconectado: lo avisa
     await page.click('[data-lvpedir="PIRINEO"]');
     await page.waitForFunction(() => /no está conectado/.test(document.querySelector('[data-lvrow="PIRINEO"]').innerText));
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.lista_pedir; await ctx.close(); }
+});
+
+test('v276 (ECHU 8.22): Inicio: Listas pedidas por WhatsApp con su estado (en cola, esperando respuesta, recibida, error)', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [
+    {nivel: 'amarillo', ir: 'listaspedidas', titulo: 'Listas pedidas por WhatsApp: 1 en cola, 1 esperando respuesta, 1 recibida, 1 con error', detalle: '…', lista: [
+      {proveedor: 'DILER', estado: 'ERROR', creado: '2026-12-11 01:00:00', detalle: 'Ese numero no tiene WhatsApp o esta mal: revisalo en PROVEEDORES.'},
+      {proveedor: 'JESELS', estado: 'PENDIENTE', creado: '2026-12-11 02:10:00'},
+      {proveedor: 'EMYFA', estado: 'ENVIADO', creado: '2026-12-11 02:00:00', fin: '2026-12-11 02:01:00', detalle: 'Bajada del WhatsApp: LISTA EMYFA.xlsx (subiendo a Drive)'},
+      {proveedor: 'PIRINEO', estado: 'RECIBIDA', creado: '2026-12-10 02:00:00', fin: '2026-12-10 12:00:00', detalle: 'Llegó LISTA PIRINEO DIC.pdf'}]}]});
+  let pidio = null;
+  DATOS.lista_pedir = p => { pidio = JSON.parse(p.datos); return {proveedor: 'DILER', agenteVivo: true, pedido: {estado: 'PENDIENTE', creado: '2026-12-11 03:00:00'}}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-lvrow="PIRINEO"]').waitFor();
+    assert.match(await page.locator('[data-lvrow="JESELS"]').innerText(), /la manda el Agente Echulito/);
+    assert.match(await page.locator('[data-lvrow="EMYFA"]').innerText(), /Mandada el 11\/12 02:01[\s\S]*esperando respuesta del vendedor[\s\S]*Bajada del WhatsApp: LISTA EMYFA\.xlsx/);
+    assert.match(await page.locator('[data-lvrow="PIRINEO"]').innerText(), /✓ Recibida el 10\/12 12:00: LISTA PIRINEO DIC\.pdf/);
+    assert.equal(await page.locator('[data-lvrow="EMYFA"] [data-lvpedir]').count(), 0);
+    await page.click('[data-lvrow="DILER"] [data-lvpedir]');
+    await page.waitForFunction(() => /la manda el Agente/.test(document.querySelector('[data-lvrow="DILER"]').innerText));
+    assert.deepEqual(pidio, {proveedor: 'DILER', whatsapp: '', forzar: false});
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.lista_pedir; await ctx.close(); }
 });
