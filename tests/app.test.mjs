@@ -3158,15 +3158,15 @@ test('v280 (ECHU 8.25): Inicio: ofertas para cargar en el sistema (código inter
 
 test('v281 (ECHU 8.26): Inicio: retorno de las compras del mes contra el mes pasado y el promedio', async () => {
   const antes = DATOS.inicio;
-  DATOS.inicio = Object.assign({}, antes, {retornoCompras: {hasta: '2026-12-06', actual: {mes: '2026-12', invertido: 1500000, volvio: 930000, pct: 62, productos: 40},
+  DATOS.inicio = Object.assign({}, antes, {retornoCompras: {hasta: '2026-12-06', actual: {mes: '2026-12', invertido: 1500000, volvio: 930000, ganancia: 310000, pct: 62, productos: 40, sinCosto: 2},
     anterior: {mes: '2026-11', invertido: 1200000, volvio: 660000, pct: 55, productos: 35}, promedio: 51.5, meses: 3}});
   const {ctx, page, errores} = await abrir();
   try {
     const card = page.locator('.ikp .card', {hasText: 'Retorno de las compras'});
     await card.waitFor();
     const t = await card.innerText();
-    assert.match(t, /62%/); assert.match(t, /compraste \$ 1\.500\.000 · volvió \$ 930\.000/);
-    assert.match(t, /mes pasado 55%\s*▲ 12,7%/); assert.match(t, /promedio 3 meses 51,5%/); assert.match(t, /movimientos al 06\/12/);
+    assert.match(t, /62%/); assert.match(t, /compraste \$ 1\.500\.000 · volvió \$ 930\.000 \(ganancia \$ 310\.000\)/);
+    assert.match(t, /mes pasado 55%\s*▲ 12,7%/); assert.match(t, /promedio 3 meses 51,5%/); assert.match(t, /datos al 06\/12 · 2 productos sin costo no cuentan/);
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; await ctx.close(); }
 });

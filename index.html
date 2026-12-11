@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=281;
+var APP_V=282;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1184,10 +1184,10 @@ function iniKpis(){
   var rc=INI&&INI.retornoCompras;
   if(rc&&rc.actual){var A=rc.actual,P=rc.anterior,f=String(rc.hasta||'').split('-').reverse().slice(0,2).join('/');
     h+=tile('Retorno de las compras',A.pct!=null?String(A.pct).replace('.',',')+'%':'-',
-      (A.invertido>0?'compraste '+pesos(A.invertido)+' · volvió '+pesos(A.volvio)+'<br>':'sin compras en los movimientos<br>')+
+      (A.invertido>0?'compraste '+pesos(A.invertido)+' · volvió '+pesos(A.volvio)+(A.ganancia!=null?' (ganancia '+pesos(A.ganancia)+')':'')+'<br>':'sin compras en los movimientos<br>')+
       (P&&P.pct!=null?'mes pasado '+String(P.pct).replace('.',',')+'%'+(A.pct!=null?flecha(A.pct,P.pct):''):'sin datos del mes pasado')+
       (rc.promedio!=null&&rc.meses>1?'<br>promedio '+rc.meses+' meses '+String(rc.promedio).replace('.',',')+'%':'')+
-      '<br><span class="rk">movimientos al '+esc(f)+'</span>','pedido');}
+      '<br><span class="rk">datos al '+esc(f)+(A.sinCosto?' · '+A.sinCosto+(A.sinCosto===1?' producto sin costo no cuenta':' productos sin costo no cuentan'):'')+'</span>','pedido');}
   h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
   return h+'</div>';
 }
