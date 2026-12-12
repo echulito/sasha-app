@@ -3360,6 +3360,25 @@ test('v290 (ECHU 8.35): Inicio: facturas para cargar en Civil: se leen los rengl
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_leer; delete DATOS.fciv_cargar; await ctx.close(); }
 });
 
+test('v292 (ECHU 8.38): los cambios de proveedor de la factura ya están en las tareas del agente: no se pide tocar "Que el agente los cambie"', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const f65 = {id: 'C65', comp: 'F A 0022-00016465', proveedor: 'DAI NIPPON', fecha: '2026-12-10', estado: 'LISTA', estadoTxt: 'Lista para cargar', civil: {prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038'},
+    familia: [{prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038', coinciden: 17}], porCodigo: 'Proveedor', frenos: [], subtotal: 254291.71, flete: 6942.15, cambiar: 8, cambiosN: 8,
+    motivo: '8 cambios de proveedor quedaron en TAREAS AGENTE ECHULITO (solos): cuando el agente los haga, la factura se carga.', renglones: []};
+  DATOS.fciv_lista = () => ({lista: [f65], hechas: [], pendientes: 1});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="C65"]');
+    const t = await page.locator('[data-fcid="C65"]').innerText();
+    assert.match(t, /8 productos están con otro proveedor .* Ya están en las tareas del Agente Echulito/);
+    assert.equal(await page.locator('[data-fcid="C65"] [data-fccambiar]').count(), 0);
+    assert.match(await page.locator('[data-fcid="C65"] [data-fccargar]').innerText(), /Ya los cambié: cargar en Civil/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
+});
+
 test('v291 (ECHU 8.36): las facturas ya cargadas (a mano o por el agente) no se ven en el Inicio: van en "Ya cargadas"', async () => {
   const antes = DATOS.inicio;
   DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'Las facturas de compra que cargaste con foto.', lista: []}]});

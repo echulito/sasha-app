@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=291;
+var APP_V=292;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1010,7 +1010,9 @@ function fcTarjeta(f){
       '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span></div>';
   }
   if((f.frenos||[]).length)h+='<div class="neg" style="margin-top:6px">Frenada: '+f.frenos.map(esc).join(' · ')+'</div>';
-  if(f.cambiar&&['LISTA','ERROR'].indexOf(e)>=0)h+='<div class="warn" style="margin-top:6px">'+f.cambiar+(f.cambiar===1?' producto está':' productos están')+' con otro proveedor o sin ese código en el sistema: Civil no los va a encontrar con el código de la factura.</div>';
+  if(f.cambiar&&['LISTA','ERROR'].indexOf(e)>=0)h+='<div class="warn" style="margin-top:6px">'+f.cambiar+(f.cambiar===1?' producto está':' productos están')+' con otro proveedor o sin ese código en el sistema: Civil no los va a encontrar con el código de la factura.'+
+    // v292 (ECHU 8.38): esos cambios ya van solos al agente
+    (f.cambiosN?' <b>Ya '+(f.cambiosN===1?'está':'están')+' en las tareas del Agente Echulito</b>: cuando los cambie, tocá "Ya los cambié: cargar en Civil".':'')+'</div>';
   var rs=f.renglones||[];
   if(rs.length){var ab=!!FC_ABIERTAS[f.id];
     h+='<button class="btn sec" style="margin-top:6px;padding:4px 10px;font-size:13px" data-fcren>'+(ab?'Ocultar renglones ▴':'Ver los '+rs.length+' renglones ▾')+'</button><div class="'+(ab?'':'oculto')+'" data-fcrenbox>'+
@@ -1020,7 +1022,7 @@ function fcTarjeta(f){
         (['SIN_IDENT','DUDOSO','OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+'</div>'}).join('')+'</div>'}
   var bt='';
   if(['LISTA','ERROR'].indexOf(e)>=0){
-    if(f.cambiar)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
+    if(f.cambiar&&!f.cambiosN)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
     bt+='<button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fccargar>'+(f.cambiar?'Ya los cambié: cargar en Civil':'Cargar en Civil')+'</button>';}
   if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcdesc>Ya la cargué a mano</button>';
   if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">PDF de Civil</a>';
