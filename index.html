@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=290;
+var APP_V=291;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -986,11 +986,17 @@ function pintarInicio(){
 }
 // v290 (ECHU 8.35): FACTURAS PARA CARGAR EN CIVIL. La lista sale de ECHU (solapa FACTURAS PARA CIVIL): se leen los renglones de la
 // foto de Contabilidad, se elige con qué proveedor va en Civil y el agente la carga (y guarda e imprime el PDF).
-var FC_LISTA=[],FC_ABIERTAS={};
+var FC_LISTA=[],FC_ABIERTAS={},FC_HECHAS=[],FC_VERHECHAS=false;
+// v291 (ECHU 8.36): en el Inicio solo las que faltan; las ya cargadas (por el agente o a mano) van en "Ya cargadas".
+var FC_PEND=['SIN_LEER','LEYENDO','FRENADA','LISTA','EN_COLA','CARGANDO','ERROR','DIFERENCIA'];
+function fcUnicas(l){var v={};return (l||[]).filter(function(f){if(v[f.id])return false;v[f.id]=1;return true})}
+function fcPoner(f){FC_LISTA=FC_LISTA.filter(function(x){return x.id!==f.id});FC_HECHAS=FC_HECHAS.filter(function(x){return x.id!==f.id});
+  if(FC_PEND.indexOf(f.estado)>=0)FC_LISTA.push(f);else FC_HECHAS.unshift(f);
+  FC_LISTA.sort(function(a,b){return String(b.fecha).localeCompare(String(a.fecha))||String(b.comp).localeCompare(String(a.comp))})}
 function fcAbrir(b){var box=b.parentNode.querySelector('[data-fcivbox]');
   if(b.dataset.ab==='1'){box.innerHTML='';b.dataset.ab='';b.textContent='Ver facturas';return}
   b.dataset.ab='1';b.textContent='Ocultar facturas';box.innerHTML='<div class="cargando">Buscando las facturas…</div>';
-  cPost('fciv_lista',{}).then(function(d){FC_LISTA=d.lista||[];fcPintar(box);var sl=FC_LISTA.filter(function(f){return f.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
+  cPost('fciv_lista',{}).then(function(d){FC_LISTA=fcUnicas(d.lista).filter(function(f){return FC_PEND.indexOf(f.estado)>=0});FC_HECHAS=fcUnicas(d.hechas);FC_VERHECHAS=false;fcPintar(box);var sl=FC_LISTA.filter(function(f){return f.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
     .catch(function(e){box.innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})}
 function fcEstIcono(e){return {OK:'<b class="pos">✓</b>',OTRO_PROV:'<b class="warn">⚠</b>',SIN_CODIGO:'<b class="warn">⚠</b>',SIN_IDENT:'<b class="neg">✗</b>',DUDOSO:'<b class="neg">?</b>'}[e]||''}
 function fcTarjeta(f){
@@ -1023,12 +1029,14 @@ function fcTarjeta(f){
   if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
   return h+'<div class="note oculto" data-fcmsg></div></div>'}
 function fcPintar(box){
-  if(!FC_LISTA.length){box.innerHTML='<div class="note">No hay facturas de compra para cargar en Civil.</div>';return}
-  box.innerHTML=FC_LISTA.map(fcTarjeta).join('');
+  var hh=FC_HECHAS.length?'<button class="btn sec" style="margin-top:8px;padding:4px 10px;font-size:13px" data-fchechas>'+(FC_VERHECHAS?'Ocultar las ya cargadas ▴':'Ya cargadas ('+FC_HECHAS.length+') ▾')+'</button>'+
+    (FC_VERHECHAS?'<div data-fchechasbox>'+FC_HECHAS.map(fcTarjeta).join('')+'</div>':''):'';
+  box.innerHTML=(FC_LISTA.length?FC_LISTA.map(fcTarjeta).join(''):'<div class="note">No hay facturas de compra para cargar en Civil.</div>')+hh;
+  var bh=box.querySelector('[data-fchechas]');if(bh)bh.onclick=function(ev){ev.stopPropagation();FC_VERHECHAS=!FC_VERHECHAS;fcPintar(box)};
   box.querySelectorAll('[data-fcid]').forEach(function(row){var id=row.dataset.fcid,q=function(s){return row.querySelector(s)},msg=q('[data-fcmsg]');
     var err=function(e){msg.classList.remove('oculto');msg.innerHTML='<span class="neg">'+esc(e.message)+'</span>';row.querySelectorAll('button,select').forEach(function(x){x.disabled=false})};
     var esperar=function(t){row.querySelectorAll('button,select').forEach(function(x){x.disabled=true});msg.classList.remove('oculto');msg.textContent=t};
-    var poner=function(f){FC_LISTA=FC_LISTA.map(function(x){return x.id===f.id?f:x});fcPintar(box)};
+    var poner=function(f){fcPoner(f);fcPintar(box)};
     row.onclick=function(ev){ev.stopPropagation()};
     if(q('[data-fcleer]'))q('[data-fcleer]').onclick=function(){fcLeer(box,id,'')};
     if(q('[data-fcprov]'))q('[data-fcprov]').onchange=function(){esperar('Volviendo a cruzar con '+this.value+'…');cPost('fciv_leer',{id:id,prov:this.value}).then(poner).catch(err)};
@@ -1043,11 +1051,11 @@ function fcPintar(box){
       if(!f.cambiar&&!confirm('El Agente Echulito va a cargar en Civil la '+f.comp+' de '+f.civil.prov+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
       esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:f.cambiar?'1':''}).then(function(x){poner(x);
         api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c)c.innerHTML=iniAgente(d);iniAgenteSeguir()}).catch(function(){})}).catch(err)};
-    if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Sale de esta lista.'))return;
+    if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Pasa a "Ya cargadas".'))return;
       esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,descartar:true})}).then(poner).catch(err)};
   })}
 function fcLeer(box,id,prov){var row=box.querySelector('[data-fcid="'+id+'"]');if(row){row.querySelectorAll('button').forEach(function(x){x.disabled=true});var m=row.querySelector('[data-fcmsg]');m.classList.remove('oculto');m.textContent='Leyendo los renglones de la foto (puede tardar un minuto)…'}
-  cPost('fciv_leer',{id:id,prov:prov||''}).then(function(f){FC_LISTA=FC_LISTA.map(function(x){return x.id===f.id?f:x});FC_ABIERTAS[f.id]=true;fcPintar(box);
+  cPost('fciv_leer',{id:id,prov:prov||''}).then(function(f){fcPoner(f);FC_ABIERTAS[f.id]=FC_PEND.indexOf(f.estado)>=0;fcPintar(box);
     var sl=FC_LISTA.filter(function(x){return x.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
     .catch(function(e){var r=box.querySelector('[data-fcid="'+id+'"]');if(r){r.querySelectorAll('button').forEach(function(x){x.disabled=false});var m=r.querySelector('[data-fcmsg]');m.classList.remove('oculto');m.innerHTML='<span class="neg">'+esc(e.message)+'</span>'}})}
 // v289 (ECHU 8.33): la foto de la factura que falta: se achica, se lee (como en Contabilidad) y se guarda sin más pasos.

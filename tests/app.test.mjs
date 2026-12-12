@@ -3360,6 +3360,42 @@ test('v290 (ECHU 8.35): Inicio: facturas para cargar en Civil: se leen los rengl
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_leer; delete DATOS.fciv_cargar; await ctx.close(); }
 });
 
+test('v291 (ECHU 8.36): las facturas ya cargadas (a mano o por el agente) no se ven en el Inicio: van en "Ya cargadas"', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'Las facturas de compra que cargaste con foto.', lista: []}]});
+  const base = {proveedor: 'DAI NIPPON', fecha: '2026-12-10', civil: {prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038'}, familia: [{prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038', coinciden: 15}],
+    porCodigo: 'Proveedor', frenos: [], subtotal: 254291.71, flete: 0, cambiar: 0, renglones: [{n: 1, codigo: '120141701', tipear: '120141701', unidades: 3, cant: 3, bulto: 1, desc: 'DOVE OLEO', cod: '56126', prod: 'DOVE OLEO', estado: 'OK', avisos: []}]};
+  const f65 = Object.assign({}, base, {id: 'C65', comp: 'F A 0022-00016465', estado: 'LISTA', estadoTxt: 'Lista para cargar'});
+  const f67 = Object.assign({}, base, {id: 'C67', comp: 'F A 0022-00016467', estado: 'YA_CARGADA', estadoTxt: 'Ya estaba cargada en Civil', mov: '00006172',
+    motivo: 'Cargada a mano en Civil: movimiento N° 6172 del 11/12 (1 de 1 renglones iguales en los movimientos de stock).'});
+  const fT = {id: 'CT', comp: 'F A 00054-00098920', proveedor: 'TORNADO', fecha: '2026-12-11', estado: 'DESCARTADA', estadoTxt: 'Descartada (cargada a mano)', motivo: 'Descartada desde la app (cargada a mano).', renglones: []};
+  let desc = null;
+  // la lista vieja podía traer la misma factura dos veces: se ve una sola
+  DATOS.fciv_lista = () => ({lista: [f65, f65], hechas: [f67, fT], pendientes: 1});
+  DATOS.fciv_corregir = p => { desc = JSON.parse(p.datos); return Object.assign({}, f65, {estado: 'DESCARTADA', estadoTxt: 'Descartada (cargada a mano)', motivo: 'Descartada desde la app (cargada a mano).'}); };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="C65"]');
+    assert.equal(await page.locator('[data-fcid="C65"]').count(), 1);
+    assert.equal(await page.locator('[data-fcid="C67"]').count(), 0);
+    assert.equal(await page.locator('[data-fcid="CT"]').count(), 0);
+    assert.match(await page.locator('[data-fchechas]').innerText(), /Ya cargadas \(2\)/);
+    await page.click('[data-fchechas]');
+    const t67 = await page.locator('[data-fcid="C67"]').innerText();
+    assert.match(t67, /Ya estaba cargada en Civil · movimiento 6172/);
+    assert.match(t67, /Cargada a mano en Civil: movimiento N° 6172 del 11\/12/);
+    assert.equal(await page.locator('[data-fcid="C67"] [data-fccargar]').count(), 0);
+    await page.click('[data-fchechas]');
+    page.once('dialog', d => d.accept());
+    await page.click('[data-fcid="C65"] [data-fcdesc]');
+    await page.waitForFunction(() => /No hay facturas de compra para cargar en Civil/.test(document.querySelector('[data-fcivbox]').innerText));
+    assert.equal(desc.id, 'C65'); assert.equal(desc.descartar, true);
+    assert.match(await page.locator('[data-fchechas]').innerText(), /Ya cargadas \(3\)/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_corregir; await ctx.close(); }
+});
+
 test('v290 (ECHU 8.35): la ficha muestra los dos costos cuando entraron dos facturas de proveedores distintos', async () => {
   DATOS.producto = {codigo: '15521', producto: 'REXONA CLINICAL M CLASSIC X 58', precio: 14580, costo: 8700.12, costoSistema: 8700.12, margen: 0.4, stock: 7, ventaMensual: 6, ficha: {}, ventas: {ultimas: []}, bultos: [],
     lotes: {lotes: [{prov: 'COMPRA BEAUTY (DAI NIPPON)', costo: 8700.12, u: 6, quedan: 3, comp: 'F A 0022-00016467'}, {prov: 'DOAN MAYORISTA', costo: 8143.9, u: 4, quedan: 4, comp: 'F A 0003-00001234'}],
