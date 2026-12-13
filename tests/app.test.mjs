@@ -3424,6 +3424,16 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
     // Ver facturas abre la lista (la misma del Inicio)
     await page.click('#agfacver');
     await page.locator('#agfac [data-fcivbox]', {hasText: 'No hay facturas de compra para cargar en Civil'}).waitFor();
+    // v297: con la lista abierta, cuando termina la carga se vuelve a traer
+    let pedidas = 0;
+    DATOS.fciv_lista = () => { pedidas++; return {lista: [], hechas: [], pendientes: 0}; };
+    Object.assign(orden, {estado: 'COMPLETADO', fin: '2026-12-13 14:05:00'}); base.activa = null;
+    base.facturas = Object.assign({}, base.facturas, {listas: 0, hoy: 1, seguir: false, ultimo: {id: 'A20', estado: 'COMPLETADO', archivo: orden.archivo, fin: orden.fin}});
+    await page.evaluate(() => agCargar());
+    await page.locator('#agfacorden', {hasText: 'cargada'}).waitFor();
+    await page.waitForFunction(() => document.querySelector('#agfac [data-fcivbox]').innerText.indexOf('No hay facturas') >= 0);
+    assert.equal(pedidas, 1, 'se volvió a traer la lista');
+    assert.match(await page.locator('#agfacest').innerText(), /Hoy se cargó 1 factura/);
     // con un ECHU anterior (sin "facturas") la tarjeta no aparece
     delete base.facturas;
     await page.evaluate(() => agCargar());

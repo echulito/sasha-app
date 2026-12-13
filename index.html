@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=296;
+var APP_V=297;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1838,6 +1838,10 @@ function agFacPintar(d){
     h=(u.estado==='COMPLETADO'?'<div class="eval bien" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+' cargada</b>':'<div class="eval mal" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+(u.estado==='CANCELADA'?' cancelada':' no se pudo cargar')+'</b><br>'+esc(agCorto(u.error||u.detalle)))+
       '<br><small>'+agFecha(u.fin)+'</small></div>'}
   $('agfacorden').innerHTML=h;
+  // v297: si la lista de facturas está abierta y cambió algo (empezó o terminó una carga), se vuelve a traer.
+  var clave=(o?o.id+o.estado:'')+'|'+f.listas+'|'+f.cargando+'|'+f.revisar+'|'+f.hoy,vb=$('agfacver');
+  if(AG.facClave!==undefined&&AG.facClave!==clave&&vb.dataset.ab==='1'){vb.dataset.ab='';fcAbrir(vb)}
+  AG.facClave=clave;
   var g=f.prog||{};
   if(document.activeElement!==$('agfacdesde'))$('agfacdesde').value=g.desde||'01:00';
   if(document.activeElement!==$('agfachasta'))$('agfachasta').value=g.hasta||'09:00';
