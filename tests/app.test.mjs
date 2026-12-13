@@ -1921,7 +1921,7 @@ test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, tod
     let t = await card.innerText();
     assert.match(t, /noviembre 2026/);
     assert.equal(await card.locator('.dd-tab tr').count(), 1 + 10 + 1);
-    assert.match(t, /Total · 14 días\s+140 tickets\s+\$ 14\.000\.000\s+46,0%\s+\$ 6\.440\.000/);   // v293: tickets abajo del día, ganancia abajo del margen
+    assert.match(t, /Total · 14 días\s+140 tickets\s+\$ 14\.000\.000\s+ticket \$ 100\.000\s+46,0%\s+\$ 6\.440\.000/);   // v293: tickets abajo del día, ganancia abajo del margen
     await card.screenshot({path: 'tests/capturas/detalle-dias-mes.png'});
     await card.locator('[data-ddmas]').click();
     assert.equal(await card.locator('.dd-tab tr').count(), 1 + 14 + 1, 'ver los que faltan');
@@ -1929,7 +1929,7 @@ test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, tod
     await page.selectOption('#ddmodo', 'ant');
     t = await card.innerText();
     assert.match(t, /octubre 2026/);
-    assert.match(t, /Total · 26 días\s+260 tickets\s+\$ 26\.000\.000\s+35,0%\s+\$ 9\.100\.000/);
+    assert.match(t, /Total · 26 días\s+260 tickets\s+\$ 26\.000\.000\s+ticket \$ 100\.000\s+35,0%\s+\$ 9\.100\.000/);
     // Todos: cada mes plegado con su total; se toca y se abre.
     await page.selectOption('#ddmodo', 'todos');
     assert.equal(await card.locator('.dd-mes').count(), 3);
@@ -1970,8 +1970,8 @@ test('v293: Detalle por día: ganancia en plata abajo del margen, tickets abajo 
     await card.waitFor();
     const filas = card.locator('.dd-tab tr');
     assert.deepEqual(await filas.nth(0).locator('th').allTextContents(), ['Día', 'Ventas', 'Margen', 'vs sem. ant.']);
-    assert.match(await filas.nth(1).innerText(), /sáb 12\/12\s+102 tickets\s+\$ 1\.189\.978\s+40,4%\s+\$ 480\.751/);
-    assert.match(await filas.nth(3).innerText(), /Total · 2 días\s+183 tickets\s+\$ 1\.999\.993\s+41,0%\s+\$ 819\.337/);
+    assert.match(await filas.nth(1).innerText(), /sáb 12\/12\s+102 tickets\s+\$ 1\.189\.978\s+ticket \$ 11\.666\s+40,4%\s+\$ 480\.751/);
+    assert.match(await filas.nth(3).innerText(), /Total · 2 días\s+183 tickets\s+\$ 1\.999\.993\s+ticket \$ 10\.929\s+41,0%\s+\$ 819\.337\s+\$ 409\.669 x día/);
     // cada número en un solo renglón: la celda de ventas y la ganancia no se parten (el $ no queda arriba)
     for (const sel of ['.dd-tab tr:nth-child(2) td:nth-child(2)', '.dd-tab tr:nth-child(2) td:nth-child(3) .dd-sub', '.dd-tab tr:nth-child(4) td:nth-child(2)']) {
       const r = await card.locator(sel).evaluate(e => ({ws: getComputedStyle(e).whiteSpace, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) || 20}));
@@ -1979,6 +1979,8 @@ test('v293: Detalle por día: ganancia en plata abajo del margen, tickets abajo 
     }
     const sub = await card.locator('.dd-tab tr:nth-child(2) td:nth-child(3) .dd-sub').evaluate(e => e.getClientRects().length);
     assert.equal(sub, 1, 'la ganancia en un solo renglón');
+    const sobra = await card.evaluate(e => { const t = e.querySelector('.dd-tab'); return t.getBoundingClientRect().right - e.getBoundingClientRect().right; });
+    assert.ok(sobra <= 0, 'la tabla entra en el ancho del celular (360 px): sobran ' + sobra + ' px');
     await card.screenshot({path: 'tests/capturas/detalle-dias-ganancia.png'});
     assert.deepEqual(errores, []);
   } finally {
@@ -2345,6 +2347,34 @@ test('v250 (punto 8, modelo A): KPI de Inicio, cada uno contra el mes pasado (im
     assert.match(t, /Proyección del mes\s*\$\s?27\.100\.000\s*mes pasado \$\s?25\.000\.000 ▲ 8,4%\s*104% del mínimo/);
     assert.match(t, /Margen del mes\s*40,0%\s*mes pasado 41,7% ▼ 4,1%\s*mínimo 36,4%/);
     assert.match(t, /Ticket promedio\s*\$\s?5\.060\s*mes pasado \$\s?5\.000 ▲ 1,2%\s*415 tickets \(antes 380\) ▲ 9,2%/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v294 (modelo B): Inicio: Ganancia del mes con el promedio por día contra el mes pasado, al lado del ticket promedio y sin hueco', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('#inicio-c').waitFor();
+    const r = await page.evaluate(() => {
+      const hoy = new Date(), k = (d, n) => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-0' + n;
+      const ant = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+      const viejo = D, viejoI = INI;
+      D = {mes: {fact: 2100000, proyeccion: 27100000, objetivo: 26000000, prev: {fact: 25000000}, prevMismaAltura: 1900000},
+        margenMes: {margen: 0.40, anterior: 0.417, minimo: 0.364},
+        dias: [{dia: k(ant, 1), ventas: 1000000, tickets: 200, mf: 1000000, mc: 600000}, {dia: k(ant, 2), ventas: 900000, tickets: 180, mf: 900000, mc: 560000},
+          {dia: k(hoy, 1), ventas: 1100000, tickets: 210, mf: 1100000, mc: 650000}, {dia: k(hoy, 2), ventas: 1000000, tickets: 205, mf: 1000000, mc: 610000}]};
+      INI = Object.assign({}, INI || {}, {retornoCompras: null});
+      const div = document.createElement('div'); div.innerHTML = iniKpis(); D = viejo; INI = viejoI;
+      document.body.appendChild(div);
+      const cards = [...div.querySelectorAll('.ikp .card')];
+      const out = {t: div.innerText, tit: cards.map(c => c.querySelector('.lbl').textContent),
+        anchoUlt: cards[cards.length - 1].getBoundingClientRect().width, anchoPrim: cards[0].getBoundingClientRect().width};
+      div.remove(); return out;
+    });
+    // este mes: (450.000 + 390.000) = 840.000, 420.000 por día; mes pasado: (400.000 + 340.000) / 2 = 370.000 por día
+    assert.match(r.t, /Ganancia del mes\s*\$ 840\.000\s*\$ 420\.000 por día\s*mes pasado \$ 370\.000 x día ▲ 13,5%/);
+    assert.equal(r.tit[r.tit.indexOf('Ticket promedio') + 1], 'Ganancia del mes', 'al lado del ticket promedio');
+    if (r.tit.length % 2) assert.ok(r.anchoUlt > r.anchoPrim * 1.5, 'la última sola ocupa todo el ancho');
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
