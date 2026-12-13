@@ -3381,6 +3381,32 @@ test('v289 (ECHU 8.33): Inicio: falta cargar una factura de compra; se le saca f
   } finally { DATOS.inicio = antes; delete DATOS.conta_leer; delete DATOS.conta_guardar; await ctx.close(); }
 });
 
+test('v295 (ECHU 8.42): Inicio: las compras de antes del 13/12 cargadas a mano en Civil quedan validadas (no se piden) y se cierran con Ya lo vi', async () => {
+  const antes = DATOS.inicio;
+  let avisos = [{nivel: 'azul', ir: 'faltafacvalid', n: 2, titulo: '2 compras de antes del 13/12 cargadas a mano en Civil · $ 413.862 con IVA',
+    detalle: 'No tienen la factura en Contabilidad, pero están en Civil: quedan validadas con su comprobante de Civil (número, fecha, proveedor e importe). Desde el 13/12 se controla cada compra.', lista: [
+      {numero: '00006146', dia: '2026-12-01', proveedor: 'DAI NIPPON', neto: 1086145.11, conIva: 1314236, cargado: 870049.53, falta: 216095.58, faltaConIva: 261476, facturas: [], faltaria: [], motivo: 'Cargada a mano en Civil: comprobante N° 6146 del 01/12'},
+      {numero: '00006145', dia: '2026-12-01', proveedor: 'COMPRA BEAUTY (DOAN MAYORISTA)', neto: 125939.11, conIva: 152386, cargado: 0, falta: 125939.11, faltaConIva: 152386, facturas: [], faltaria: [], motivo: 'Cargada a mano en Civil: comprobante N° 6145 del 01/12'}]}];
+  DATOS.inicio = () => Object.assign({}, antes, {avisos});
+  let visto = null;
+  DATOS.faltafac_visto = p => { visto = p.n; avisos = []; return {ok: true}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    const card = page.locator('.iav', {hasText: 'cargadas a mano en Civil'});
+    await card.waitFor();
+    assert.equal(await page.locator('.iav', {hasText: 'Faltan cargar'}).count(), 0, 'no se piden');
+    assert.equal(await card.locator('.ic').innerText(), '✓');
+    assert.equal(await card.locator('[data-lvrow]').first().isVisible(), false, 'la lista queda cerrada');
+    await card.locator('[data-desp="faltafacvalid"]').click();
+    const t = await card.locator('[data-lvrow="00006146"]').innerText();
+    assert.match(t, /DAI NIPPON · compra N° 6146 de Civil, entró el 01\/12\s+neto \$ 216\.096 \(\$ 261\.476 con IVA\)\s+✓ Cargada a mano en Civil: comprobante N° 6146 del 01\/12/);
+    await card.locator('[data-ffvisto]').click();
+    await page.waitForFunction(() => !/cargadas a mano en Civil/.test(document.querySelector('#inicio-c').innerText));
+    assert.equal(visto, '2');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.faltafac_visto; await ctx.close(); }
+});
+
 test('v290 (ECHU 8.35): Inicio: facturas para cargar en Civil: se leen los renglones, se ve con qué proveedor va y se manda al agente', async () => {
   const antes = DATOS.inicio;
   DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 2 para cargar', detalle: 'Las facturas de compra que cargaste con foto.', lista: []}]});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=294;
+var APP_V=295;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -896,6 +896,11 @@ function iniBoton(a){
       '<br><b class="neg">Falta '+pesos(x.falta)+' + IVA = '+pesos(x.faltaConIva)+'</b>'+(x.faltaria&&x.faltaria.length?' · <span class="warn">¿será la '+x.faltaria.map(esc).join(' o la ')+'?</span>':'')+
       '<div class="btns" style="margin-top:6px"><label class="btn" style="margin:0;padding:6px 12px;font-size:13px">📷 Sacar foto<input type="file" accept="image/*" capture="environment" class="oculto" data-fffoto></label>'+
       '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">Adjuntar<input type="file" accept="image/*,application/pdf" class="oculto" data-fffoto></label></div><div class="note oculto" data-ffmsg></div></div>'}).join('');
+  // v295 (ECHU 8.42): las compras de antes del 13/12 sin factura en Contabilidad: validadas con su comprobante de Civil.
+  if(a.ir==='faltafacvalid')return (a.lista||[]).map(function(x,k){var f=function(d){return String(d).slice(8,10)+'/'+String(d).slice(5,7)};
+    return '<div data-lvrow="'+esc(x.numero||String(k))+'" style="padding:8px 0;border-bottom:1px dashed #e3e6ea"><b>'+esc(x.proveedor)+'</b> · compra N° '+esc(String(+x.numero||x.numero))+' de Civil, entró el '+f(x.dia)+
+      '<br><span class="rk">neto '+pesos(x.falta)+' ('+pesos(x.faltaConIva)+' con IVA)</span><br><b class="pos">✓ '+esc(x.motivo||'Cargada a mano en Civil')+'</b></div>'}).join('')+
+    '<button class="btn sec" style="margin-top:8px" data-ffvisto="'+esc(String(a.n||(a.lista||[]).length))+'">Ya lo vi</button>';
   // v290 (ECHU 8.35): facturas de compra para que el Agente Echulito las cargue en Civil.
   if(a.ir==='fciv')return '<button class="btn" data-fciv="1">Ver facturas</button><div data-fcivbox></div>';
   // v280 (ECHU 8.25): compras con oferta que llegaron y no están activadas en Civil.
@@ -971,6 +976,7 @@ function pintarInicio(){
   el.querySelectorAll('[data-ofpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfOfertas(b)}});
   // v269 (ECHU 8.13)
   el.querySelectorAll('[data-reppdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'reporte_cambios_pdf',{fecha:b.dataset.reppdf},'[data-repmsg]')}});
+  el.querySelectorAll('[data-ffvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('faltafac_visto',{n:b.dataset.ffvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-repvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('reporte_cambios_visto',{fecha:b.dataset.repvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-cajres]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniCajResumen(b.dataset.cajres)}});
   el.querySelectorAll('[data-cajresvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('cajresumen_visto',{mes:b.dataset.cajresvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
