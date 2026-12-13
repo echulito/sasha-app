@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=297;
+var APP_V=298;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1029,18 +1029,20 @@ function fcTarjeta(f){
   if((f.frenos||[]).length)h+='<div class="neg" style="margin-top:6px">Frenada: '+f.frenos.map(esc).join(' · ')+'</div>';
   if(f.cambiar&&['LISTA','ERROR'].indexOf(e)>=0)h+='<div class="warn" style="margin-top:6px">'+f.cambiar+(f.cambiar===1?' producto está':' productos están')+' con otro proveedor o sin ese código en el sistema: Civil no los va a encontrar con el código de la factura.'+
     // v292 (ECHU 8.38): esos cambios ya van solos al agente
-    (f.cambiosN?' <b>Ya '+(f.cambiosN===1?'está':'están')+' en las tareas del Agente Echulito</b>: cuando los cambie, tocá "Ya los cambié: cargar en Civil".':'')+'</div>';
+    // v298 (ECHU 8.48): el agente los cambia en la misma carga, antes de cargar la factura
+    (f.cambiosN?' <b>El agente '+(f.cambiosN===1?'lo cambia':'los cambia')+' de proveedor al cargar la factura</b>, antes de cargarla (en la misma carga).':'')+'</div>';
   var rs=f.renglones||[];
   if(rs.length){var ab=!!FC_ABIERTAS[f.id];
     h+='<button class="btn sec" style="margin-top:6px;padding:4px 10px;font-size:13px" data-fcren>'+(ab?'Ocultar renglones ▴':'Ver los '+rs.length+' renglones ▾')+'</button><div class="'+(ab?'':'oculto')+'" data-fcrenbox>'+
       rs.map(function(r){return '<div class="rowb" style="display:block;padding:4px 0;border-bottom:1px solid #f0f2f4;font-size:13px">'+fcEstIcono(r.estado)+' <b>'+esc(r.tipear||r.codigo)+'</b> × '+esc(String(r.unidades))+
         (r.bulto>1?' <span class="rk">('+esc(String(r.cant))+' × '+esc(String(r.bulto))+')</span>':'')+'<br><span class="rk">'+esc(r.desc)+'</span>'+(r.cod?'<br>→ '+esc(r.cod)+' '+esc(r.prod)+(r.provSis?' <span class="rk">('+esc(r.provSis)+')</span>':''):'')+
         (r.avisos&&r.avisos.length?'<br><span class="'+(r.estado==='OK'?'rk':'warn')+'">'+r.avisos.map(esc).join(' ')+'</span>':'')+
-        (['SIN_IDENT','DUDOSO','OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+'</div>'}).join('')+'</div>'}
+        // v298: "corregir" es para un código o una cantidad mal leídos; el cambio de proveedor lo hace el agente
+        ((['SIN_IDENT','DUDOSO'].indexOf(r.estado)>=0||(['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&!f.cambiosN))&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+'</div>'}).join('')+'</div>'}
   var bt='';
   if(['LISTA','ERROR'].indexOf(e)>=0){
     if(f.cambiar&&!f.cambiosN)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
-    bt+='<button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fccargar>'+(f.cambiar?'Ya los cambié: cargar en Civil':'Cargar en Civil')+'</button>';}
+    bt+='<button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fccargar>'+(f.cambiar?(f.cambiosN?'Cargar en Civil (cambia los proveedores antes)':'Ya los cambié: cargar en Civil'):'Cargar en Civil')+'</button>';}
   if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcdesc>Ya la cargué a mano</button>';
   if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">PDF de Civil</a>';
   if(f.resumenUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.resumenUrl)+'">Resumen para analizar</a>';
@@ -1064,9 +1066,10 @@ function fcPintar(box){
       var c=prompt('Código del renglón '+n+' (tal cual la factura):',r.codigo||'');if(c===null)return;var u=prompt('Unidades del renglón '+n+':',String(r.unidades||''));if(u===null)return;
       esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:n,codigo:c.trim(),unidades:u.trim()}]})}).then(poner).catch(err)}});
     if(q('[data-fccambiar]'))q('[data-fccambiar]').onclick=function(){esperar('Armando los cambios de proveedor…');
-      cPost('fciv_cambiar',{id:id}).then(function(d){poner(d.factura);alert(d.cambios+' cambio(s) de proveedor en TAREAS AGENTE ECHULITO: el agente los hace con la próxima orden de cambios de precios. Después tocá "Cargar en Civil".')}).catch(err)};
+      cPost('fciv_cambiar',{id:id}).then(function(d){poner(d.factura);alert(d.cambios+' cambio(s) de proveedor en TAREAS AGENTE ECHULITO: el agente los hace al cargar la factura, antes de cargarla.')}).catch(err)};
     if(q('[data-fccargar]'))q('[data-fccargar]').onclick=function(){var f=FC_LISTA.filter(function(x){return x.id===id})[0];
-      if(f.cambiar&&!confirm('¿Ya pasaste esos '+f.cambiar+' productos a '+f.civil.prov+' en Civil? Si no, Civil no los va a encontrar y el agente va a frenar.'))return;
+      if(f.cambiar&&f.cambiosN&&!confirm('El Agente Echulito primero va a pasar '+(f.cambiar===1?'ese producto':'esos '+f.cambiar+' productos')+' a '+f.civil.prov+' en Civil y después va a cargar la '+f.comp+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
+      if(f.cambiar&&!f.cambiosN&&!confirm('¿Ya pasaste esos '+f.cambiar+' productos a '+f.civil.prov+' en Civil? Si no, Civil no los va a encontrar y el agente va a frenar.'))return;
       if(!f.cambiar&&!confirm('El Agente Echulito va a cargar en Civil la '+f.comp+' de '+f.civil.prov+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
       esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:f.cambiar?'1':''}).then(function(x){poner(x);
         api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c)c.innerHTML=iniAgente(d);iniAgenteSeguir()}).catch(function(){})}).catch(err)};
@@ -1823,7 +1826,9 @@ function agFacPintar(d){
   var o=d.activa&&d.activa.tipo==='FACTURA'?d.activa:null,otra=d.activa&&!o,p=function(n,a,b){return '<b>'+n+'</b> '+(n===1?a:b)};
   var l=[];
   l.push(f.listas?p(f.listas,'lista para cargar','listas para cargar')+(f.proxima?' · sigue '+esc(f.proxima):''):'No hay facturas listas para cargar.');
-  if(f.esperan)l.push(p(f.esperan,'espera','esperan')+' los cambios de proveedor de TAREAS AGENTE ECHULITO: cuando el agente los haga, se carga'+(f.esperan===1?'':'n')+' sola'+(f.esperan===1?'':'s')+'.');
+  // v298 (ECHU 8.48): los cambios de proveedor los hace el agente en la misma carga
+  if(f.conCambios)l.push(p(f.conCambios,'con cambios de proveedor','con cambios de proveedor')+': el agente los hace al cargar'+(f.conCambios===1?'la':'las')+', antes de cargar'+(f.conCambios===1?'la':'las')+'.');
+  if(f.esperan)l.push(p(f.esperan,'espera','esperan')+' que se armen sus cambios de proveedor (en un minuto).');
   if(f.sinLeer)l.push(p(f.sinLeer,'foto nueva','fotos nuevas')+': se lee'+(f.sinLeer===1?'':'n')+' sola'+(f.sinLeer===1?'':'s')+'.');
   if(f.frenadas)l.push('<span class="neg">'+p(f.frenadas,'frenada','frenadas')+'</span>: revisala'+(f.frenadas===1?'':'s')+' en Ver facturas.');
   if(f.revisar)l.push('<span class="neg">'+p(f.revisar,'para revisar','para revisar')+'</span> (error del agente o diferencias): no se carga'+(f.revisar===1?'':'n')+' sola'+(f.revisar===1?'':'s')+'.');

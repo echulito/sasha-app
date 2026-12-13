@@ -3387,7 +3387,7 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
     prog: {activo: true, hora: '23:00', horaAct: '00:00'}, proximo: '14/12 a las 23:00', tipos: ['STOCK', 'REPORTES', 'COSTOS', 'FACTURA'], ahora: '2026-12-13 14:00:00', ayer: '2026-12-12',
     costos: {pendientes: 0, revisar: 0, tildados: 0, prog: {activo: false, desde: '01:00', hasta: '09:00'}, ultimo: null},
     facturas: {listas: 2, esperan: 1, sinLeer: 1, frenadas: 1, cargando: 0, revisar: 0, hoy: 0, prog: {activo: true, desde: '01:00', hasta: '09:00'}, seguir: false,
-      proxima: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', activa: null, ultimo: null}};
+      proxima: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', activa: null, ultimo: null, conCambios: 1}};
   const orden = {id: 'A20', tipo: 'FACTURA', fecha: 'C65', pedida: '2026-12-13 14:01:00', estado: 'PENDIENTE', detalle: 'Esperando al agente de la computadora',
     archivo: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', error: '', origen: 'PROGRAMADA', fin: '', pasos: {factura: 'C65', total: 2, actual: {e: 'PENDIENTE', d: '', h: ''}}};
   let ahora = 0, prog = null;
@@ -3401,8 +3401,9 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
     await page.locator('#agfacest', {hasText: '2 listas para cargar'}).waitFor();
     const t = await page.locator('#agfacest').innerText();
     assert.match(t, /2 listas para cargar · sigue F A 0022-00016465 de COMPRA BEAUTY \(DAI NIPPON\)/);
-    assert.match(t, /1 espera los cambios de proveedor de TAREAS AGENTE ECHULITO: cuando el agente los haga, se carga sola/);
+    assert.match(t, /1 espera que se armen sus cambios de proveedor \(en un minuto\)/);   // v298
     assert.match(t, /1 foto nueva: se lee sola/);
+    assert.match(t, /1 con cambios de proveedor: el agente los hace al cargarla, antes de cargarla\./);   // v298
     assert.match(t, /1 frenada: revisala en Ver facturas/);
     assert.match(await page.locator('#agfacmsg').innerText(), /Activado: todos los días de 01:00 a 09:00 el agente carga en Civil las facturas listas, de a una/);
     assert.equal(await page.locator('#agfacprog').innerText(), 'Desactivar');
@@ -3512,16 +3513,21 @@ test('v292 (ECHU 8.38): los cambios de proveedor de la factura ya están en las 
   DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
   const f65 = {id: 'C65', comp: 'F A 0022-00016465', proveedor: 'DAI NIPPON', fecha: '2026-12-10', estado: 'LISTA', estadoTxt: 'Lista para cargar', civil: {prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038'},
     familia: [{prov: 'COMPRA BEAUTY (DAI NIPPON)', cod: '01038', coinciden: 17}], porCodigo: 'Proveedor', frenos: [], subtotal: 254291.71, flete: 6942.15, cambiar: 8, cambiosN: 8,
-    motivo: '8 cambios de proveedor quedaron en TAREAS AGENTE ECHULITO (solos): cuando el agente los haga, la factura se carga.', renglones: []};
+    motivo: '8 cambios de proveedor quedaron en TAREAS AGENTE ECHULITO: el agente los hace al cargar la factura, antes de cargarla.',
+    renglones: [{n: 12, codigo: '220143609', tipear: '220143609', unidades: 6, cant: 6, bulto: 1, desc: 'REXONA (W) AntAER.COTTON 150 ml', cod: '42788', prod: 'REXONA DEO M COTTON X 150', provSis: 'COMPRA BEAUTY (DOAN MAYORISTA)', estado: 'OTRO_PROV', avisos: ['x']},
+      {n: 3, codigo: '12014300', tipear: '12014300', unidades: 2, cant: 2, bulto: 1, desc: 'SEDAL', cod: '', prod: '', provSis: '', estado: 'SIN_IDENT', avisos: ['y']}]};
   DATOS.fciv_lista = () => ({lista: [f65], hechas: [], pendientes: 1});
   const {ctx, page, errores} = await abrir();
   try {
     await page.click('[data-fciv]');
     await page.waitForSelector('[data-fcid="C65"]');
     const t = await page.locator('[data-fcid="C65"]').innerText();
-    assert.match(t, /8 productos están con otro proveedor .* Ya están en las tareas del Agente Echulito/);
+    // v298 (ECHU 8.48): el agente los cambia en la misma carga
+    assert.match(t, /8 productos están con otro proveedor .* El agente los cambia de proveedor al cargar la factura, antes de cargarla \(en la misma carga\)/);
     assert.equal(await page.locator('[data-fcid="C65"] [data-fccambiar]').count(), 0);
-    assert.match(await page.locator('[data-fcid="C65"] [data-fccargar]').innerText(), /Ya los cambié: cargar en Civil/);
+    assert.equal(await page.locator('[data-fcid="C65"] [data-fccargar]').innerText(), 'Cargar en Civil (cambia los proveedores antes)');
+    assert.equal(await page.locator('[data-fcid="C65"] [data-fccor="12"]').count(), 0, 'el cambio de proveedor no se corrige: lo hace el agente');
+    assert.equal(await page.locator('[data-fcid="C65"] [data-fccor="3"]').count(), 1, 'un código mal leído sí');
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
 });
