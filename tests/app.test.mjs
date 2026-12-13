@@ -3387,7 +3387,7 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
     prog: {activo: true, hora: '23:00', horaAct: '00:00'}, proximo: '14/12 a las 23:00', tipos: ['STOCK', 'REPORTES', 'COSTOS', 'FACTURA'], ahora: '2026-12-13 14:00:00', ayer: '2026-12-12',
     costos: {pendientes: 0, revisar: 0, tildados: 0, prog: {activo: false, desde: '01:00', hasta: '09:00'}, ultimo: null},
     facturas: {listas: 2, esperan: 1, sinLeer: 1, frenadas: 1, cargando: 0, revisar: 0, hoy: 0, prog: {activo: true, desde: '01:00', hasta: '09:00'}, seguir: false,
-      proxima: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', activa: null, ultimo: null, conCambios: 1}};
+      proxima: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', activa: null, ultimo: null, conCambios: 1, cambiosTot: 3}};
   const orden = {id: 'A20', tipo: 'FACTURA', fecha: 'C65', pedida: '2026-12-13 14:01:00', estado: 'PENDIENTE', detalle: 'Esperando al agente de la computadora',
     archivo: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', error: '', origen: 'PROGRAMADA', fin: '', pasos: {factura: 'C65', total: 2, actual: {e: 'PENDIENTE', d: '', h: ''}}};
   let ahora = 0, prog = null;
@@ -3403,7 +3403,7 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
     assert.match(t, /2 listas para cargar · sigue F A 0022-00016465 de COMPRA BEAUTY \(DAI NIPPON\)/);
     assert.match(t, /1 espera que se armen sus cambios de proveedor \(en un minuto\)/);   // v298
     assert.match(t, /1 foto nueva: se lee sola/);
-    assert.match(t, /1 con cambios de proveedor: el agente los hace al cargarla, antes de cargarla\./);   // v298
+    assert.match(t, /1 factura con 3 cambios de proveedor: el agente los hace al cargarla, antes de cargarla\./);   // v299
     assert.match(t, /1 frenada: revisala en Ver facturas/);
     assert.match(await page.locator('#agfacmsg').innerText(), /Activado: todos los días de 01:00 a 09:00 el agente carga en Civil las facturas listas, de a una/);
     assert.equal(await page.locator('#agfacprog').innerText(), 'Desactivar');

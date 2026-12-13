@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=298;
+var APP_V=299;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1827,7 +1827,9 @@ function agFacPintar(d){
   var l=[];
   l.push(f.listas?p(f.listas,'lista para cargar','listas para cargar')+(f.proxima?' · sigue '+esc(f.proxima):''):'No hay facturas listas para cargar.');
   // v298 (ECHU 8.48): los cambios de proveedor los hace el agente en la misma carga
-  if(f.conCambios)l.push(p(f.conCambios,'con cambios de proveedor','con cambios de proveedor')+': el agente los hace al cargar'+(f.conCambios===1?'la':'las')+', antes de cargar'+(f.conCambios===1?'la':'las')+'.');
+  // v299: se cuentan los cambios (no solo las facturas): "1 factura con 3 cambios de proveedor"
+  if(f.conCambios){var nc=f.cambiosTot||f.conCambios,la=f.conCambios===1?'la':'las';
+    l.push(p(f.conCambios,'factura','facturas')+' con <b>'+nc+'</b> '+(nc===1?'cambio':'cambios')+' de proveedor: el agente '+(nc===1?'lo hace':'los hace')+' al cargar'+la+', antes de cargar'+la+'.')}
   if(f.esperan)l.push(p(f.esperan,'espera','esperan')+' que se armen sus cambios de proveedor (en un minuto).');
   if(f.sinLeer)l.push(p(f.sinLeer,'foto nueva','fotos nuevas')+': se lee'+(f.sinLeer===1?'':'n')+' sola'+(f.sinLeer===1?'':'s')+'.');
   if(f.frenadas)l.push('<span class="neg">'+p(f.frenadas,'frenada','frenadas')+'</span>: revisala'+(f.frenadas===1?'':'s')+' en Ver facturas.');
