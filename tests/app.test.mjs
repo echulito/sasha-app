@@ -1890,7 +1890,7 @@ test('v229 (ECHU 7.34): margen de cada día (detalle por día y último día)', 
     assert.match(ult, /Margen del día\s+35,1%/);
     assert.equal(await page.locator('#resumen .grid > .card').nth(2).locator('b.neg', {hasText: '35,1%'}).count(), 1, 'abajo del mínimo: rojo');
     const tabla = page.locator('#resumen table').filter({hasText: 'Margen'});
-    assert.deepEqual(await tabla.locator('tr').nth(0).locator('th').allTextContents(), ['Día', 'Ventas', 'Margen', 'Tickets', 'vs sem. ant.']);
+    assert.deepEqual(await tabla.locator('tr').nth(0).locator('th').allTextContents(), ['Día', 'Ventas', 'Margen', 'vs sem. ant.']);
     assert.match(await tabla.locator('tr').nth(1).innerText(), /35,1%/);
     assert.equal(await tabla.locator('tr').nth(2).locator('b.pos').innerText(), '62,0%', 'llega al objetivo: verde');
     assert.match(await page.locator('#resumen').innerText(), /Margen del mes \(hasta hoy\)\s+36,6%/);
@@ -1921,7 +1921,7 @@ test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, tod
     let t = await card.innerText();
     assert.match(t, /noviembre 2026/);
     assert.equal(await card.locator('.dd-tab tr').count(), 1 + 10 + 1);
-    assert.match(t, /Total · 14 días\s+\$ 14\.000\.000\s+46,0%\s+140/);
+    assert.match(t, /Total · 14 días\s+140 tickets\s+\$ 14\.000\.000\s+46,0%\s+\$ 6\.440\.000/);   // v293: tickets abajo del día, ganancia abajo del margen
     await card.screenshot({path: 'tests/capturas/detalle-dias-mes.png'});
     await card.locator('[data-ddmas]').click();
     assert.equal(await card.locator('.dd-tab tr').count(), 1 + 14 + 1, 'ver los que faltan');
@@ -1929,7 +1929,7 @@ test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, tod
     await page.selectOption('#ddmodo', 'ant');
     t = await card.innerText();
     assert.match(t, /octubre 2026/);
-    assert.match(t, /Total · 26 días\s+\$ 26\.000\.000\s+35,0%/);
+    assert.match(t, /Total · 26 días\s+260 tickets\s+\$ 26\.000\.000\s+35,0%\s+\$ 9\.100\.000/);
     // Todos: cada mes plegado con su total; se toca y se abre.
     await page.selectOption('#ddmodo', 'todos');
     assert.equal(await card.locator('.dd-mes').count(), 3);
@@ -1950,6 +1950,36 @@ test('v230 (ECHU 7.35): Detalle por día con filtro (este mes, mes anterior, tod
     assert.equal(await page.locator('#dddesde').count(), 0, 'los selectores se esconden');
     // El gráfico sigue con los últimos 31 días.
     assert.equal(await page.locator('#resumen .chart').last().locator('.col').count(), 31);
+    assert.deepEqual(errores, []);
+  } finally {
+    const [d, mm] = JSON.parse(antes); R.dias = d; if (mm === null || mm === undefined) delete R.margenMes; else R.margenMes = mm;
+    await ctx.close();
+  }
+});
+
+test('v293: Detalle por día: ganancia en plata abajo del margen, tickets abajo del día y los números en un solo renglón', async () => {
+  const R = DATOS.resumen, antes = JSON.stringify([R.dias, R.margenMes]);
+  R.dias = [{dia: '2026-12-12', etiqueta: 'sáb 12/12', ventas: 1189978, tickets: 102, semanaAnterior: 1700000, margen: 0.404, mf: 1189978, mc: 709227},
+    {dia: '2026-12-11', etiqueta: 'vie 11/12', ventas: 810015, tickets: 81, semanaAnterior: null, margen: 0.418, mf: 810015, mc: 471429}];
+  R.margenMes = {margen: 0.41, minimo: 0.5, anterior: 0.35, objetivo: 0.6};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.setViewportSize({width: 360, height: 1800});
+    await page.click('#bnav button[data-b="resumen"]');
+    const card = page.locator('#detdias');
+    await card.waitFor();
+    const filas = card.locator('.dd-tab tr');
+    assert.deepEqual(await filas.nth(0).locator('th').allTextContents(), ['Día', 'Ventas', 'Margen', 'vs sem. ant.']);
+    assert.match(await filas.nth(1).innerText(), /sáb 12\/12\s+102 tickets\s+\$ 1\.189\.978\s+40,4%\s+\$ 480\.751/);
+    assert.match(await filas.nth(3).innerText(), /Total · 2 días\s+183 tickets\s+\$ 1\.999\.993\s+41,0%\s+\$ 819\.337/);
+    // cada número en un solo renglón: la celda de ventas y la ganancia no se parten (el $ no queda arriba)
+    for (const sel of ['.dd-tab tr:nth-child(2) td:nth-child(2)', '.dd-tab tr:nth-child(2) td:nth-child(3) .dd-sub', '.dd-tab tr:nth-child(4) td:nth-child(2)']) {
+      const r = await card.locator(sel).evaluate(e => ({ws: getComputedStyle(e).whiteSpace, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) || 20}));
+      assert.equal(r.ws, 'nowrap', sel);
+    }
+    const sub = await card.locator('.dd-tab tr:nth-child(2) td:nth-child(3) .dd-sub').evaluate(e => e.getClientRects().length);
+    assert.equal(sub, 1, 'la ganancia en un solo renglón');
+    await card.screenshot({path: 'tests/capturas/detalle-dias-ganancia.png'});
     assert.deepEqual(errores, []);
   } finally {
     const [d, mm] = JSON.parse(antes); R.dias = d; if (mm === null || mm === undefined) delete R.margenMes; else R.margenMes = mm;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=292;
+var APP_V=293;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -38,7 +38,7 @@ main{max-width:980px;margin:0 auto;padding:14px 16px 40px}
 .dd-hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.dd-hd h2{margin:0}.dd-hd select{width:auto;padding:6px 8px;font-size:13px;border-radius:8px}
 .dd-rng{display:flex;gap:8px;align-items:center;margin:10px 0 2px;font-size:13px;color:var(--gris)}.dd-rng select{flex:1;padding:8px;font-size:13px;border-radius:8px}
 .dd-mes{border-top:1px solid var(--linea);padding:10px 2px;display:flex;justify-content:space-between;align-items:center;font-size:13.5px;cursor:pointer;user-select:none}.dd-mes small{color:var(--gris)}
-.dd-tot td{background:#f6f8fb;font-weight:700}.dd-tab td:nth-child(2),.dd-tab td:nth-child(3){white-space:nowrap}.dd-tab td:first-child,.dd-tab th:first-child{text-align:left}
+.dd-tot td{background:#f6f8fb;font-weight:700}.dd-tab td,.dd-tab th{white-space:nowrap}.dd-sub{display:block;font-size:11.5px;color:var(--gris);font-weight:400;white-space:nowrap;margin-top:1px}.dd-tab td:first-child,.dd-tab th:first-child{text-align:left}
 .dd-mas{display:block;width:100%;margin-top:8px;border:1.5px solid var(--linea);background:#fff;border-radius:10px;padding:9px;font-weight:700;color:var(--azul2);font-size:13px;cursor:pointer}
 .row.msep{border-top:1px solid var(--linea);margin-top:8px;padding-top:9px}
 .row span:first-child{color:var(--gris)}
@@ -2127,9 +2127,13 @@ function ddMesesElegidos(meses){   // meses: de más nuevo a más viejo
 function ddTotal(ds){var t={v:0,tk:0,mf:0,mc:0,n:ds.length};ds.forEach(function(x){t.v+=x.ventas||0;t.tk+=x.tickets||0;t.mf+=x.mf||0;t.mc+=x.mc||0});t.mg=t.mf>0?1-t.mc/t.mf:null;return t}
 function ddTabla(k,ds,d,conMg){
   var todos=DD.todos[k],ver=todos?ds:ds.slice(0,10),t=ddTotal(ds);
-  var h='<table class="dd-tab"><tr><th>Día</th><th>Ventas</th>'+(conMg?'<th>Margen</th>':'')+'<th>Tickets</th><th>vs sem. ant.</th></tr>';
-  ver.forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+'</td><td>'+pesos(x.ventas)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+'</td>':'')+'<td>'+$$(x.tickets)+'</td><td>'+(x.semanaAnterior!==null&&x.semanaAnterior!==undefined?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
-  h+='<tr class="dd-tot"><td>Total · '+t.n+(t.n===1?' día':' días')+'</td><td>'+pesos(t.v)+'</td>'+(conMg?'<td>'+(t.mg!=null?margenDia(t.mg,d.margenMes):'-')+'</td>':'')+'<td>'+$$(t.tk)+'</td><td></td></tr></table>';
+  // v293: los tickets abajo del día y la ganancia en plata (lo cobrado menos lo que costaba cada producto ese día) abajo del
+  // margen; los números enteros en un renglón (sin el $ arriba).
+  var tk=function(n){return '<small class="dd-sub">'+$$(n||0)+(n===1?' ticket':' tickets')+'</small>'};
+  var gan=function(mf,mc,mg){return mg!=null&&mf>0?'<small class="dd-sub">'+pesos(Math.round(mf-mc))+'</small>':''};
+  var h='<table class="dd-tab"><tr><th>Día</th><th>Ventas</th>'+(conMg?'<th>Margen</th>':'')+'<th>vs sem. ant.</th></tr>';
+  ver.forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+tk(x.tickets)+'</td><td>'+pesos(x.ventas)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+gan(x.mf,x.mc,x.margen)+'</td>':'')+'<td>'+(x.semanaAnterior!==null&&x.semanaAnterior!==undefined?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
+  h+='<tr class="dd-tot"><td>Total · '+t.n+(t.n===1?' día':' días')+tk(t.tk)+'</td><td>'+pesos(t.v)+'</td>'+(conMg?'<td>'+(t.mg!=null?margenDia(t.mg,d.margenMes):'-')+gan(t.mf,t.mc,t.mg)+'</td>':'')+'<td></td></tr></table>';
   if(ds.length>10)h+='<button class="dd-mas" data-ddmas="'+k+'">'+(todos?'Ver menos ▴':'Ver los '+(ds.length-10)+' días que faltan ▾')+'</button>';
   return h;
 }
