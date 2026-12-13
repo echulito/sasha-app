@@ -3381,6 +3381,57 @@ test('v289 (ECHU 8.33): Inicio: falta cargar una factura de compra; se le saca f
   } finally { DATOS.inicio = antes; delete DATOS.conta_leer; delete DATOS.conta_guardar; await ctx.close(); }
 });
 
+test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las listas solas en su horario o ahora, una atrás de otra)', async () => {
+  const antes = {e: DATOS.agente_estado, a: DATOS.agente_fciv_ahora, p: DATOS.agente_fciv_programar, l: DATOS.fciv_lista};
+  const base = {tieneClave: true, agente: {disponible: true, hace: 8, civil: true, sesion: 'desconectada'}, activa: null, ultima: null, historial: [],
+    prog: {activo: true, hora: '23:00', horaAct: '00:00'}, proximo: '14/12 a las 23:00', tipos: ['STOCK', 'REPORTES', 'COSTOS', 'FACTURA'], ahora: '2026-12-13 14:00:00', ayer: '2026-12-12',
+    costos: {pendientes: 0, revisar: 0, tildados: 0, prog: {activo: false, desde: '01:00', hasta: '09:00'}, ultimo: null},
+    facturas: {listas: 2, esperan: 1, sinLeer: 1, frenadas: 1, cargando: 0, revisar: 0, hoy: 0, prog: {activo: true, desde: '01:00', hasta: '09:00'}, seguir: false,
+      proxima: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', activa: null, ultimo: null}};
+  const orden = {id: 'A20', tipo: 'FACTURA', fecha: 'C65', pedida: '2026-12-13 14:01:00', estado: 'PENDIENTE', detalle: 'Esperando al agente de la computadora',
+    archivo: 'F A 0022-00016465 de COMPRA BEAUTY (DAI NIPPON)', error: '', origen: 'PROGRAMADA', fin: '', pasos: {factura: 'C65', total: 2, actual: {e: 'PENDIENTE', d: '', h: ''}}};
+  let ahora = 0, prog = null;
+  DATOS.agente_estado = () => base;
+  DATOS.agente_fciv_ahora = () => { ahora++; base.activa = orden; base.historial = [orden]; base.facturas = Object.assign({}, base.facturas, {listas: 1, seguir: true}); return base; };
+  DATOS.agente_fciv_programar = p => { prog = p; base.facturas.prog = {activo: p.activo === '1', desde: p.desde, hasta: p.hasta}; return base; };
+  DATOS.fciv_lista = () => ({lista: [], hechas: [], pendientes: 0});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => { irA('mas'); agAbrir(); });
+    await page.locator('#agfacest', {hasText: '2 listas para cargar'}).waitFor();
+    const t = await page.locator('#agfacest').innerText();
+    assert.match(t, /2 listas para cargar · sigue F A 0022-00016465 de COMPRA BEAUTY \(DAI NIPPON\)/);
+    assert.match(t, /1 espera los cambios de proveedor de TAREAS AGENTE ECHULITO: cuando el agente los haga, se carga sola/);
+    assert.match(t, /1 foto nueva: se lee sola/);
+    assert.match(t, /1 frenada: revisala en Ver facturas/);
+    assert.match(await page.locator('#agfacmsg').innerText(), /Activado: todos los días de 01:00 a 09:00 el agente carga en Civil las facturas listas, de a una/);
+    assert.equal(await page.locator('#agfacprog').innerText(), 'Desactivar');
+    // ahora: manda la primera y sigue con las demás
+    await page.click('#agfacya');
+    await page.locator('#agfacorden', {hasText: 'Esperando a la computadora del local'}).waitFor();
+    assert.equal(ahora, 1);
+    assert.match(await page.locator('#agfacorden').innerText(), /Cargando F A 0022-00016465 de COMPRA BEAUTY \(DAI NIPPON\)[\s\S]*automática · después sigue con la otra lista/);
+    assert.equal(await page.locator('#agfacya').isDisabled(), true);
+    assert.equal(await page.locator('#agrep').innerText(), 'Ocupado cargando una factura…');
+    assert.match(await page.locator('#agorden').innerText(), /cargando una factura en Civil/);
+    assert.match(await page.locator('#aghist').innerText(), /Factura · automática[\s\S]*F A 0022-00016465/);
+    // horario
+    await page.fill('#agfacdesde', '02:00'); await page.fill('#agfachasta', '08:00'); await page.click('#agfacguardar');
+    await page.locator('#agfacmsg', {hasText: 'Guardado.'}).waitFor();
+    assert.deepEqual([prog.activo, prog.desde, prog.hasta], ['1', '02:00', '08:00']);
+    await page.click('#agfacprog');
+    await page.locator('#agfacmsg', {hasText: 'Desactivado'}).waitFor();
+    // Ver facturas abre la lista (la misma del Inicio)
+    await page.click('#agfacver');
+    await page.locator('#agfac [data-fcivbox]', {hasText: 'No hay facturas de compra para cargar en Civil'}).waitFor();
+    // con un ECHU anterior (sin "facturas") la tarjeta no aparece
+    delete base.facturas;
+    await page.evaluate(() => agCargar());
+    await page.waitForFunction(() => document.getElementById('agfac').classList.contains('oculto'));
+    assert.deepEqual(errores, []);
+  } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_fciv_ahora: antes.a, agente_fciv_programar: antes.p, fciv_lista: antes.l}); await ctx.close(); }
+});
+
 test('v295 (ECHU 8.42): Inicio: las compras de antes del 13/12 cargadas a mano en Civil quedan validadas (no se piden) y se cierran con Ya lo vi', async () => {
   const antes = DATOS.inicio;
   let avisos = [{nivel: 'azul', ir: 'faltafacvalid', n: 2, titulo: '2 compras de antes del 13/12 cargadas a mano en Civil · $ 413.862 con IVA',

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=295;
+var APP_V=296;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -291,7 +291,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
   <section id="mas" class="oculto mas">
     <div class="card" data-ir="conta"><div><b>Administración</b><small>Facturas e IVA, sueldos, gastos y limpieza</small></div><b style="color:var(--azul2)">›</b></div>
     <div class="card" data-ir="ajustes"><div><b>Ajustes</b><small>Actualizar ECHU, PIN y la app en el celular</small></div><b style="color:var(--azul2)">›</b></div>
-    <div class="card" data-ir="agentes"><div><b>Agentes automáticos</b><small>Civil: reportes, PDF de cajas, ofertas y precios</small></div><b style="color:var(--azul2)">›</b></div>
+    <div class="card" data-ir="agentes"><div><b>Agentes automáticos</b><small>Civil: reportes, PDF de cajas, ofertas, precios y facturas</small></div><b style="color:var(--azul2)">›</b></div>
     <div class="card" id="ccabrir" style="cursor:pointer"><div><b>Competencia</b><small>Los productos que las tiendas no encontraron: buscalos y cargalos</small></div><b style="color:var(--azul2)">›</b></div>
     <div id="ccpanel" class="card oculto"></div>
     <div id="agpanel" class="oculto">
@@ -324,6 +324,17 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
         <div class="two"><div><label>Desde</label><input id="agcosdesde" type="time" value="01:00"></div><div><label>Hasta</label><input id="agcoshasta" type="time" value="09:00"></div></div>
         <div class="btns"><button class="btn" id="agcosguardar">Guardar horario</button><button class="btn sec" id="agcosprog">Activar</button></div>
         <div id="agcosmsg" class="note"></div>
+      </div>
+      <div class="card oculto" style="display:block" id="agfac">
+        <h2 style="margin-top:0">Cargar facturas en Civil</h2>
+        <div id="agfacest" class="note" style="margin-top:0">Cargando…</div>
+        <div class="btns"><button class="btn" id="agfacya">Cargar las listas ahora</button></div>
+        <div id="agfacorden"></div>
+        <div><button class="btn sec" data-fciv="1" id="agfacver">Ver facturas</button><div data-fcivbox></div></div>
+        <h3 style="margin:18px 0 0;font-size:15px">Horario automático</h3>
+        <div class="two"><div><label>Desde</label><input id="agfacdesde" type="time" value="01:00"></div><div><label>Hasta</label><input id="agfachasta" type="time" value="09:00"></div></div>
+        <div class="btns"><button class="btn" id="agfacguardar">Guardar horario</button><button class="btn sec" id="agfacprog">Desactivar</button></div>
+        <div id="agfacmsg" class="note"></div>
       </div>
       <div class="card" style="display:block">
         <h2 style="margin-top:0">Descarga automática de todos los días</h2>
@@ -1730,14 +1741,15 @@ function agPintar(d){
   $('agestado').innerHTML='Agente: '+chip+' · '+det+(u?'<br>Última descarga completa: <b>'+esc(u.tipo==='REPORTES'?'reportes del '+agDia(u.fecha):u.archivo)+'</b> · '+agFecha(u.fin):'');
   if(!$('agfecha').value&&d.ayer)$('agfecha').value=d.ayer;
   if(d.ahora)$('agfecha').max=String(d.ahora).slice(0,10);
-  var oc=o&&o.tipo==='COSTOS';
-  $('agrep').disabled=!!o||!d.tieneClave;$('agrep').textContent=oc?'Ocupado cambiando precios…':o?'Descarga en marcha…':document.querySelectorAll('#agque input:checked').length===5?'Descargar reportes, PDF de cajas y ofertas':'Descargar lo elegido';
+  var oc=o&&o.tipo==='COSTOS',of=o&&o.tipo==='FACTURA';   // v296: la factura se ve en su tarjeta
+  $('agrep').disabled=!!o||!d.tieneClave;$('agrep').textContent=oc?'Ocupado cambiando precios…':of?'Ocupado cargando una factura…':o?'Descarga en marcha…':document.querySelectorAll('#agque input:checked').length===5?'Descargar reportes, PDF de cajas y ofertas':'Descargar lo elegido';
   var h='';
   if(oc)h='<div class="note">La computadora está cambiando precios en Civil (abajo). Para descargar, esperá a que termine.</div>';
+  else if(of)h='<div class="note">La computadora está cargando una factura en Civil (abajo). Para descargar, esperá a que termine.</div>';
   else if(o)h=agOrdenHtml(o,true);
-  else{var x=(d.historial||[]).filter(function(y){return y.tipo!=='COSTOS'})[0];if(x&&x===(d.historial||[])[0]&&(x.estado==='COMPLETADO'||x.estado==='ERROR'||x.estado==='CANCELADA'))h=agOrdenHtml(x,false);}
+  else{var x=(d.historial||[]).filter(function(y){return y.tipo!=='COSTOS'&&y.tipo!=='FACTURA'})[0];if(x&&x===(d.historial||[])[0]&&(x.estado==='COMPLETADO'||x.estado==='ERROR'||x.estado==='CANCELADA'))h=agOrdenHtml(x,false);}
   $('agorden').innerHTML=h;
-  agCosPintar(d);
+  agCosPintar(d);agFacPintar(d);
   var p=d.prog||{};
   if(document.activeElement!==$('aghora'))$('aghora').value=p.hora||'23:00';
   // v172 (ECHU 6.80): ECHU se actualiza apenas llegan los archivos: ya no hay hora de actualización para elegir.
@@ -1748,8 +1760,8 @@ function agPintar(d){
   // v176: todo el historial; los más viejos plegados ("Ver N más"). Tocando uno se ve el desglose (y el PDF si hay).
   var agFilaHist=function(x){
     var c=x.estado==='COMPLETADO'?'v':x.estado==='ERROR'?'r':x.estado==='CANCELADA'?'c':'a';
-    var t=x.tipo==='REPORTES'?'Reportes del '+agDia(x.fecha).slice(0,5):x.tipo==='COSTOS'?'Cambios de precios':x.tipo==='STOCK'?'Stock':x.tipo;
-    var det=x.estado==='ERROR'?agCorto(x.error):x.tipo==='COSTOS'||x.estado==='CANCELADA'?agCorto(x.detalle):x.tipo==='STOCK'?agCorto(x.archivo):'';
+    var t=x.tipo==='REPORTES'?'Reportes del '+agDia(x.fecha).slice(0,5):x.tipo==='COSTOS'?'Cambios de precios':x.tipo==='STOCK'?'Stock':x.tipo==='FACTURA'?'Factura':x.tipo;
+    var det=x.estado==='ERROR'?agCorto(x.error):x.tipo==='COSTOS'||x.estado==='CANCELADA'?agCorto(x.detalle):x.tipo==='STOCK'||x.tipo==='FACTURA'?agCorto(x.archivo):'';
     if(x.estado==='CANCELADA'&&/^Cancelada desde la app/.test(det))det='';
     return '<div class="row agh" data-id="'+esc(x.id)+'" role="button" tabindex="0"><span><span class="agt">'+agFecha(x.pedida)+' · '+esc(t)+(x.origen==='PROGRAMADA'?' · automática':'')+'</span>'+(det?'<span class="agd'+(x.estado==='ERROR'?' neg':'')+'">'+esc(det)+'</span>':'')+'</span>'
       +'<span class="chip '+c+'">'+esc(x.estado==='COMPLETADO'?'Completado':x.estado==='ERROR'?'Error':x.estado==='CANCELADA'?'Cancelada':'En marcha')+'</span></div><div class="aghd oculto" data-det="'+esc(x.id)+'"></div>'};
@@ -1803,6 +1815,47 @@ document.querySelectorAll('#agque input').forEach(function(x){x.onchange=functio
    (los de REVISAR A MANO no), tilda cada uno en vivo, transfiere a las cajas y manda el PDF por WhatsApp. */
 // v171: motivo corto para el historial (sin los datos técnicos entre llaves ni el detalle largo).
 function agCorto(t){t=String(t||'').replace(/\{[^}]*\}?/g,'').replace(/\s+/g,' ').replace(/^Error del agente: /,'').trim();var m=/^(.{20,}?[.:])\s/.exec(t+' ');if(m&&m[1].length<t.length)t=m[1].replace(/:$/,'.');return t.length>110?t.slice(0,107)+'…':t}
+// v296 (ECHU 8.43): las facturas de compra: el agente las carga solo en Civil (en su horario o con "Cargar las listas ahora").
+function agFacPintar(d){
+  var f=d.facturas,card=$('agfac');
+  if(!f){card.classList.add('oculto');return}
+  card.classList.remove('oculto');
+  var o=d.activa&&d.activa.tipo==='FACTURA'?d.activa:null,otra=d.activa&&!o,p=function(n,a,b){return '<b>'+n+'</b> '+(n===1?a:b)};
+  var l=[];
+  l.push(f.listas?p(f.listas,'lista para cargar','listas para cargar')+(f.proxima?' · sigue '+esc(f.proxima):''):'No hay facturas listas para cargar.');
+  if(f.esperan)l.push(p(f.esperan,'espera','esperan')+' los cambios de proveedor de TAREAS AGENTE ECHULITO: cuando el agente los haga, se carga'+(f.esperan===1?'':'n')+' sola'+(f.esperan===1?'':'s')+'.');
+  if(f.sinLeer)l.push(p(f.sinLeer,'foto nueva','fotos nuevas')+': se lee'+(f.sinLeer===1?'':'n')+' sola'+(f.sinLeer===1?'':'s')+'.');
+  if(f.frenadas)l.push('<span class="neg">'+p(f.frenadas,'frenada','frenadas')+'</span>: revisala'+(f.frenadas===1?'':'s')+' en Ver facturas.');
+  if(f.revisar)l.push('<span class="neg">'+p(f.revisar,'para revisar','para revisar')+'</span> (error del agente o diferencias): no se carga'+(f.revisar===1?'':'n')+' sola'+(f.revisar===1?'':'s')+'.');
+  if(f.hoy)l.push('Hoy se '+(f.hoy===1?'cargó ':'cargaron ')+p(f.hoy,'factura','facturas')+'.');
+  $('agfacest').innerHTML=l.join('<br>');
+  var b=$('agfacya');b.disabled=!!d.activa||!f.listas||!d.tieneClave;
+  b.textContent=o?'Cargando factura…':otra?'Esperando a que el agente termine…':f.seguir?'Cargando las listas…':'Cargar las listas ahora';
+  var h='';
+  if(o)h='<div class="eval ok" style="margin-top:10px"><b>Cargando '+esc(o.archivo||'la factura')+'</b>'+(o.estado==='PENDIENTE'?'<br>Esperando a la computadora del local':o.pasos&&o.pasos.actual&&o.pasos.actual.d?'<br><small>'+esc(o.pasos.actual.d)+'</small>':'')+
+    '<br><small>Pedida '+agFecha(o.pedida)+(o.origen==='PROGRAMADA'?' · automática':'')+(f.seguir&&f.listas>0?' · después sigue con '+(f.listas===1?'la otra lista':'las '+f.listas+' listas'):'')+'</small></div>';
+  else if(f.ultimo){var u=f.ultimo;
+    h=(u.estado==='COMPLETADO'?'<div class="eval bien" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+' cargada</b>':'<div class="eval mal" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+(u.estado==='CANCELADA'?' cancelada':' no se pudo cargar')+'</b><br>'+esc(agCorto(u.error||u.detalle)))+
+      '<br><small>'+agFecha(u.fin)+'</small></div>'}
+  $('agfacorden').innerHTML=h;
+  var g=f.prog||{};
+  if(document.activeElement!==$('agfacdesde'))$('agfacdesde').value=g.desde||'01:00';
+  if(document.activeElement!==$('agfachasta'))$('agfachasta').value=g.hasta||'09:00';
+  $('agfacprog').textContent=g.activo?'Desactivar':'Activar';$('agfacprog').dataset.on=g.activo?'1':'';
+  $('agfacmsg').innerHTML=g.activo?'Activado: todos los días de <b>'+esc(g.desde)+'</b> a <b>'+esc(g.hasta)+'</b> el agente carga en Civil las facturas listas, de a una (después de los cambios de costos). Las fotos nuevas se leen solas.'
+    :'Desactivado: solo carga cuando tocás "Cargar las listas ahora".';
+}
+$('agfacya').onclick=function(){
+  var b=$('agfacya');if(b.disabled)return;
+  b.disabled=true;b.textContent='Pidiendo…';
+  api('agente_fciv_ahora').then(function(d){agPintar(d);agCargar()}).catch(function(e){b.disabled=false;b.textContent='Cargar las listas ahora';$('agfacorden').innerHTML='<div class="eval mal" style="margin-top:10px">'+esc(e.message)+'</div>'});
+};
+function agFacProgramar(activo){
+  api('agente_fciv_programar',{activo:activo?'1':'0',desde:$('agfacdesde').value||'01:00',hasta:$('agfachasta').value||'09:00'}).then(function(d){agPintar(d);$('agfacmsg').insertAdjacentHTML('afterbegin','<b>Guardado.</b> ')}).catch(function(e){$('agfacmsg').innerHTML='<span class="neg">'+esc(e.message)+'</span>'});
+}
+$('agfacprog').onclick=function(){agFacProgramar(!$('agfacprog').dataset.on)};
+$('agfacguardar').onclick=function(){agFacProgramar(true)};
+$('agfacver').onclick=function(ev){ev.stopPropagation();fcAbrir(this)};
 function agCosPintar(d){
   var c=d.costos,card=$('agcostos');
   if(!c){card.classList.add('oculto');return}
