@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=302;
+var APP_V=303;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -5982,7 +5982,9 @@ function sSacHtml(){
   var fil=(pg?pg.pagos:A.lista).map(function(x,i){var l=A.lista.filter(function(y){return y.id===x.id})[0]||x;
     return '<div class="sp"><div class="rowb" style="border:0;padding:0"><span><b>'+esc(String(x.nombre).split(' ')[0])+'</b>'+(l.prop<1?' <span class="rk">proporcional</span>':'')+'</span><b>'+pesos(x.total)+'</b></div>'+
       (pg?'<div class="rk">Mercado Pago '+pesos(x.mp)+' · Efectivo '+pesos(x.ef)+'</div>':
-      '<div class="rk">La mitad de lo que cobra ('+pesos(l.sueldo)+')'+(l.prop<1?' × '+String(Math.round(l.prop*1000)/10).replace('.',',')+'% del semestre':'')+'</div>'+
+      // v303 (ECHU 8.60): con el recibo de aguinaldo de la contadora.
+      (l.recibo>0?(l.soloRecibo?'<div class="rk">El neto del recibo de aguinaldo de la contadora</div>':'<div class="rk">La mitad de lo que cobra ('+pesos(l.sueldo)+') · el neto del recibo de la contadora ('+pesos(l.recibo)+') va por Mercado Pago</div>')
+        :'<div class="rk">La mitad de lo que cobra ('+pesos(l.sueldo)+')'+(l.prop<1?' × '+String(Math.round(l.prop*1000)/10).replace('.',',')+'% del semestre':'')+(l.faltaRecibo?' · <span class="warn">estimado: falta el recibo de aguinaldo de la contadora</span>':'')+'</div>')+
       (SSAC.abierto?'<div class="g3"><div><label>Total</label><input data-ssac="total" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.total)+'"></div><div><label>Mercado Pago</label><input data-ssac="mp" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.mp)+'"></div><div><label>Efectivo</label><input data-ssac="ef" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.ef)+'"></div></div>'
         :'<div class="rk">Mercado Pago '+pesos(x.mp)+' · Efectivo '+pesos(x.ef)+'</div>'))+'</div>'}).join('');
   return '<div class="card"><h2>Aguinaldo · '+esc(A.etiqueta)+'</h2>'+
@@ -6034,7 +6036,8 @@ function sSacRecibosPDF(A){
           y-=20;tx('PERSONA QUE RECIBE',bx+20,y,7.5,B,GR);y-=17;tx(x.nombre,bx+20,y,13,B);if(e.cuil){y-=13;tx('CUIL '+cuitTextoJS(e.cuil),bx+20,y,9,R,GR)}
           y-=22;tx('IMPORTE RECIBIDO',bx+20,y,7.5,B,GR);y-=24;tx(sPesos(x.total),bx+20,y,20,B,AZ);
           y-=13;tx('('+sLetras(x.total).toUpperCase()+')',bx+20,y,7.5,R,GR);
-          y-=16;if(l.sueldo)y=parrafo('La mitad de lo que cobra por mes ('+sPesos(l.sueldo)+')'+(l.prop<1?', proporcional al tiempo trabajado en el semestre':'')+'.',bx+20,y,bw-40,9);
+          y-=16;if(l.recibo>0&&l.soloRecibo)y=parrafo('Neto del recibo de aguinaldo (SAC) de la liquidación.',bx+20,y,bw-40,9);
+          else if(l.sueldo)y=parrafo('La mitad de lo que cobra por mes ('+sPesos(l.sueldo)+')'+(l.prop<1?', proporcional al tiempo trabajado en el semestre':'')+(l.recibo>0?'. Incluye el neto del recibo de aguinaldo de la liquidación ('+sPesos(l.recibo)+')':'')+'.',bx+20,y,bw-40,9);
           y-=34;var cw=(bw-40-16)/3;[['Mercado Pago',sPesos(x.mp)],['Efectivo',sPesos(x.ef)],['Total',sPesos(x.total)]].forEach(function(k,j){var cx=bx+20+j*(cw+8);pa.drawRectangle({x:cx,y:y,width:cw,height:32,color:FON});tx(k[0],cx+8,y+19,8.5,R,INK);tx(k[1],cx+8,y+6,10.5,B,INK)});
           if(yo){y-=22;tx('Declaro haber recibido el importe indicado en concepto de aguinaldo.',bx+20,y,9)}
           var yf=top-h+28;pa.drawLine({start:{x:bx+20,y:yf+10},end:{x:bx+235,y:yf+10},thickness:.7,color:GR});pa.drawLine({start:{x:bx+270,y:yf+10},end:{x:bx+bw-20,y:yf+10},thickness:.7,color:GR});

@@ -3447,10 +3447,11 @@ test('v302 (ECHU 8.57): Sueldos: pagar el aguinaldo (mitad de lo que cobra, MP y
   const antes = DATOS.sue_datos.aguinaldo;
   DATOS.sue_datos.aguinaldo = {sem: '2026-2', anio: 2026, semestre: 2, vence: '2026-12-18', etiqueta: '2do semestre 2026', fin: '2026-12-31', total: 700000, pagado: null,
     lista: [{id: 'E1', nombre: 'Empleada Uno', tipo: 'recibo', sueldo: 900000, prop: 1, total: 450000, mp: 300000, ef: 150000},
-      {id: 'E2', nombre: 'Empleado Dos', tipo: 'monotributo', sueldo: 500000, prop: 1, total: 250000, mp: 250000, ef: 0}]};
+      {id: 'E3', nombre: 'Empleada Tres', tipo: 'recibo', sueldo: 650000, prop: 1, total: 324795, mp: 324795, ef: 0, recibo: 324795, soloRecibo: true},
+      {id: 'E2', nombre: 'Empleado Dos', tipo: 'recibo', sueldo: 500000, prop: 1, total: 250000, mp: 250000, ef: 0, faltaRecibo: true}]};
   let enviado = null;
   DATOS.sue_aguinaldo_pagar = q => { enviado = JSON.parse(q.datos);
-    DATOS.sue_datos.aguinaldo = Object.assign({}, DATOS.sue_datos.aguinaldo, {pagado: {fecha: enviado.fecha, total: 700000, mp: 500000, ef: 200000, pagos: enviado.pagos.map(x => Object.assign({nombre: x.id === 'E1' ? 'Empleada Uno' : 'Empleado Dos'}, x))}});
+    DATOS.sue_datos.aguinaldo = Object.assign({}, DATOS.sue_datos.aguinaldo, {pagado: {fecha: enviado.fecha, total: 700000, mp: 500000, ef: 200000, pagos: enviado.pagos.map(x => Object.assign({nombre: {E1: 'Empleada Uno', E2: 'Empleado Dos', E3: 'Empleada Tres'}[x.id]}, x))}});
     return DATOS.sue_datos; };
   try {
     const {ctx, page, errores} = await abrir();
@@ -3459,15 +3460,18 @@ test('v302 (ECHU 8.57): Sueldos: pagar el aguinaldo (mitad de lo que cobra, MP y
     let t = await page.locator('#slista').textContent();
     assert.match(t, /Aguinaldo · 2do semestre 2026/); assert.match(t, /Se paga hasta el 18\/12/);
     assert.match(t, /La mitad de lo que cobra \(\$ 900\.000\)/); assert.match(t, /Total aguinaldo\s*\$ 700\.000/);
+    // v303: con el recibo de la contadora / estimado
+    assert.match(t, /El neto del recibo de aguinaldo de la contadora/);
+    assert.match(t, /La mitad de lo que cobra \(\$ 500\.000\) · estimado: falta el recibo/);
     await page.click('#ssacpagar');
     await page.locator('#ssacok').waitFor();
     // cambio: la segunda va 50.000 en efectivo
-    await page.fill('[data-ssac="ef"][data-i="1"]', '50.000'); await page.dispatchEvent('[data-ssac="ef"][data-i="1"]', 'change');
-    assert.equal(await page.inputValue('[data-ssac="mp"][data-i="1"]'), '200.000');
+    await page.fill('[data-ssac="ef"][data-i="2"]', '50.000'); await page.dispatchEvent('[data-ssac="ef"][data-i="2"]', 'change');
+    assert.equal(await page.inputValue('[data-ssac="mp"][data-i="2"]'), '200.000');
     await page.click('#ssacok');
     await page.locator('#ssacrec').waitFor();
     assert.equal(enviado.sem, '2026-2');
-    assert.deepEqual(enviado.pagos.map(x => [x.id, x.total, x.mp, x.ef]), [['E1', 450000, 300000, 150000], ['E2', 250000, 200000, 50000]]);
+    assert.deepEqual(enviado.pagos.map(x => [x.id, x.total, x.mp, x.ef]), [['E1', 450000, 300000, 150000], ['E3', 324795, 324795, 0], ['E2', 250000, 200000, 50000]]);
     assert.match(await page.locator('#slista').textContent(), /✓ Pagado el/);
     await page.waitForFunction(() => window.ULT_PDF && ULT_PDF.nombre === 'recibos-aguinaldo_2026-2.pdf');
     assert.deepEqual(errores, []);
