@@ -3443,6 +3443,47 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
   } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_fciv_ahora: antes.a, agente_fciv_programar: antes.p, fciv_lista: antes.l}); await ctx.close(); }
 });
 
+test('v300 (ECHU 8.52): Agentes automáticos: los PDF de precios al grupo de WhatsApp (nombre del grupo, prueba y últimos envíos)', async () => {
+  const antes = {e: DATOS.agente_estado, g: DATOS.agente_grupo_guardar, p: DATOS.agente_grupo_probar};
+  const base = {tieneClave: true, agente: {disponible: true, hace: 8, civil: true, sesion: 'desconectada'}, activa: null, ultima: null, historial: [],
+    prog: {activo: true, hora: '23:00', horaAct: '00:00'}, proximo: '14/12 a las 23:00', tipos: ['STOCK', 'REPORTES', 'COSTOS', 'FACTURA'], ahora: '2026-12-13 22:00:00', ayer: '2026-12-12',
+    costos: {pendientes: 0, revisar: 0, tildados: 0, prog: {activo: false, desde: '01:00', hasta: '09:00'}, ultimo: null},
+    grupoPrecios: {grupo: '', ultimos: []}};
+  let guardado = null, probadas = 0;
+  DATOS.agente_estado = () => base;
+  DATOS.agente_grupo_guardar = p => { if (!/[a-z0-9]/i.test(p.grupo)) throw new Error('El nombre del grupo tiene que tener letras o números (como se ve en WhatsApp).'); guardado = p.grupo; base.grupoPrecios = {grupo: p.grupo, ultimos: []}; return base; };
+  DATOS.agente_grupo_probar = () => { probadas++; base.grupoPrecios.ultimos = [{creado: '2026-12-13 22:01:00', estado: 'PENDIENTE', detalle: 'Esperando al Agente Echulito', texto: 'Prueba del Agente Echulito: a este grupo van a llegar los PDF de cambios de precios.', grupo: 'Sasha precios', pdf: false}]; return base; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => { irA('mas'); agAbrir(); });
+    await page.locator('#aggrpmsg', {hasText: 'Sin grupo'}).waitFor();
+    assert.equal(await page.locator('#aggrpprobar').isDisabled(), true, 'sin grupo no se puede probar');
+    await page.fill('#aggrpnom', '🙂'); await page.click('#aggrpguardar');
+    await page.locator('#aggrpmsg', {hasText: 'tiene que tener letras'}).waitFor();
+    await page.fill('#aggrpnom', 'Sasha precios'); await page.click('#aggrpguardar');
+    await page.locator('#aggrpmsg', {hasText: 'Guardado.'}).waitFor();
+    assert.equal(guardado, 'Sasha precios');
+    assert.match(await page.locator('#aggrpmsg').innerText(), /Los PDF van al grupo Sasha precios/);
+    await page.click('#aggrpprobar');
+    await page.locator('#aggrpmsg', {hasText: 'Prueba en cola'}).waitFor();
+    assert.equal(probadas, 1);
+    assert.match(await page.locator('#aggrpult').innerText(), /Prueba · en cola · 13\/12 22:01/);
+    // un PDF mandado y uno con error
+    base.grupoPrecios.ultimos = [{creado: '2026-12-14 02:10:00', estado: 'ERROR', detalle: 'No encontre el grupo "Sasha precios" en el WhatsApp de la empresa: revisa el nombre en la app.', texto: 'CAMBIOS DE PRECIOS 14/12/2026: 3 productos', grupo: 'Sasha precios', pdf: true},
+      {creado: '2026-12-14 01:40:00', estado: 'ENVIADO', detalle: 'PDF mandado al grupo Sasha precios y comprobado en pantalla.', texto: 'CAMBIOS DE PRECIOS 14/12/2026: 12 productos', grupo: 'Sasha precios', pdf: true}];
+    await page.evaluate(() => agCargar());
+    await page.locator('#aggrpult', {hasText: 'no se pudo mandar'}).waitFor();
+    const u = await page.locator('#aggrpult').innerText();
+    assert.match(u, /PDF · no se pudo mandar · 14\/12 02:10[\s\S]*No encontre el grupo/);
+    assert.match(u, /PDF · mandado · 14\/12 01:40[\s\S]*12 productos/);
+    // con un ECHU anterior (sin "grupoPrecios") la tarjeta no aparece
+    delete base.grupoPrecios;
+    await page.evaluate(() => agCargar());
+    await page.waitForFunction(() => document.getElementById('aggrp').classList.contains('oculto'));
+    assert.deepEqual(errores, []);
+  } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_grupo_guardar: antes.g, agente_grupo_probar: antes.p}); await ctx.close(); }
+});
+
 test('v295 (ECHU 8.42): Inicio: las compras de antes del 13/12 cargadas a mano en Civil quedan validadas (no se piden) y se cierran con Ya lo vi', async () => {
   const antes = DATOS.inicio;
   let avisos = [{nivel: 'azul', ir: 'faltafacvalid', n: 2, titulo: '2 compras de antes del 13/12 cargadas a mano en Civil · $ 413.862 con IVA',

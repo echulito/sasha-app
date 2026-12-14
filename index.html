@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=299;
+var APP_V=300;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -335,6 +335,15 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
         <div class="two"><div><label>Desde</label><input id="agfacdesde" type="time" value="01:00"></div><div><label>Hasta</label><input id="agfachasta" type="time" value="09:00"></div></div>
         <div class="btns"><button class="btn" id="agfacguardar">Guardar horario</button><button class="btn sec" id="agfacprog">Desactivar</button></div>
         <div id="agfacmsg" class="note"></div>
+      </div>
+      <div class="card oculto" style="display:block" id="aggrp">
+        <h2 style="margin-top:0">PDF de precios al grupo de WhatsApp</h2>
+        <div class="note" style="margin-top:0">Cuando cambian precios (los cambia el agente o alguien a mano en Civil), el agente manda el PDF a este grupo desde el WhatsApp de la empresa. El celular de la empresa tiene que estar en el grupo.</div>
+        <label for="aggrpnom">Nombre del grupo (igual que en WhatsApp)</label>
+        <input id="aggrpnom" type="text" maxlength="80" placeholder="Ej: Sasha precios" autocomplete="off">
+        <div class="btns"><button class="btn" id="aggrpguardar">Guardar</button><button class="btn sec" id="aggrpprobar">Mandar prueba</button></div>
+        <div id="aggrpmsg" class="note"></div>
+        <div id="aggrpult"></div>
       </div>
       <div class="card" style="display:block">
         <h2 style="margin-top:0">Descarga automática de todos los días</h2>
@@ -1752,7 +1761,7 @@ function agPintar(d){
   else if(o)h=agOrdenHtml(o,true);
   else{var x=(d.historial||[]).filter(function(y){return y.tipo!=='COSTOS'&&y.tipo!=='FACTURA'})[0];if(x&&x===(d.historial||[])[0]&&(x.estado==='COMPLETADO'||x.estado==='ERROR'||x.estado==='CANCELADA'))h=agOrdenHtml(x,false);}
   $('agorden').innerHTML=h;
-  agCosPintar(d);agFacPintar(d);
+  agCosPintar(d);agFacPintar(d);agGrpPintar(d);
   var p=d.prog||{};
   if(document.activeElement!==$('aghora'))$('aghora').value=p.hora||'23:00';
   // v172 (ECHU 6.80): ECHU se actualiza apenas llegan los archivos: ya no hay hora de actualización para elegir.
@@ -1856,6 +1865,31 @@ function agFacPintar(d){
   $('agfacmsg').innerHTML=g.activo?'Activado: todos los días de <b>'+esc(g.desde)+'</b> a <b>'+esc(g.hasta)+'</b> el agente carga en Civil las facturas listas, de a una (después de los cambios de costos). Las fotos nuevas se leen solas.'
     :'Desactivado: solo carga cuando tocás "Cargar las listas ahora".';
 }
+// v300 (ECHU 8.52): los PDF de cambios de precios al grupo de WhatsApp (los manda el agente desde el WhatsApp de la empresa).
+function agGrpPintar(d){
+  var g=d.grupoPrecios,card=$('aggrp');
+  if(!g){card.classList.add('oculto');return}
+  card.classList.remove('oculto');
+  if(document.activeElement!==$('aggrpnom'))$('aggrpnom').value=g.grupo||'';
+  $('aggrpprobar').disabled=!g.grupo;
+  if(!$('aggrpmsg').dataset.fijo)$('aggrpmsg').innerHTML=g.grupo?'Los PDF van al grupo <b>'+esc(g.grupo)+'</b>.':'Sin grupo: los PDF no se mandan a ningún grupo.';
+  var u=g.ultimos||[],est={PENDIENTE:'en cola',TOMADO:'mandando…',ENVIADO:'mandado',SIN_CONFIRMAR:'mandado (sin confirmar en pantalla)',ERROR:'no se pudo mandar'};
+  $('aggrpult').innerHTML=u.length?'<div class="note" style="margin-top:12px"><b>Últimos envíos</b></div>'+u.map(function(x){
+    var mal=x.estado==='ERROR',ok=x.estado==='ENVIADO';
+    return '<div class="eval '+(mal?'mal':ok?'bien':'ok')+'" style="margin-top:8px"><b>'+(x.pdf?'PDF':'Prueba')+' · '+esc(est[x.estado]||x.estado)+'</b> · '+agFecha(x.creado)+
+      '<br><small>'+esc(String(x.texto||'').slice(0,140))+'</small>'+(mal||x.estado==='SIN_CONFIRMAR'?'<br><small>'+esc(agCorto(x.detalle))+'</small>':'')+'</div>'}).join(''):'';
+}
+function agGrpMsg(h){var m=$('aggrpmsg');m.dataset.fijo='1';m.innerHTML=h;setTimeout(function(){m.dataset.fijo=''},8000)}
+$('aggrpguardar').onclick=function(){
+  var b=this;b.disabled=true;
+  api('agente_grupo_guardar',{grupo:$('aggrpnom').value.trim()}).then(function(d){b.disabled=false;$('aggrpmsg').dataset.fijo='';agPintar(d);$('aggrpmsg').insertAdjacentHTML('afterbegin','<b>Guardado.</b> ')})
+    .catch(function(e){b.disabled=false;agGrpMsg('<span class="neg">'+esc(e.message)+'</span>')});
+};
+$('aggrpprobar').onclick=function(){
+  var b=this;if(b.disabled)return;b.disabled=true;
+  api('agente_grupo_probar',{}).then(function(d){b.disabled=false;agPintar(d);agGrpMsg('<b>Prueba en cola.</b> El agente la manda en unos minutos (entre las tareas de Civil): mirá el grupo.')})
+    .catch(function(e){b.disabled=false;agGrpMsg('<span class="neg">'+esc(e.message)+'</span>')});
+};
 $('agfacya').onclick=function(){
   var b=$('agfacya');if(b.disabled)return;
   b.disabled=true;b.textContent='Pidiendo…';
