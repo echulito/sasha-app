@@ -3443,6 +3443,47 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
   } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_fciv_ahora: antes.a, agente_fciv_programar: antes.p, fciv_lista: antes.l}); await ctx.close(); }
 });
 
+test('v301 (ECHU 8.54): Sueldos: vacaciones (se cargan, se pagan por adelantado con su recibo y se descuentan los días del mes)', async () => {
+  const antes = {v: DATOS.sue_datos.vacaciones, p: DATOS.sue_datos.pagos.E2};
+  const vac = {id: 'V1', desde: '2026-11-28', dias: 14, pago: null};
+  DATOS.sue_datos.vacaciones = {E1: {lista: [], ley: 21}, E2: {lista: [], ley: 14}};
+  let guardado = null, pagado = null;
+  DATOS.sue_vacaciones = q => { guardado = JSON.parse(q.datos); if (guardado.borrar) DATOS.sue_datos.vacaciones.E2.lista = []; else DATOS.sue_datos.vacaciones.E2.lista = [vac];
+    DATOS.sue_datos.pagos.E2 = Object.assign({}, antes.p, {sueldoBase: 500000, vacIncl: [Object.assign({}, vac, {monto: 280000})], vacPagoMonto: 280000,
+      vacDesc: [Object.assign({}, vac, {diasMes: 3, monto: 50000})], vacDescMonto: 50000, total: 780000, mp: 780000, mpSueldo: 730000}); return DATOS.sue_datos; };
+  DATOS.sue_vacaciones_pagar = q => { pagado = JSON.parse(q.datos); vac.pago = {fecha: pagado.fecha, ef: pagado.ef, mp: pagado.mp, total: pagado.ef + pagado.mp};
+    DATOS.sue_datos.pagos.E2 = Object.assign({}, DATOS.sue_datos.pagos.E2, {vacIncl: [], vacPagoMonto: 0, total: 500000, mp: 500000, mpSueldo: 450000}); return DATOS.sue_datos; };
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#slista .cmp').nth(0).waitFor();
+    await page.evaluate(() => sAbrir('E2'));
+    await page.locator('#sv_ok').waitFor({state: 'attached'});
+    let t = await page.locator('#slista').textContent();
+    assert.match(t, /No tiene vacaciones cargadas/);
+    assert.match(t, /le tocan 14 días \(art\. 150 LCT\)/);
+    await page.click('text=Cargar vacaciones');
+    await page.fill('#sv_desde', '2026-11-28'); await page.fill('#sv_dias', '14'); await page.click('#sv_ok');
+    await page.locator('[data-svpag="V1"]').waitFor({state: 'attached'});
+    assert.deepEqual(guardado, {periodo: '2026-11', empleado: 'E2', desde: '2026-11-28', dias: 14});
+    t = await page.locator('#slista').textContent();
+    assert.match(t, /14 días · del 28\/11\/2026 al 11\/12\/2026/);
+    assert.match(t, /sueldo \$ 500\.000,00 \/ 25 × 14 días = \$ 280\.000,00/);
+    assert.match(t, /En el sueldo de noviembre 2026:\s*\+\$ 280\.000,00 de vacaciones que no se pagaron antes · -\$ 50\.000,00 por 3 días de vacaciones de este mes/);
+    // se paga por adelantado: sale el recibo
+    await page.click('text=Pagar las vacaciones');
+    assert.equal(await page.inputValue('[data-sve="V1"]'), '280.000');
+    await page.click('[data-svpag="V1"]');
+    await page.locator('[data-svrec="V1"]').waitFor();
+    assert.deepEqual([pagado.id, pagado.ef, pagado.mp], ['V1', 280000, 0]);
+    t = await page.locator('#slista').textContent();
+    assert.match(t, /Pagadas el \d\d\/\d\d\/\d{4}: \$ 280\.000,00 en efectivo/);
+    await page.waitForFunction(() => window.ULT_PDF && /recibo-vacaciones_Empleado-Dos_2026-11-28\.pdf/.test(ULT_PDF.nombre));
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { DATOS.sue_datos.vacaciones = antes.v; DATOS.sue_datos.pagos.E2 = antes.p; delete DATOS.sue_vacaciones; delete DATOS.sue_vacaciones_pagar; }
+});
+
 test('v300 (ECHU 8.52): Agentes automáticos: los PDF de precios al grupo de WhatsApp (nombre del grupo, prueba y últimos envíos)', async () => {
   const antes = {e: DATOS.agente_estado, g: DATOS.agente_grupo_guardar, p: DATOS.agente_grupo_probar};
   const base = {tieneClave: true, agente: {disponible: true, hace: 8, civil: true, sesion: 'desconectada'}, activa: null, ultima: null, historial: [],
