@@ -3443,6 +3443,38 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
   } finally { Object.assign(DATOS, {agente_estado: antes.e, agente_fciv_ahora: antes.a, agente_fciv_programar: antes.p, fciv_lista: antes.l}); await ctx.close(); }
 });
 
+test('v302 (ECHU 8.57): Sueldos: pagar el aguinaldo (mitad de lo que cobra, MP y efectivo) con el recibo de cada uno', async () => {
+  const antes = DATOS.sue_datos.aguinaldo;
+  DATOS.sue_datos.aguinaldo = {sem: '2026-2', anio: 2026, semestre: 2, vence: '2026-12-18', etiqueta: '2do semestre 2026', fin: '2026-12-31', total: 700000, pagado: null,
+    lista: [{id: 'E1', nombre: 'Empleada Uno', tipo: 'recibo', sueldo: 900000, prop: 1, total: 450000, mp: 300000, ef: 150000},
+      {id: 'E2', nombre: 'Empleado Dos', tipo: 'monotributo', sueldo: 500000, prop: 1, total: 250000, mp: 250000, ef: 0}]};
+  let enviado = null;
+  DATOS.sue_aguinaldo_pagar = q => { enviado = JSON.parse(q.datos);
+    DATOS.sue_datos.aguinaldo = Object.assign({}, DATOS.sue_datos.aguinaldo, {pagado: {fecha: enviado.fecha, total: 700000, mp: 500000, ef: 200000, pagos: enviado.pagos.map(x => Object.assign({nombre: x.id === 'E1' ? 'Empleada Uno' : 'Empleado Dos'}, x))}});
+    return DATOS.sue_datos; };
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#ssacpagar').waitFor();
+    let t = await page.locator('#slista').textContent();
+    assert.match(t, /Aguinaldo · 2do semestre 2026/); assert.match(t, /Se paga hasta el 18\/12/);
+    assert.match(t, /La mitad de lo que cobra \(\$ 900\.000\)/); assert.match(t, /Total aguinaldo\s*\$ 700\.000/);
+    await page.click('#ssacpagar');
+    await page.locator('#ssacok').waitFor();
+    // cambio: la segunda va 50.000 en efectivo
+    await page.fill('[data-ssac="ef"][data-i="1"]', '50.000'); await page.dispatchEvent('[data-ssac="ef"][data-i="1"]', 'change');
+    assert.equal(await page.inputValue('[data-ssac="mp"][data-i="1"]'), '200.000');
+    await page.click('#ssacok');
+    await page.locator('#ssacrec').waitFor();
+    assert.equal(enviado.sem, '2026-2');
+    assert.deepEqual(enviado.pagos.map(x => [x.id, x.total, x.mp, x.ef]), [['E1', 450000, 300000, 150000], ['E2', 250000, 200000, 50000]]);
+    assert.match(await page.locator('#slista').textContent(), /✓ Pagado el/);
+    await page.waitForFunction(() => window.ULT_PDF && ULT_PDF.nombre === 'recibos-aguinaldo_2026-2.pdf');
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { if (antes === undefined) delete DATOS.sue_datos.aguinaldo; else DATOS.sue_datos.aguinaldo = antes; delete DATOS.sue_aguinaldo_pagar; }
+});
+
 test('v301 (ECHU 8.54): Sueldos: vacaciones (se cargan, se pagan por adelantado con su recibo y se descuentan los días del mes)', async () => {
   const antes = {v: DATOS.sue_datos.vacaciones, p: DATOS.sue_datos.pagos.E2};
   const vac = {id: 'V1', desde: '2026-11-28', dias: 14, pago: null};

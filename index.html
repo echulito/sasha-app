@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=301;
+var APP_V=302;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -5396,7 +5396,7 @@ function sPintar(){
     var c=real||mono?{totales:{neto:p?p.total:0,costo:p?(p.costo||p.total):0}}:l?{totales:l.totales}:sCalcular(e,per,{});if(!l&&!real&&!mono)falta++;netos+=c.totales.neto;costo+=c.totales.costo;
     return '<div class="cmp" style="margin-top:8px" onclick="sAbrir(\''+e.id+'\')"><div class="t"><b>'+esc(e.nombre)+'</b><b>'+pesos(c.totales.neto)+'</b></div><div class="s"><button class="lnk" style="float:right" onclick="event.stopPropagation();sEmpForm(\''+e.id+'\')">editar</button>'+(mono?'Monotributo'+(p&&p.cuota?' (cuota '+pesos(p.cuota)+')':''):esc(e.categoria))+' · '+sAnios(e.ingreso,per)+(sAnios(e.ingreso,per)===1?' año':' años')+(!mono&&e.jornada<100?' · '+(e.jornada===50?'media jornada':e.jornada+'% jornada'):'')+' · '+(real?'<span class="chip v">'+(p.tipo==='monotributo'?'factura':'recibo')+' de la contadora</span>'+(p.ef>0?' <span class="rk">MP '+pesos(p.mp)+' + efectivo '+pesos(p.ef)+'</span>':''):mono?'<span class="chip a">falta la factura</span>':l?'<span class="chip v">liquidado</span>':'<span class="chip a">sin liquidar</span>')+'</div></div>'}).join('');
   var es=sEscala(per);
-  $('slista').innerHTML=sPagoHtml()+'<h2 style="margin:14px 2px 0">Liquidación de Comercio</h2><div class="tiles"><div class="card"><span class="rk">Netos a pagar</span><b>'+pesos(netos)+'</b></div><div class="card"><span class="rk">Costo empresa</span><b class="neg">'+pesos(costo)+'</b></div><div class="card"><span class="rk">Empleados</span><b>'+act.length+'</b></div></div>'+
+  $('slista').innerHTML=sPagoHtml()+sSacHtml()+'<h2 style="margin:14px 2px 0">Liquidación de Comercio</h2><div class="tiles"><div class="card"><span class="rk">Netos a pagar</span><b>'+pesos(netos)+'</b></div><div class="card"><span class="rk">Costo empresa</span><b class="neg">'+pesos(costo)+'</b></div><div class="card"><span class="rk">Empleados</span><b>'+act.length+'</b></div></div>'+
     (act.length?filas:'<div class="card" style="margin-top:8px"><div class="note" style="margin-top:0">Todavía no cargaste empleados. Tocá <b>+ Empleado</b>.</div></div>')+
     '<div class="btns">'+(falta?'<button class="btn" id="sliqall">Liquidar los que faltan ('+falta+')</button>':'')+'<button class="btn sec" onclick="sEmpForm()">+ Empleado</button></div>'+
     // v108: todos los empleados (también los que no aparecen este mes) para editarlos o borrarlos.
@@ -5973,11 +5973,86 @@ function sPagoHtml(){
     '<div class="btns">'+(act.length?'<button class="btn'+(pd?' sec':'')+'" id="spagar">'+(pd?'Volver a bajar los PDF':'Pagar sueldos')+'</button>':'')+'<label class="btn sec" style="margin:0;text-align:center">Subir recibo o factura<input id="sdocup" type="file" accept="application/pdf,image/jpeg,image/png" class="oculto"></label></div>'+
     '<div class="note" id="sdocmsg">'+(faltan?(faltan===1?'Falta 1 documento':'Faltan '+faltan+' documentos')+'. Llegan solos cuando la contadora los manda a proveedores@ (o subilos acá). ':'')+'<button class="lnk" onclick="sDuenosForm()">sueldo de los dueños</button></div></div>';
 }
+// v302 (ECHU 8.57): AGUINALDO. En dic/ene y jun/jul: lo de cada uno (la mitad de lo que cobra), se paga y baja el recibo
+// de cada uno (copia para vos, que firma el empleado, y copia para el empleado).
+var SSAC={abierto:false};
+function sSacHtml(){
+  var A=SU.D&&SU.D.aguinaldo;if(!A)return '';   // fuera de temporada o ECHU anterior a 8.57
+  var pg=A.pagado,venc=A.vence.split('-').reverse().slice(0,2).join('/');
+  var fil=(pg?pg.pagos:A.lista).map(function(x,i){var l=A.lista.filter(function(y){return y.id===x.id})[0]||x;
+    return '<div class="sp"><div class="rowb" style="border:0;padding:0"><span><b>'+esc(String(x.nombre).split(' ')[0])+'</b>'+(l.prop<1?' <span class="rk">proporcional</span>':'')+'</span><b>'+pesos(x.total)+'</b></div>'+
+      (pg?'<div class="rk">Mercado Pago '+pesos(x.mp)+' · Efectivo '+pesos(x.ef)+'</div>':
+      '<div class="rk">La mitad de lo que cobra ('+pesos(l.sueldo)+')'+(l.prop<1?' × '+String(Math.round(l.prop*1000)/10).replace('.',',')+'% del semestre':'')+'</div>'+
+      (SSAC.abierto?'<div class="g3"><div><label>Total</label><input data-ssac="total" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.total)+'"></div><div><label>Mercado Pago</label><input data-ssac="mp" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.mp)+'"></div><div><label>Efectivo</label><input data-ssac="ef" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.ef)+'"></div></div>'
+        :'<div class="rk">Mercado Pago '+pesos(x.mp)+' · Efectivo '+pesos(x.ef)+'</div>'))+'</div>'}).join('');
+  return '<div class="card"><h2>Aguinaldo · '+esc(A.etiqueta)+'</h2>'+
+    (pg?'<div class="sp" style="margin-top:0"><span class="chip v">✓ Pagado el '+esc(pg.fecha.split('-').reverse().join('/'))+'</span> <span class="rk">Efectivo '+pesos(pg.ef)+' · Mercado Pago '+pesos(pg.mp)+' · total '+pesos(pg.total)+'</span></div>'
+      :'<div class="note" style="margin-top:0">Se paga hasta el <b>'+venc+'</b>. Es la mitad de lo que cobra cada uno por mes (con recibo, por Mercado Pago va la mitad del neto del recibo y el resto en efectivo). Cambiá lo que sea distinto.</div>')+
+    (fil||'<div class="note">No hay a quién pagarle.</div>')+
+    '<div class="rowb"><span><b>Total aguinaldo</b></span><b>'+pesos(pg?pg.total:A.total)+'</b></div>'+
+    (pg?'<div class="btns"><button class="btn sec" id="ssacrec">Bajar los recibos</button><button class="btn sec" id="ssacdes">Deshacer el pago</button></div>'
+      :A.lista.length?(SSAC.abierto?'<label>Fecha del pago</label><input id="ssac_fecha" type="date" value="'+lHoy()+'"><div class="btns"><button class="btn" id="ssacok">Confirmar y bajar los recibos</button><button class="btn sec" id="ssaccan">Cancelar</button></div>'
+        :'<div class="btns"><button class="btn" id="ssacpagar">Pagar el aguinaldo</button></div>'):'')+
+    '<div class="note" id="ssacmsg"></div></div>';
+}
+function sSacBind(){
+  var A=SU.D&&SU.D.aguinaldo;if(!A)return;
+  var re=function(){var y=window.scrollY;sPintar();window.scrollTo(0,y)},msg=function(h){$('ssacmsg').innerHTML=h};
+  if($('ssacpagar'))$('ssacpagar').onclick=function(){SSAC.abierto=true;SSAC.conf=A.lista.map(function(x){return {id:x.id,nombre:x.nombre,total:x.total,mp:x.mp,ef:x.ef}});re()};
+  if($('ssaccan'))$('ssaccan').onclick=function(){SSAC.abierto=false;re()};
+  document.querySelectorAll('[data-ssac]').forEach(function(inp){pesosEnVivo(inp);inp.onchange=function(){
+    var x=SSAC.conf[Number(inp.dataset.i)],k=inp.dataset.ssac,v=Math.max(0,parsePesos(inp.value));x[k]=v;
+    if(k==='total'){x.mp=Math.min(x.mp,v);x.ef=Math.round((v-x.mp)*100)/100}else if(k==='mp'){x.mp=Math.min(v,x.total);x.ef=Math.round((x.total-x.mp)*100)/100}else{x.ef=Math.min(v,x.total);x.mp=Math.round((x.total-x.ef)*100)/100}
+    document.querySelectorAll('[data-i="'+inp.dataset.i+'"]').forEach(function(o){if(o.dataset.ssac)o.value=cNum(x[o.dataset.ssac])})}});
+  if($('ssacok'))$('ssacok').onclick=function(){var b=this;b.disabled=true;b.textContent='Guardando…';
+    lPost('sue_aguinaldo_pagar',{datos:JSON.stringify({periodo:SU.per,sem:A.sem,fecha:$('ssac_fecha').value||lHoy(),pagos:SSAC.conf})}).then(function(d){
+      SU.D=d;SSAC.abierto=false;INI=null;re();var Z=SU.D.aguinaldo;if(Z&&Z.pagado)sSacRecibosPDF(Z)}).catch(function(err){b.disabled=false;b.textContent='Confirmar y bajar los recibos';msg('<span class="neg">'+esc(err.message)+'</span>')})};
+  if($('ssacrec'))$('ssacrec').onclick=function(){sSacRecibosPDF(A)};
+  if($('ssacdes'))$('ssacdes').onclick=function(){if(!confirm('¿Deshacer el pago del aguinaldo? Vuelve la plata al cash flow y queda por pagar.'))return;
+    lPost('sue_aguinaldo_pagar',{datos:JSON.stringify({periodo:SU.per,sem:A.sem,deshacer:true})}).then(function(d){SU.D=d;INI=null;re()}).catch(function(err){msg('<span class="neg">'+esc(err.message)+'</span>')})};
+}
+// Un PDF con una hoja por persona: arriba la copia tuya (la firma el empleado), abajo la del empleado.
+function sSacRecibosPDF(A){
+  var pg=A.pagado;if(!pg)return;
+  return cargarLibPDF().then(function(L){return L.PDFDocument.create().then(function(pdf){
+    return Promise.all([pdf.embedFont(L.StandardFonts.Helvetica),pdf.embedFont(L.StandardFonts.HelveticaBold)]).then(function(F){
+      var R=F[0],B=F[1],rgb=L.rgb,AZ=rgb(0.137,0.294,0.4),INK=rgb(0.11,0.17,0.23),GR=rgb(0.36,0.42,0.48),LIN=rgb(0.89,0.91,0.93),FON=rgb(0.953,0.965,0.976);
+      var safe=function(t){return String(t==null?'':t).replace(/[−–]/g,'-').replace(/[^\x20-\x7e\xa0-\xff]/g,'')};
+      pg.pagos.forEach(function(x){
+        var pa=pdf.addPage([595,842]),l=A.lista.filter(function(y){return y.id===x.id})[0]||{},e=(SU.D.empleados||[]).filter(function(y){return y.id===x.id})[0]||{};
+        var tx=function(t,X,Y,sz,f,c){pa.drawText(safe(t),{x:X,y:Y,size:sz,font:f||R,color:c||INK})};
+        var parrafo=function(t,X,y,w,sz){var part='';safe(t).split(' ').forEach(function(wd){var nx=part?part+' '+wd:wd;if(R.widthOfTextAtSize(nx,sz)>w){tx(part,X,y,sz);y-=sz+4;part=wd}else part=nx});if(part){tx(part,X,y,sz);y-=sz+4}return y};
+        var copia=function(top,yo){
+          var h=340,bx=45,bw=505;
+          pa.drawRectangle({x:bx,y:top-h,width:bw,height:h,borderColor:LIN,borderWidth:1,color:rgb(1,1,1)});
+          pa.drawRectangle({x:bx,y:top-42,width:bw,height:42,color:AZ});
+          tx('RECIBO DE AGUINALDO (SAC)',bx+20,top-27,15,B,rgb(1,1,1));
+          var c=yo?'COPIA PARA EMPLEADOR':'COPIA PARA EMPLEADO';pa.drawText(c,{x:bx+bw-20-B.widthOfTextAtSize(c,8),y:top-25,size:8,font:B,color:rgb(1,1,1)});
+          var y=top-66;tx('FECHA DEL PAGO',bx+20,y,7.5,B,GR);tx('CORRESPONDE A',bx+250,y,7.5,B,GR);
+          y-=15;tx(pg.fecha.split('-').reverse().join('/'),bx+20,y,11);tx('Aguinaldo '+A.etiqueta,bx+250,y,11);
+          y-=12;pa.drawLine({start:{x:bx+20,y:y},end:{x:bx+bw-20,y:y},thickness:.8,color:LIN});
+          y-=20;tx('PERSONA QUE RECIBE',bx+20,y,7.5,B,GR);y-=17;tx(x.nombre,bx+20,y,13,B);if(e.cuil){y-=13;tx('CUIL '+cuitTextoJS(e.cuil),bx+20,y,9,R,GR)}
+          y-=22;tx('IMPORTE RECIBIDO',bx+20,y,7.5,B,GR);y-=24;tx(sPesos(x.total),bx+20,y,20,B,AZ);
+          y-=13;tx('('+sLetras(x.total).toUpperCase()+')',bx+20,y,7.5,R,GR);
+          y-=16;if(l.sueldo)y=parrafo('La mitad de lo que cobra por mes ('+sPesos(l.sueldo)+')'+(l.prop<1?', proporcional al tiempo trabajado en el semestre':'')+'.',bx+20,y,bw-40,9);
+          y-=34;var cw=(bw-40-16)/3;[['Mercado Pago',sPesos(x.mp)],['Efectivo',sPesos(x.ef)],['Total',sPesos(x.total)]].forEach(function(k,j){var cx=bx+20+j*(cw+8);pa.drawRectangle({x:cx,y:y,width:cw,height:32,color:FON});tx(k[0],cx+8,y+19,8.5,R,INK);tx(k[1],cx+8,y+6,10.5,B,INK)});
+          if(yo){y-=22;tx('Declaro haber recibido el importe indicado en concepto de aguinaldo.',bx+20,y,9)}
+          var yf=top-h+28;pa.drawLine({start:{x:bx+20,y:yf+10},end:{x:bx+235,y:yf+10},thickness:.7,color:GR});pa.drawLine({start:{x:bx+270,y:yf+10},end:{x:bx+bw-20,y:yf+10},thickness:.7,color:GR});
+          tx(yo?'Firma de quien recibe':'Firma del empleador',bx+20,yf,7.5,R,GR);tx('Aclaración',bx+270,yf,7.5,R,GR);
+        };
+        copia(810,true);
+        var yc=441;for(var xx=45;xx<550;xx+=7)pa.drawLine({start:{x:xx,y:yc},end:{x:Math.min(xx+3.5,550),y:yc},thickness:.8,color:rgb(0.72,0.75,0.79)});
+        copia(420,false);
+      });
+      return pdf.save();
+    })})}).then(function(bytes){ULT_PDF={bytes:bytes,nombre:'recibos-aguinaldo_'+A.sem+'.pdf'};compartirPDF()}).catch(function(err){alert(err.message)});
+}
 function sDeshacerPago(){
   if(!confirm('¿Deshacer el pago de los sueldos de '+cMesTxt(SU.per)+'? Vuelven a figurar por pagar.'))return;
   api('sue_pagado',{datos:JSON.stringify({periodo:SU.per,deshacer:true})}).then(function(){SU.D.pagado=null;INI=null;try{cargarInicio()}catch(e){}sPintar()}).catch(function(e){alert(e.message)});
 }
 function sBindPago(){
+  try{sSacBind()}catch(e){}   // v302
   if($('spagar'))$('spagar').onclick=sPagarForm;
   if($('sdocup'))$('sdocup').onchange=function(){sSubirDoc(this)};
 }
