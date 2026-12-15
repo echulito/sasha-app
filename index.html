@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=304;
+var APP_V=305;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2544,7 +2544,7 @@ function verProducto(c){
       (p.oferta?'<div class="row"><span><b>Con la oferta</b> · '+esc(p.oferta.texto)+(p.oferta.lista==='Descontinuados'?' (descontinuados)':'')+'</span><span class="neg"><b>'+pesos(p.oferta.precio)+'</b></span></div>'+
         (p.oferta.desde?'<div class="note" style="margin-top:0">Oferta activada desde el '+esc(p.oferta.desde)+'.</div>':''):'')+
       (cMos?'<div class="row"><span>Costo'+(cs?' (en el sistema)':' '+origen)+'</span><span>'+pesos2(cMos)+'</span></div>'+
-        (cReal?'<div class="row" id="fcreal"><span><b>Costo real</b> <span class="rk">('+(cr.tipo==='compra'?'última compra, '+fCr(cr.dia)+(cr.u?' · '+$$(cr.u)+' u.':''):'el del stock que había al '+fCr(cr.dia))+')</span></span><span class="'+(cs&&cReal<cs-1?'pos':cs&&cReal>cs+1?'neg':'')+'"><b>'+pesos2(cReal)+'</b></span></div>':'')+
+        (cReal?'<div class="row" id="fcreal"><span><b>Costo real</b> <span class="rk">('+(cr.lote?'el lote que se está vendiendo: quedan '+$$(cr.u)+' u.'+(cr.despues?'; después '+pesos2(cr.despues):''):cr.tipo==='compra'?'última compra, '+fCr(cr.dia)+(cr.u?' · '+$$(cr.u)+' u.':''):'el del stock que había al '+fCr(cr.dia))+')</span></span><span class="'+(cs&&cReal<cs-1?'pos':cs&&cReal>cs+1?'neg':'')+'"><b>'+pesos2(cReal)+'</b></span></div>':'')+
         '<div class="row"><span><b>Ganancia por unidad</b> ('+(conOf?'precio con la oferta':'precio')+' − costo'+(cReal?' real':'')+')</span><span class="'+(gMos>=0?'pos':'neg')+'"><b>'+pesos(gMos)+'</b></span></div>'+
         '<div class="row"><span><b>Margen</b>'+(conOf?' (con la oferta)':'')+'</span><span class="'+(mMos<0?'neg':'')+'"><b>'+pct(mMos)+'</b></span></div>'+
         (mSinOf!=null?'<div class="row"><span>Margen sin la oferta</span><span>'+pct(mSinOf)+'</span></div>':''):'')+

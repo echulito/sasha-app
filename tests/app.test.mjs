@@ -2069,9 +2069,17 @@ test('Ficha v304 (ECHU 8.63): costo real (última compra) entre el costo del sis
   await b.page.locator('#bsim').waitFor();
   t = await b.page.locator('.card', {hasText: 'Precio y margen'}).innerText();
   assert.match(t, /Costo real \(el del stock que había al 05\/12\)\s*\$ 1\.342,98\s*Ganancia por unidad \(precio − costo real\)\s*\$ 857/);
-  assert.deepEqual(errores.concat(b.errores), []);
-  delete DATOS.producto;
   await b.ctx.close();
+  // v305 (ECHU 8.69): lote caro que todavía se vende
+  DATOS.producto.costoReal = {costo: 1400, dia: '2026-12-05', u: 2, tipo: 'stock', lote: true, despues: 1250};
+  const c = await abrir();
+  await c.page.evaluate(() => verProducto('20619'));
+  await c.page.locator('#bsim').waitFor();
+  t = await c.page.locator('.card', {hasText: 'Precio y margen'}).innerText();
+  assert.match(t, /Costo real \(el lote que se está vendiendo: quedan 2 u\.; después \$ 1\.250,00\)\s*\$ 1\.400,00\s*Ganancia por unidad \(precio − costo real\)\s*\$ 800/);
+  assert.deepEqual(errores.concat(b.errores, c.errores), []);
+  delete DATOS.producto;
+  await c.ctx.close();
 });
 
 test('v234 (ECHU 7.40): Plata por cuenta, contar la plata y retiros de los dueños', async () => {
