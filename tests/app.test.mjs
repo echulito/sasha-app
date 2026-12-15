@@ -2051,6 +2051,29 @@ test('Ficha v232: sin oferta, el margen de siempre (precio de venta)', async () 
   await ctx.close();
 });
 
+test('Ficha v304 (ECHU 8.63): costo real (última compra) entre el costo del sistema y la ganancia', async () => {
+  DATOS.producto = {codigo: '20619', producto: 'ELITE PAÑUELOS PAQ 6 X 10', proveedor: 'X', codigoProveedor: '1', precio: 2200, costo: 1342.98, costoSistema: 1342.98, margen: 0.39, stock: 11,
+    ventaDiaria: 0.6, ventaMensual: 15.8, evaluacion: {nivel: 'ok', texto: 'BIEN'}, ficha: {}, mejorCosto: 0, bultos: [], ventas: {meses: [], ultimas: []},
+    costoReal: {costo: 1250, dia: '2026-12-14', u: 10, tipo: 'compra'}};
+  const {ctx, page, errores} = await abrir();
+  await page.evaluate(() => verProducto('20619'));
+  await page.locator('#bsim').waitFor();
+  let t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
+  assert.match(t, /Costo \(en el sistema\)\s*\$ 1\.342,98\s*Costo real \(última compra, 14\/12 · 10 u\.\)\s*\$ 1\.250,00\s*Ganancia por unidad \(precio − costo real\)\s*\$ 950\s*Margen\s*43,2%/);
+  assert.doesNotMatch(t, /La evaluación de abajo usa este costo/);
+  await ctx.close();
+  // el mismo costo que el sistema: se repite el número
+  DATOS.producto.costoReal = {costo: 1342.98, dia: '2026-12-05', u: 3, tipo: 'stock'};
+  const b = await abrir();
+  await b.page.evaluate(() => verProducto('20619'));
+  await b.page.locator('#bsim').waitFor();
+  t = await b.page.locator('.card', {hasText: 'Precio y margen'}).innerText();
+  assert.match(t, /Costo real \(el del stock que había al 05\/12\)\s*\$ 1\.342,98\s*Ganancia por unidad \(precio − costo real\)\s*\$ 857/);
+  assert.deepEqual(errores.concat(b.errores), []);
+  delete DATOS.producto;
+  await b.ctx.close();
+});
+
 test('v234 (ECHU 7.40): Plata por cuenta, contar la plata y retiros de los dueños', async () => {
   const antes = DATOS.inicio.plata;
   const enviados = [];

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=303;
+var APP_V=304;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2507,6 +2507,10 @@ function verProducto(c){
       else if(cl<cs-1){cUso=cl;origen='de la lista, sin stock';aviso='<div class="note">Sin stock y la lista bajó: cambiá el costo a '+pesos(cl)+' (tarea CAMBIAR COSTO). En el sistema hoy figura '+pesos(cs)+'.</div>';}
       else {cUso=cs;origen='del sistema';}
     } else if(cs){cUso=cs;origen='del sistema';} else if(cl){cUso=cl;origen='de la lista';} else {cUso=0;origen='';}
+    // v304 (ECHU 8.63): el COSTO REAL = el de la última compra (el del stock que se vende), aunque el del sistema haya subido.
+    // Es el que se usa para la ganancia, el margen y la evaluación (salvo que la lista haya subido: ahí manda la reposición).
+    var cr=p.costoReal, cReal=cr&&cr.costo>0?cr.costo:0;
+    if(cReal&&/^del sistema/.test(origen)){cUso=cReal;origen='real';}
     // v43 REGLA UNIVERSAL: compra pedida y llegada a otro costo → hasta que se agote ese stock, se analiza con el costo de la compra.
     var cc=p.compraEnCurso;
     if(cc&&cc.costo>0){cUso=cc.costo;origen='de la compra ('+esc(cc.proveedor||'otro proveedor')+')';
@@ -2530,7 +2534,8 @@ function verProducto(c){
       (cpd.antes&&cpd.antes.precio&&Math.abs(cpd.antes.precio-p.precio)>1?' (antes '+pesos(cpd.antes.precio)+')':'')+'.</div>';
     // v65: arriba, los datos ACTUALES del sistema (archivo de PRODUCTOS): precio, costo, ganancia y margen.
     // Si para el análisis corresponde otro costo (la lista subió, o una compra a otro costo), va aparte.
-    var cMos=cs||cUso, mMos=pvM&&cMos?(pvM-cMos)/pvM:null, gMos=pvM&&cMos?pvM-cMos:null, mSinOf=conOf&&pv&&cMos?(pv-cMos)/pv:null, otroCosto=cUso&&cMos&&Math.abs(cUso-cMos)>1;
+    var cMos=cs||cUso, cGan=cReal||cMos, mMos=pvM&&cGan?(pvM-cGan)/pvM:null, gMos=pvM&&cGan?pvM-cGan:null, mSinOf=conOf&&pv&&cGan?(pv-cGan)/pv:null, otroCosto=cUso&&cGan&&Math.abs(cUso-cGan)>1;
+    var fCr=function(d){return d?d.slice(8,10)+'/'+d.slice(5,7):''};
     h+='<div class="card"><h2>Precio y margen</h2>'+
       '<div class="row concmp"><span>Precio de venta</span><span>'+pesos(pv)+'</span></div>'+
       // v220 (ECHU 7.17): el más barato de la competencia, chico, abajo del precio.
@@ -2539,7 +2544,8 @@ function verProducto(c){
       (p.oferta?'<div class="row"><span><b>Con la oferta</b> · '+esc(p.oferta.texto)+(p.oferta.lista==='Descontinuados'?' (descontinuados)':'')+'</span><span class="neg"><b>'+pesos(p.oferta.precio)+'</b></span></div>'+
         (p.oferta.desde?'<div class="note" style="margin-top:0">Oferta activada desde el '+esc(p.oferta.desde)+'.</div>':''):'')+
       (cMos?'<div class="row"><span>Costo'+(cs?' (en el sistema)':' '+origen)+'</span><span>'+pesos2(cMos)+'</span></div>'+
-        '<div class="row"><span><b>Ganancia por unidad</b> ('+(conOf?'precio con la oferta':'precio')+' − costo)</span><span class="'+(gMos>=0?'pos':'neg')+'"><b>'+pesos(gMos)+'</b></span></div>'+
+        (cReal?'<div class="row" id="fcreal"><span><b>Costo real</b> <span class="rk">('+(cr.tipo==='compra'?'última compra, '+fCr(cr.dia)+(cr.u?' · '+$$(cr.u)+' u.':''):'el del stock que había al '+fCr(cr.dia))+')</span></span><span class="'+(cs&&cReal<cs-1?'pos':cs&&cReal>cs+1?'neg':'')+'"><b>'+pesos2(cReal)+'</b></span></div>':'')+
+        '<div class="row"><span><b>Ganancia por unidad</b> ('+(conOf?'precio con la oferta':'precio')+' − costo'+(cReal?' real':'')+')</span><span class="'+(gMos>=0?'pos':'neg')+'"><b>'+pesos(gMos)+'</b></span></div>'+
         '<div class="row"><span><b>Margen</b>'+(conOf?' (con la oferta)':'')+'</span><span class="'+(mMos<0?'neg':'')+'"><b>'+pct(mMos)+'</b></span></div>'+
         (mSinOf!=null?'<div class="row"><span>Margen sin la oferta</span><span>'+pct(mSinOf)+'</span></div>':''):'')+
       (otroCosto?'<div class="row" style="margin-top:8px"><span>Costo '+origen+'</span><span>'+pesos2(cUso)+' · margen '+pct(mUso)+'</span></div>'+
