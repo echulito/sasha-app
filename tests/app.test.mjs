@@ -3657,6 +3657,42 @@ test('v290 (ECHU 8.35): Inicio: facturas para cargar en Civil: se leen los rengl
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_leer; delete DATOS.fciv_cargar; await ctx.close(); }
 });
 
+test('v306 (ECHU 8.70): agregar un producto a una factura: buscador, código, cantidad y costo', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const f = {id: 'CX', comp: 'F A 0001-00000001', proveedor: 'DISTRIBUIDORA UNO', fecha: '2026-12-15', estado: 'LISTA', estadoTxt: 'Lista para cargar', civil: {prov: 'DISTRIBUIDORA UNO', cod: '00001'},
+    familia: [{prov: 'DISTRIBUIDORA UNO', cod: '00001', coinciden: 1}], porCodigo: 'Proveedor', frenos: [], subtotal: 1000, flete: 0, cambiar: 0,
+    renglones: [{n: 1, codigo: 'B2', tipear: 'B2', unidades: 1, cant: 1, bulto: 1, desc: 'PERFUME', cod: '1002', prod: 'PERFUME PRUEBA EDT X 100', estado: 'OK', avisos: []}]};
+  let mandado = null;
+  DATOS.fciv_lista = () => ({lista: [f], hechas: [], pendientes: 1});
+  DATOS.fciv_corregir = p => { mandado = JSON.parse(p.datos); return Object.assign({}, f, {renglones: f.renglones.concat([{n: 2, codigo: 'A1', tipear: 'A1', unidades: 4, cant: 4, bulto: 1, desc: 'SHAMPOO PRUEBA X 400', cod: '1001', prod: 'SHAMPOO PRUEBA X 400', estado: 'OK', avisos: []}])}); };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CX"] [data-fcagr]');
+    await page.evaluate(() => { IDX = null; try { localStorage.removeItem('sasha_indice'); } catch (e) {} });   // sin el índice todavía: busca cuando llega
+    await page.click('[data-fcid="CX"] [data-fcagr]');
+    await page.evaluate(() => { IDX = null; });
+    await page.fill('[data-fcid="CX"] [data-fcq]', 'A1');   // por código de proveedor
+    await page.waitForSelector('[data-fcid="CX"] [data-fcpick="0"]');
+    assert.match(await page.locator('[data-fcid="CX"] [data-fcres]').innerText(), /1001 SHAMPOO PRUEBA X 400/);
+    await page.click('[data-fcid="CX"] [data-fcpick="0"]');
+    assert.equal(await page.inputValue('[data-fcid="CX"] [data-fccod]'), 'A1', 'mismo proveedor: su código');
+    await page.fill('[data-fcid="CX"] [data-fcu]', '4');
+    await page.fill('[data-fcid="CX"] [data-fccosto]', '1.234,50');
+    await page.selectOption('[data-fcid="CX"] [data-fciva]', 'con');
+    await page.click('[data-fcid="CX"] [data-fcagrok]');
+    await page.waitForFunction(() => /SHAMPOO PRUEBA X 400/.test(document.querySelector('[data-fcid="CX"] [data-fcrenbox]') ? document.querySelector('[data-fcid="CX"] [data-fcrenbox]').innerText : ''));
+    assert.deepEqual(mandado, {id: 'CX', agregar: {cod: '1001', codigo: 'A1', unidades: 4, costo: 1234.5, iva: 'con'}});
+    // por descripción
+    await page.click('[data-fcid="CX"] [data-fcagr]');
+    await page.fill('[data-fcid="CX"] [data-fcq]', 'perfume');
+    await page.waitForSelector('[data-fcid="CX"] [data-fcpick="0"]');
+    assert.match(await page.locator('[data-fcid="CX"] [data-fcres]').innerText(), /1002 PERFUME PRUEBA EDT X 100/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_corregir; await ctx.close(); }
+});
+
 test('v292 (ECHU 8.38): los cambios de proveedor de la factura ya están en las tareas del agente: no se pide tocar "Que el agente los cambie"', async () => {
   const antes = DATOS.inicio;
   DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});

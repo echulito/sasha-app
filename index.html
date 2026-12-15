@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=305;
+var APP_V=306;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1053,11 +1053,26 @@ function fcTarjeta(f){
     if(f.cambiar&&!f.cambiosN)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
     bt+='<button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fccargar>'+(f.cambiar?(f.cambiosN?'Cargar en Civil (cambia los proveedores antes)':'Ya los cambié: cargar en Civil'):'Cargar en Civil')+'</button>';}
   if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcdesc>Ya la cargué a mano</button>';
+  // v306 (ECHU 8.70): agregar un producto a mano (buscador, cantidad y costo)
+  if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0&&rs.length)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcagr>+ Agregar producto</button>';
   if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">PDF de Civil</a>';
   if(f.resumenUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.resumenUrl)+'">Resumen para analizar</a>';
   if(f.control&&(f.control.diferencias||[]).length)h+='<div class="neg" style="margin-top:6px">'+f.control.diferencias.map(esc).join('<br>')+'</div>';
   if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
+  h+='<div class="oculto" data-fcagrbox style="margin-top:8px;padding:8px;border:1px solid #e3e7ec;border-radius:10px">'+
+    '<input data-fcq placeholder="Código interno, de proveedor, de barras o descripción" style="width:100%;box-sizing:border-box">'+
+    '<div data-fcres style="margin-top:6px"></div><div class="oculto" data-fcsel style="margin-top:6px">'+
+    '<div data-fcselnom style="font-weight:600;margin-bottom:6px"></div>'+
+    '<label class="rk">Código en la factura (el que se carga en Civil)</label><input data-fccod style="width:100%;box-sizing:border-box">'+
+    '<div style="display:flex;gap:6px;margin-top:6px"><div style="flex:1"><label class="rk">Cantidad (unidades)</label><input data-fcu inputmode="numeric" style="width:100%;box-sizing:border-box"></div>'+
+    '<div style="flex:1"><label class="rk">Costo unitario</label><input data-fccosto inputmode="decimal" style="width:100%;box-sizing:border-box"></div>'+
+    '<div style="flex:1"><label class="rk">IVA</label><select data-fciva style="width:100%"><option value="sin">sin IVA</option><option value="con">con IVA</option></select></div></div>'+
+    '<button class="btn" style="margin-top:8px;padding:6px 12px;font-size:13px" data-fcagrok>Agregar a la factura</button></div></div>';
   return h+'<div class="note oculto" data-fcmsg></div></div>'}
+// v306: el buscador del producto a agregar (el mismo índice del buscador de la app).
+function fcBuscarAgregar(q){if(!IDX||!IDX.items)return null;var qq=String(q||'').trim();if(!qq)return [];
+  var ex=IDX.items.filter(function(p){return p.codigo===qq||p.barras===qq||p.codProv===qq||String(p.codProv).replace(/^0+/,'')===qq.replace(/^0+/,'')});
+  return (ex.length?ex:buscarLocal(qq).lista).slice(0,8)}
 function fcPintar(box){
   var hh=FC_HECHAS.length?'<button class="btn sec" style="margin-top:8px;padding:4px 10px;font-size:13px" data-fchechas>'+(FC_VERHECHAS?'Ocultar las ya cargadas ▴':'Ya cargadas ('+FC_HECHAS.length+') ▾')+'</button>'+
     (FC_VERHECHAS?'<div data-fchechasbox>'+FC_HECHAS.map(fcTarjeta).join('')+'</div>':''):'';
@@ -1082,6 +1097,19 @@ function fcPintar(box){
       if(!f.cambiar&&!confirm('El Agente Echulito va a cargar en Civil la '+f.comp+' de '+f.civil.prov+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
       esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:f.cambiar?'1':''}).then(function(x){poner(x);
         api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c)c.innerHTML=iniAgente(d);iniAgenteSeguir()}).catch(function(){})}).catch(err)};
+    if(q('[data-fcagr]'))q('[data-fcagr]').onclick=function(){var b=q('[data-fcagrbox]');b.classList.toggle('oculto');if(!IDX)cargarIndice();if(!b.classList.contains('oculto'))q('[data-fcq]').focus()};
+    var elegido=null;
+    if(q('[data-fcq]'))q('[data-fcq]').oninput=function(){var v=this.value,res=q('[data-fcres]'),lst=fcBuscarAgregar(v);
+      var inp=this;if(lst===null){res.innerHTML='<span class="rk">Cargando el buscador…</span>';cargarIndice().then(function(){if(IDX)inp.oninput()});return}
+      res.innerHTML=lst.length?lst.map(function(p,i){return '<div class="rowb" style="display:block;padding:4px 0;border-bottom:1px solid #f0f2f4;font-size:13px;cursor:pointer" data-fcpick="'+i+'"><b>'+esc(p.codigo)+'</b> '+esc(p.producto)+
+        '<br><span class="rk">'+esc(p.proveedor)+(p.codProv?' · cód. '+esc(p.codProv):'')+(p.barras?' · '+esc(p.barras):'')+(p.descontinuado?' · descontinuado':'')+'</span></div>'}).join(''):(v.trim()?'<span class="rk">No se encontró.</span>':'');
+      res.querySelectorAll('[data-fcpick]').forEach(function(d){d.onclick=function(){var p=lst[+d.dataset.fcpick],f=FC_LISTA.filter(function(x){return x.id===id})[0]||{};elegido=p;
+        q('[data-fcsel]').classList.remove('oculto');q('[data-fcselnom]').textContent=p.codigo+' '+p.producto;
+        var mismo=f.civil&&String(p.proveedor).toUpperCase()===String(f.civil.prov).toUpperCase();
+        q('[data-fccod]').value=f.porCodigo==='Interno'?(p.barras||p.codigo):(mismo?(p.codProv||''):'');q('[data-fcu]').focus()}})};
+    if(q('[data-fcagrok]'))q('[data-fcagrok]').onclick=function(){if(!elegido)return;var u=q('[data-fcu]').value.trim(),c=q('[data-fccosto]').value.trim().replace(/\./g,'').replace(',','.');
+      if(!(+u>0)){alert('Poné la cantidad.');return}if(!(+c>0)){alert('Poné el costo.');return}
+      esperar('Agregando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,agregar:{cod:elegido.codigo,codigo:q('[data-fccod]').value.trim(),unidades:+u,costo:+c,iva:q('[data-fciva]').value}})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)};
     if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Pasa a "Ya cargadas".'))return;
       esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,descartar:true})}).then(poner).catch(err)};
   })}
@@ -2294,13 +2322,15 @@ function prepararIndice(d){
   })};
 }
 function cargarIndice(version){
-  if(IDX&&(!version||IDX.version===version))return;
-  try{var g=JSON.parse(localStorage.getItem(IDX_K)||'null');if(g&&g.formato===2&&(!version||g.version===version)){IDX=prepararIndice(g);if(IDX)return}}catch(e){}
-  api('indice').then(function(d){
-    var x=prepararIndice(d); if(!x)return;
+  if(IDX&&(!version||IDX.version===version))return Promise.resolve(IDX);
+  try{var g=JSON.parse(localStorage.getItem(IDX_K)||'null');if(g&&g.formato===2&&(!version||g.version===version)){IDX=prepararIndice(g);if(IDX)return Promise.resolve(IDX)}}catch(e){}
+  // v306: devuelve una promesa (el buscador de "Agregar producto" busca de nuevo cuando llega el índice)
+  return api('indice').then(function(d){
+    var x=prepararIndice(d); if(!x)return IDX;
     IDX=x;
     try{localStorage.setItem(IDX_K,JSON.stringify(d))}catch(e){}
-  }).catch(function(){});
+    return IDX;
+  }).catch(function(){return IDX});
 }
 // Buscador inteligente: cada palabra que escribís tiene que aparecer en la descripción, el rubro, el proveedor,
 // el código o el código de barras. Primero los que COINCIDEN EN LA DESCRIPCIÓN (los que empiezan con lo que
