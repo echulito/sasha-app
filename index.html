@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=306;
+var APP_V=307;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1047,7 +1047,9 @@ function fcTarjeta(f){
         (r.bulto>1?' <span class="rk">('+esc(String(r.cant))+' × '+esc(String(r.bulto))+')</span>':'')+'<br><span class="rk">'+esc(r.desc)+'</span>'+(r.cod?'<br>→ '+esc(r.cod)+' '+esc(r.prod)+(r.provSis?' <span class="rk">('+esc(r.provSis)+')</span>':''):'')+
         (r.avisos&&r.avisos.length?'<br><span class="'+(r.estado==='OK'?'rk':'warn')+'">'+r.avisos.map(esc).join(' ')+'</span>':'')+
         // v298: "corregir" es para un código o una cantidad mal leídos; el cambio de proveedor lo hace el agente
-        ((['SIN_IDENT','DUDOSO'].indexOf(r.estado)>=0||(['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&!f.cambiosN))&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+'</div>'}).join('')+'</div>'}
+        // v307 (ECHU 8.71): corregir cualquier renglón (con el buscador) y quitar los leídos mal
+        (!(['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&f.cambiosN)&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+
+        (['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' · <a href="#" data-fcquitar="'+r.n+'">quitar</a>':'')+'</div>'}).join('')+'</div>'}
   var bt='';
   if(['LISTA','ERROR'].indexOf(e)>=0){
     if(f.cambiar&&!f.cambiosN)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
@@ -1060,8 +1062,8 @@ function fcTarjeta(f){
   if(f.control&&(f.control.diferencias||[]).length)h+='<div class="neg" style="margin-top:6px">'+f.control.diferencias.map(esc).join('<br>')+'</div>';
   if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
   h+='<div class="oculto" data-fcagrbox style="margin-top:8px;padding:8px;border:1px solid #e3e7ec;border-radius:10px">'+
-    '<input data-fcq placeholder="Código interno, de proveedor, de barras o descripción" style="width:100%;box-sizing:border-box">'+
-    '<div data-fcres style="margin-top:6px"></div><div class="oculto" data-fcsel style="margin-top:6px">'+
+    '<div class="rk" data-fcmodo style="margin-bottom:6px">Agregar un producto a la factura</div>'+
+    '<input data-fcq placeholder="Código interno, de proveedor, de barras o descripción" style="width:100%;box-sizing:border-box">'+'<div data-fcres style="margin-top:6px"></div><div class="oculto" data-fcsel style="margin-top:6px">'+
     '<div data-fcselnom style="font-weight:600;margin-bottom:6px"></div>'+
     '<label class="rk">Código en la factura (el que se carga en Civil)</label><input data-fccod style="width:100%;box-sizing:border-box">'+
     '<div style="display:flex;gap:6px;margin-top:6px"><div style="flex:1"><label class="rk">Cantidad (unidades)</label><input data-fcu inputmode="numeric" style="width:100%;box-sizing:border-box"></div>'+
@@ -1086,9 +1088,18 @@ function fcPintar(box){
     if(q('[data-fcleer]'))q('[data-fcleer]').onclick=function(){fcLeer(box,id,'')};
     if(q('[data-fcprov]'))q('[data-fcprov]').onchange=function(){esperar('Volviendo a cruzar con '+this.value+'…');cPost('fciv_leer',{id:id,prov:this.value}).then(poner).catch(err)};
     if(q('[data-fcren]'))q('[data-fcren]').onclick=function(){FC_ABIERTAS[id]=!FC_ABIERTAS[id];fcPintar(box)};
-    row.querySelectorAll('[data-fccor]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fccor,r=(FC_LISTA.filter(function(x){return x.id===id})[0].renglones||[]).filter(function(x){return x.n===n})[0]||{};
-      var c=prompt('Código del renglón '+n+' (tal cual la factura):',r.codigo||'');if(c===null)return;var u=prompt('Unidades del renglón '+n+':',String(r.unidades||''));if(u===null)return;
-      esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:n,codigo:c.trim(),unidades:u.trim()}]})}).then(poner).catch(err)}});
+    var corN=0;   // v307: 0 = agregar; n = corregir ese renglón
+    var abrirBuscador=function(n){var b=q('[data-fcagrbox]'),f=FC_LISTA.filter(function(x){return x.id===id})[0]||{},r=n?((f.renglones||[]).filter(function(x){return x.n===n})[0]||{}):{};
+      corN=n;elegido=null;b.classList.remove('oculto');if(!IDX)cargarIndice();
+      q('[data-fcmodo]').textContent=n?'Corregir el renglón '+n+': '+(r.desc||r.codigo||''):'Agregar un producto a la factura';
+      q('[data-fcagrok]').textContent=n?'Guardar el renglón '+n:'Agregar a la factura';
+      q('[data-fcsel]').classList.toggle('oculto',!n);q('[data-fcselnom]').textContent=n?(r.cod?'Ahora: '+r.cod+' '+(r.prod||''):'Elegí el producto (o cambiá solo el código y la cantidad)'):'';
+      q('[data-fccod]').value=n?(r.codigo||''):'';q('[data-fcu]').value=n?String(r.unidades||''):'';q('[data-fccosto]').value=n&&r.unitSin>0?String(r.unitSin).replace('.',','):'';q('[data-fciva]').value='sin';
+      var qi=q('[data-fcq]');qi.value=n?(r.desc||''):'';if(n)qi.oninput();qi.focus()};
+    row.querySelectorAll('[data-fccor]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();abrirBuscador(+a.dataset.fccor)}});
+    row.querySelectorAll('[data-fcquitar]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fcquitar,r=((FC_LISTA.filter(function(x){return x.id===id})[0]||{}).renglones||[]).filter(function(x){return x.n===n})[0]||{};
+      if(!confirm('¿Quitar el renglón '+n+' ('+(r.desc||r.codigo||'')+') de la factura?'))return;
+      esperar('Quitando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:n,quitar:true}]})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
     if(q('[data-fccambiar]'))q('[data-fccambiar]').onclick=function(){esperar('Armando los cambios de proveedor…');
       cPost('fciv_cambiar',{id:id}).then(function(d){poner(d.factura);alert(d.cambios+' cambio(s) de proveedor en TAREAS AGENTE ECHULITO: el agente los hace al cargar la factura, antes de cargarla.')}).catch(err)};
     if(q('[data-fccargar]'))q('[data-fccargar]').onclick=function(){var f=FC_LISTA.filter(function(x){return x.id===id})[0];
@@ -1097,8 +1108,8 @@ function fcPintar(box){
       if(!f.cambiar&&!confirm('El Agente Echulito va a cargar en Civil la '+f.comp+' de '+f.civil.prov+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
       esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:f.cambiar?'1':''}).then(function(x){poner(x);
         api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c)c.innerHTML=iniAgente(d);iniAgenteSeguir()}).catch(function(){})}).catch(err)};
-    if(q('[data-fcagr]'))q('[data-fcagr]').onclick=function(){var b=q('[data-fcagrbox]');b.classList.toggle('oculto');if(!IDX)cargarIndice();if(!b.classList.contains('oculto'))q('[data-fcq]').focus()};
     var elegido=null;
+    if(q('[data-fcagr]'))q('[data-fcagr]').onclick=function(){var b=q('[data-fcagrbox]');if(!b.classList.contains('oculto')&&!corN){b.classList.add('oculto');return}abrirBuscador(0)};
     if(q('[data-fcq]'))q('[data-fcq]').oninput=function(){var v=this.value,res=q('[data-fcres]'),lst=fcBuscarAgregar(v);
       var inp=this;if(lst===null){res.innerHTML='<span class="rk">Cargando el buscador…</span>';cargarIndice().then(function(){if(IDX)inp.oninput()});return}
       res.innerHTML=lst.length?lst.map(function(p,i){return '<div class="rowb" style="display:block;padding:4px 0;border-bottom:1px solid #f0f2f4;font-size:13px;cursor:pointer" data-fcpick="'+i+'"><b>'+esc(p.codigo)+'</b> '+esc(p.producto)+
@@ -1106,10 +1117,15 @@ function fcPintar(box){
       res.querySelectorAll('[data-fcpick]').forEach(function(d){d.onclick=function(){var p=lst[+d.dataset.fcpick],f=FC_LISTA.filter(function(x){return x.id===id})[0]||{};elegido=p;
         q('[data-fcsel]').classList.remove('oculto');q('[data-fcselnom]').textContent=p.codigo+' '+p.producto;
         var mismo=f.civil&&String(p.proveedor).toUpperCase()===String(f.civil.prov).toUpperCase();
-        q('[data-fccod]').value=f.porCodigo==='Interno'?(p.barras||p.codigo):(mismo?(p.codProv||''):'');q('[data-fcu]').focus()}})};
-    if(q('[data-fcagrok]'))q('[data-fcagrok]').onclick=function(){if(!elegido)return;var u=q('[data-fcu]').value.trim(),c=q('[data-fccosto]').value.trim().replace(/\./g,'').replace(',','.');
-      if(!(+u>0)){alert('Poné la cantidad.');return}if(!(+c>0)){alert('Poné el costo.');return}
-      esperar('Agregando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,agregar:{cod:elegido.codigo,codigo:q('[data-fccod]').value.trim(),unidades:+u,costo:+c,iva:q('[data-fciva]').value}})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)};
+        q('[data-fccod]').value=f.porCodigo==='Interno'?(p.barras||p.codigo):(mismo?(p.codProv||''):(corN?q('[data-fccod]').value:''));q('[data-fcu]').focus()}})};
+    if(q('[data-fcagrok]'))q('[data-fcagrok]').onclick=function(){var u=q('[data-fcu]').value.trim(),cs=q('[data-fccosto]').value.trim(),c=cs.indexOf(',')>=0?cs.replace(/\./g,'').replace(',','.'):cs,cod=q('[data-fccod]').value.trim();
+      if(!(+u>0)){alert('Poné la cantidad.');return}
+      var fin=function(f){FC_ABIERTAS[id]=true;poner(f)};
+      if(corN&&!elegido){esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:corN,codigo:cod,unidades:u}]})}).then(fin).catch(err);return}   // solo código y cantidad
+      if(!elegido){alert('Elegí el producto.');return}
+      if(!(+c>0)){alert('Poné el costo.');return}
+      var a={cod:elegido.codigo,codigo:cod,unidades:+u,costo:+c,iva:q('[data-fciva]').value};
+      esperar(corN?'Guardando…':'Agregando…');cPost('fciv_corregir',{datos:JSON.stringify(corN?{id:id,reemplazar:Object.assign({n:corN},a)}:{id:id,agregar:a})}).then(fin).catch(err)};
     if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Pasa a "Ya cargadas".'))return;
       esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,descartar:true})}).then(poner).catch(err)};
   })}
