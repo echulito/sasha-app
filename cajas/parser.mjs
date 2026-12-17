@@ -60,9 +60,12 @@ export function parseTicketProducts(text){
  }
  if(current)throw Error('El último ticket está incompleto');
  // v233: Civil redondea el total de cada caja ("Redondeo de Ley"): se acepta 1 centavo por caja (28/11: 2 cajas, 2 centavos).
- if(rows.length!==Number(top[1])||Math.abs(rows.reduce((a,r)=>a+r.amount,0)-cents(top[2]))>Math.max(1,summary.length))throw Error('Tickets leídos no coinciden con el total del reporte');
+ // v308 (ECHU 8.73): el redondeo es por ticket (15/12: caja 1 daba 2 centavos más con 11 tickets con centavos, ej. ISSUE ACTIVADOR a $0,01):
+ // se acepta hasta 1 centavo por cada ticket con centavos de esa caja (mínimo 1 por caja).
+ const tolCaja=box=>Math.max(1,rows.filter(r=>r.box===box&&r.amount%100!==0).length),tolTotal=Math.max(summary.length,summary.reduce((n,b)=>n+tolCaja(b.box),0));
+ if(rows.length!==Number(top[1])||Math.abs(rows.reduce((a,r)=>a+r.amount,0)-cents(top[2]))>tolTotal)throw Error('Tickets leídos no coinciden con el total del reporte');
  const keys=new Set();for(const row of rows){const key=row.box+'|'+row.ticket;if(keys.has(key))throw Error('Ticket repetido en el reporte');keys.add(key);}
- for(const box of summary){const rs=rows.filter(r=>r.box===box.box);if(rs.length!==box.count||Math.abs(rs.reduce((a,r)=>a+r.amount,0)-box.amount)>1)throw Error('Total por caja inconsistente');}
+ for(const box of summary){const rs=rows.filter(r=>r.box===box.box);if(rs.length!==box.count||Math.abs(rs.reduce((a,r)=>a+r.amount,0)-box.amount)>tolCaja(box.box))throw Error('Total por caja inconsistente');}
  return {type:'tickets',date,branch:rows[0].branch,rows,total:rows.reduce((n,r)=>n+r.amount,0),summaryTotal:cents(top[2]),roundingDifference:rows.reduce((n,r)=>n+r.amount,0)-cents(top[2]),ticketCount:rows.length};
 }
 function allocateNet(items,total,gross){if(!gross){if(total)throw Error('Ticket sin importe bruto');for(const x of items)x.net=x.gross;return;}let allocated=0;const shares=items.map((x,i)=>{const value=x.gross*total/gross;x.net=Math.floor(value);allocated+=x.net;return {i,fraction:value-x.net}}).sort((a,b)=>b.fraction-a.fraction||a.i-b.i);for(let n=0;n<total-allocated;n++)items[shares[n%shares.length].i].net++;}
