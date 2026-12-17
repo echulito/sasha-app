@@ -213,7 +213,7 @@ function autoResponderPagos(d,x){if(AUTO_EN_CURSO)return false;const qs=guidedQu
   if(!src)continue;const r=cobrosEnTurno(src.cobros,t.openTime,t.closeTime,src.canales);if(!r)continue;REAL_TURNO[q.key]=r;
   const a=respuestaAutomatica(q.entered,q.pdf,r.total);if(!a)continue;
   const det=src.nombre+' acreditó '+money(r.total)+' ('+r.cantidad+' cobros'+(r.cantidad?' de '+r.desde+' a '+r.hasta:'')+', turno de '+t.openTime+' a '+t.closeTime+').';
-  const nota=LOAD_ERROR+': '+det+(a.coincide==='pdf'?' La cajera declaró '+money(q.entered)+' (en el sistema estaba bien).':a.coincide==='cajera'?' Coincide con lo que declaró la cajera; en el sistema cargó '+money(q.pdf)+'.':' La cajera declaró '+money(q.entered)+' y en el sistema cargó '+money(q.pdf)+': no coincide ninguno, vale lo que entró.');
+  const nota=LOAD_ERROR+': '+det+(a.coincide==='pdf'?' La cajera declaró '+money(q.entered)+' (en el sistema estaba bien).':a.coincide==='cajera'?' Coincide con lo que declaró la cajera; en el sistema cargó '+money(q.pdf)+'.':a.coincide==='coma'?' La cajera declaró '+money(q.entered)+': es lo que entró, cargado sin la coma de los centavos. En el sistema cargó '+money(q.pdf)+'.':' La cajera declaró '+money(q.entered)+' y en el sistema cargó '+money(q.pdf)+': no coincide ninguno, vale lo que entró.');
   try{const c=answerGuidedQuestion(s,q.key,a.monto,nota);
    // v124: si no coincide con ninguna carga, se toma lo que entró solo si explica la diferencia de caja (la acerca a cero).
    if(a.coincide==='ninguno'){const t2=allTurns(c,d).find(z=>turnKey(z)===turnKey(t));if(!t2||Math.abs(closingBalance(c,t2).net)>=Math.abs(closingBalance(s,t).net))continue;}

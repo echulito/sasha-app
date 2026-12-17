@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=307;
+var APP_V=308;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1033,7 +1033,7 @@ function fcTarjeta(f){
   if(e==='SIN_LEER'||e==='LEYENDO')return h+'<div class="btns" style="margin-top:6px"><button class="btn" data-fcleer>Leer los renglones</button></div><div class="note oculto" data-fcmsg></div></div>';
   if(f.civil&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0){
     h+='<div style="margin-top:6px"><span class="rk">En Civil va con</span> <select data-fcprov style="max-width:100%">'+(f.familia||[]).map(function(x){var v=x.prov;return '<option value="'+esc(v)+'"'+(f.civil.prov===v?' selected':'')+'>'+esc(v+(x.cod?' · '+x.cod:' · sin número de Civil')+(x.coinciden?' · '+x.coinciden+' precios iguales':''))+'</option>'}).join('')+'</select>'+
-      '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span></div>';
+      '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':f.cargaInterno?'barras / interno (Civil falló con el de proveedor)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span></div>';
   }
   if((f.frenos||[]).length)h+='<div class="neg" style="margin-top:6px">Frenada: '+f.frenos.map(esc).join(' · ')+'</div>';
   if(f.cambiar&&['LISTA','ERROR'].indexOf(e)>=0)h+='<div class="warn" style="margin-top:6px">'+f.cambiar+(f.cambiar===1?' producto está':' productos están')+' con otro proveedor o sin ese código en el sistema: Civil no los va a encontrar con el código de la factura.'+
@@ -1186,7 +1186,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=269&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=308&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -4964,7 +4964,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=269');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=308');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);

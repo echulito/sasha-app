@@ -42,11 +42,19 @@ export function cobrosEnTurno(cobros, apertura, cierre, canales) {
 }
 /** Todo en centavos. v124: vale lo que entró de verdad. Si coincide con la cajera o con el PDF se dice cuál; si no coincide
  *  con ninguno, igual se toma lo que entró (coincide: 'ninguno'). Las dos cosas las carga la cajera: si no coinciden, es error de ella. */
+/** Puro. v308: el mismo importe con la coma corrida (x10, x100 o x1000, para arriba o para abajo). Centavos. */
+export function sinComa(a, b) {
+  if (!(a > 0) || !(b > 0)) return false;
+  return [10, 100, 1000].some(k => Math.abs(a - b * k) <= 100 * k || Math.abs(a * k - b) <= 100 * k);
+}
 export function respuestaAutomatica(declarado, pdf, real) {
   if (!Number.isFinite(real)) return null;
   const cerca = (a, b) => Math.abs(a - b) <= 100;
   if (cerca(real, declarado)) return {monto: declarado, errorCajera: true, coincide: 'cajera'};
   if (cerca(real, pdf)) return {monto: pdf, errorCajera: true, coincide: 'pdf'};
+  // v308 (17/12, Vanesa caja 0001 cierre 2560): declaró 54.544.980,00 y entraron 545.449,80: es lo mismo cargado sin la coma de
+  // los centavos (o con un cero de más/de menos). Vale lo que entró, sin preguntar.
+  if (sinComa(declarado, real)) return {monto: real, errorCajera: true, coincide: 'coma'};
   return {monto: real, errorCajera: true, coincide: 'ninguno'};
 }
 

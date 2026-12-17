@@ -3728,6 +3728,23 @@ test('v307 (ECHU 8.71): corregir un renglón con el buscador y quitar un rengló
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_corregir; await ctx.close(); }
 });
 
+test('v308 (ECHU 8.74): factura que Civil no pudo cargar con el código de proveedor: la próxima va por código interno y se ve', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const f = {id: 'CE', comp: 'F A 0004-00462683', proveedor: 'EMYFA', fecha: '2026-12-15', estado: 'ERROR', estadoTxt: 'Error', civil: {prov: 'EMYFA', cod: '00968'},
+    familia: [{prov: 'EMYFA', cod: '00968', coinciden: 19}], porCodigo: 'Proveedor', cargaInterno: true, frenos: [], subtotal: 1000, flete: 0, cambiar: 0,
+    motivo: 'Civil trajo el articulo 43050 con el codigo 4305 y la solapa dice 49158. La próxima vez se carga toda por código interno.',
+    renglones: [{n: 1, codigo: '4305', tipear: '4305', unidades: 2, cant: 2, bulto: 1, desc: 'SEDAL AC CERAMIDAS X340', cod: '49158', prod: 'SEDAL AC CERAMIDAS X 340', estado: 'OK', avisos: []}]};
+  DATOS.fciv_lista = () => ({lista: [f], hechas: [], pendientes: 1});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CE"]');
+    assert.match(await page.locator('[data-fcid="CE"]').innerText(), /Carga por código de barras \/ interno \(Civil falló con el de proveedor\)/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
+});
+
 test('v292 (ECHU 8.38): los cambios de proveedor de la factura ya están en las tareas del agente: no se pide tocar "Que el agente los cambie"', async () => {
   const antes = DATOS.inicio;
   DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});

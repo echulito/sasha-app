@@ -121,3 +121,16 @@ test('v133: si los dos cobros están a más de 1 minuto del ticket, no se juntan
   const r = cruzarCobros([{hora: '16:49:40', importe: 1506, canal: 'QR'}, {hora: '16:53:10', importe: 13540, canal: 'QR'}], [], pagos, '15:34', '19:37', []);
   assert.equal(r.combinados.length, 0); assert.equal(r.sinTicket.length, 2);
 });
+
+import {sinComa} from '../cajas/externos.mjs';
+test('v308: lo declarado sin la coma de los centavos (54.544.980,00 por 545.449,80) se responde solo con lo que entró', () => {
+  // Caso real 15/12, Vanesa caja 0001 cierre 2560: declaró 54.544.980,00, PDF 561.149,83, entraron 545.449,80 (37 cobros).
+  assert.deepEqual(respuestaAutomatica(5454498000, 56114983, 54544980), {monto: 54544980, errorCajera: true, coincide: 'coma'});
+  assert.equal(sinComa(5454498000, 54544980), true, 'x100');
+  assert.equal(sinComa(5454498, 54544980), true, '/10');
+  assert.equal(sinComa(54544980, 54544980), false, 'igual no es coma corrida');
+  assert.equal(sinComa(0, 54544980), false);
+  assert.equal(sinComa(60000000, 54544980), false, 'otro importe');
+  // Lo que ya andaba sigue igual.
+  assert.deepEqual(respuestaAutomatica(11652300, 13166301, 12000000), {monto: 12000000, errorCajera: true, coincide: 'ninguno'});
+});
