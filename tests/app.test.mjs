@@ -4099,6 +4099,7 @@ test('v316: el recibo de aguinaldo no lleva la aclaración de cómo se calculó'
   try {
     const src = await page.evaluate(() => String(sSacRecibosPDF));
     assert.doesNotMatch(src, /La mitad de lo que cobra por mes|Neto del recibo de aguinaldo \(SAC\) de la liquidaci/);
+    assert.doesNotMatch(src, /Firma del empleador/, 'v317: la copia del empleado no lleva firma');
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
