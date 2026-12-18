@@ -4124,7 +4124,7 @@ test('v318 (ECHU 8.97): capital arriba de Ventas; plata: podés comprar hoy, Gal
     const v = await page.locator('#capcard').innerText();
     assert.match(v, /Capital en mercadería · hoy\s*\$ 85\.960\.087\s*US\$ 59\.283\s*a precio de venta\s*\$ 55\.108\.892\s*US\$ 38\.006\s*a costo/i);
     assert.ok(await page.evaluate(() => document.querySelector('#resumen').firstElementChild.id === 'vcap'), 'el capital va arriba de todo');
-    await page.click('[data-capmeses]'); assert.match(await page.locator('#capmeses').innerText(), /nov 26\s*\$ 85\.960\.087/);
+    await page.click('[data-capt="capmeses"]'); assert.match(await page.locator('#capmeses').innerText(), /nov 26\s*\$ 85\.960\.087/);
     await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
     await page.locator('#plproy').waitFor();
     const p = await page.locator('#plproy').innerText();
@@ -4143,4 +4143,28 @@ test('v318 (ECHU 8.97): capital arriba de Ventas; plata: podés comprar hoy, Gal
     assert.deepEqual(pedidos, ['DAI NIPPON:1x100', 'CAPILATIS:2x100']);
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); DATOS.inicio.plata = antesPl; delete DATOS.capital; delete DATOS.pedido_auto; delete DATOS.guardar_pedido; delete DATOS.plata_galicia; }
+});
+
+test('v319 (ECHU 9.00): capital desglosado en activos y descontinuados (cerrado hasta tocar el botón)', async () => {
+  DATOS.capital = {venta: 100000000, costo: 60000000, ventaUsd: 68966, costoUsd: 41379, dolar: 1450, productos: 2600, unidades: 32000, sinPrecio: 0, fecha: '2026-12-18',
+    activos: {venta: 90000000, costo: 54000000, ventaUsd: 62069, costoUsd: 37241, productos: 2400, unidades: 30000},
+    descontinuados: {venta: 10000000, costo: 6000000, ventaUsd: 6897, costoUsd: 4138, productos: 200, unidades: 2000},
+    meses: [{mes: '2026-11', venta: 85960087, costo: 55108892, ventaUsd: 59283}]};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#capcard').waitFor();
+    assert.ok(await page.locator('#capdesc').evaluate(e => e.classList.contains('oculto')), 'arranca cerrado');
+    await page.click('[data-capt="capdesc"]');
+    const t = await page.locator('#capdesc').innerText();
+    assert.match(t, /Activos\s*\$ 90\.000\.000\s*\$ 54\.000\.000\s*US\$ 62\.069\s*2\.400/);
+    assert.match(t, /Descontinuados\s*\$ 10\.000\.000\s*\$ 6\.000\.000\s*US\$ 6\.897\s*200/);
+    assert.match(await page.locator('[data-capt="capdesc"]').innerText(), /Ocultar/);
+    await page.click('[data-capt="capmeses"]');   // el otro desplegable sigue andando y no cierra este
+    assert.ok(!(await page.locator('#capdesc').evaluate(e => e.classList.contains('oculto'))));
+    assert.match(await page.locator('#capmeses').innerText(), /nov 26/);
+    // ECHU viejo (sin desglose): no aparece el botón
+    DATOS.capital = {venta: 1, costo: 1, productos: 1, unidades: 1, fecha: '2026-12-18', meses: []};
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
 });

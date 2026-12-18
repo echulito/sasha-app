@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=318;
+var APP_V=319;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2196,17 +2196,20 @@ function capHtml(c){
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px"><b style="font-size:17px">'+pesos(c.costo)+'</b><span class="rk">'+usd(c.costoUsd)+'</span></div>'+
     '<div class="rk">a costo</div>'+
     '<div class="note">'+(c.productos||0).toLocaleString('es-AR')+' productos con stock · '+Math.round(c.unidades||0).toLocaleString('es-AR')+' unidades'+(c.dolar?' · dólar oficial '+pesos(c.dolar):'')+'.'+(c.sinPrecio?' '+c.sinPrecio+' con stock y sin precio no cuentan.':'')+'</div>';
+  if(c.activos&&c.descontinuados){var ad=!!INI_ABIERTOS.capdesc,fila=function(n,g){return '<tr><td>'+n+'</td><td>'+pesos(g.venta)+'</td><td>'+pesos(g.costo)+'</td><td>'+usd(g.ventaUsd)+'</td><td>'+(g.productos||0).toLocaleString('es-AR')+'</td></tr>'};   // v319 (ECHU 9.00)
+    h+='<button class="btn sec" data-capt="capdesc">'+(ad?'Ocultar ▴':'Activos y descontinuados ▾')+'</button><div class="'+(ad?'':'oculto')+'" id="capdesc"><table class="tbl"><tr><th></th><th>A venta</th><th>A costo</th><th>US$</th><th>Prod.</th></tr>'+
+      fila('Activos',c.activos)+fila('Descontinuados',c.descontinuados)+'</table></div>'}
   if((c.meses||[]).length){var ab=!!INI_ABIERTOS.capmeses;
-    h+='<button class="btn sec" data-capmeses="1">'+(ab?'Ocultar ▴':'Cierre de cada mes ▾')+'</button><div class="'+(ab?'':'oculto')+'" id="capmeses"><table class="tbl"><tr><th>Mes</th><th>A venta</th><th>A costo</th><th>US$</th></tr>'+
+    h+='<button class="btn sec" data-capt="capmeses">'+(ab?'Ocultar ▴':'Cierre de cada mes ▾')+'</button><div class="'+(ab?'':'oculto')+'" id="capmeses"><table class="tbl"><tr><th>Mes</th><th>A venta</th><th>A costo</th><th>US$</th></tr>'+
       c.meses.map(function(m){return '<tr><td>'+esc(MN_CORTO[Number(m.mes.slice(5,7))-1]+' '+m.mes.slice(2,4))+'</td><td>'+pesos(m.venta)+'</td><td>'+pesos(m.costo)+'</td><td>'+usd(m.ventaUsd)+'</td></tr>'}).join('')+'</table></div>'}
   return h+'</div>';
 }
 var MN_CORTO=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function capCargar(){
-  var bind=function(){var b=document.querySelector('[data-capmeses]');if(b)b.onclick=function(){INI_ABIERTOS.capmeses=!INI_ABIERTOS.capmeses;$('vcap').innerHTML=capHtml(CAP);bind()}};
+  var bind=function(){Array.prototype.forEach.call(document.querySelectorAll('#vcap [data-capt]'),function(b){b.onclick=function(){var k=b.getAttribute('data-capt');INI_ABIERTOS[k]=!INI_ABIERTOS[k];$('vcap').innerHTML=capHtml(CAP);bind()}})};
   if(CAP&&Date.now()-CAP_T<600000){bind();return}
   api('capital').then(function(c){CAP=c;CAP_T=Date.now();if($('vcap')){$('vcap').innerHTML=capHtml(c);bind()}})
-    .catch(function(e){if($('vcap'))$('vcap').innerHTML=capHtml({error:/acci|desconoc/i.test(e.message)?'Para ver el capital, pegá ECHU 8.97.':e.message})});
+    .catch(function(e){if($('vcap'))$('vcap').innerHTML=capHtml({error:/acci|desconoc/i.test(e.message)?'Para ver el capital, pegá ECHU 9.00.':e.message})});
 }
 function pintarResumen(d){
   var dt=d.datos||{};
