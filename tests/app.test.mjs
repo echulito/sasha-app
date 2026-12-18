@@ -4159,12 +4159,32 @@ test('v319 (ECHU 9.00): capital desglosado en activos y descontinuados (cerrado 
     const t = await page.locator('#capdesc').innerText();
     assert.match(t, /Activos\s*\$ 90\.000\.000\s*\$ 54\.000\.000\s*US\$ 62\.069\s*2\.400/);
     assert.match(t, /Descontinuados\s*\$ 10\.000\.000\s*\$ 6\.000\.000\s*US\$ 6\.897\s*200/);
-    assert.match(await page.locator('[data-capt="capdesc"]').innerText(), /Ocultar/);
+    assert.match(await page.locator('[data-capt="capdesc"]').innerText(), /Activos y descontinuados\s*▴/);
     await page.click('[data-capt="capmeses"]');   // el otro desplegable sigue andando y no cierra este
     assert.ok(!(await page.locator('#capdesc').evaluate(e => e.classList.contains('oculto'))));
     assert.match(await page.locator('#capmeses').innerText(), /nov 26/);
     // ECHU viejo (sin desglose): no aparece el botón
     DATOS.capital = {venta: 1, costo: 1, productos: 1, unidades: 1, fecha: '2026-12-18', meses: []};
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v320: los desplegables del capital son filas sutiles (texto azul, flechita a la derecha, mismo ancho)', async () => {
+  DATOS.capital = {venta: 100, costo: 60, productos: 1, unidades: 1, fecha: '2026-12-18', activos: {venta: 90, costo: 54, productos: 1}, descontinuados: {venta: 10, costo: 6, productos: 0},
+    meses: [{mes: '2026-11', venta: 85, costo: 55}]};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#capcard').waitFor();
+    const f = await page.evaluate(() => Array.from(document.querySelectorAll('#capcard .desp')).map(e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      return {x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), color: cs.color, bg: cs.backgroundColor, fw: cs.fontWeight, txt: e.innerText.replace(/\s+/g, ' ')}; }));
+    assert.equal(f.length, 2);
+    assert.equal(f[0].x, f[1].x); assert.equal(f[0].w, f[1].w, 'alineados y del mismo ancho');
+    assert.ok(f.every(x => x.h <= 44), 'chicos: ' + f.map(x => x.h));
+    assert.ok(f.every(x => x.color === 'rgb(26, 115, 232)' && x.bg === 'rgba(0, 0, 0, 0)' && Number(x.fw) >= 700), 'azul, en negrita, sin fondo');
+    assert.deepEqual(f.map(x => x.txt), ['Activos y descontinuados ▾', 'Cierre de cada mes ▾']);
+    assert.equal(await page.locator('#capcard button').count(), 0, 'sin botones grandes');
+    await page.screenshot({path: 'test-results/v320-capital.png', clip: await page.locator('#capcard').boundingBox()});
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
