@@ -962,6 +962,36 @@ test('Facturas v185: la letra se elige (A, B o C); una B de compra se carga solo
   await ctx.close();
 });
 
+test('v310: el remito lleva el CUIT del proveedor (si figura): viene lo leído, completa el proveedor y queda asociado al guardar', async () => {
+  DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'R1', periodo: '2026-12', estado: 'ok'})});
+  const {ctx, page, errores, echu} = await abrir();
+  await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="iva"]');
+  await page.locator('#ctiles .card').nth(3).waitFor();
+  await page.waitForTimeout(800);
+  // lo leído del remito trae el CUIT: aparece en el formulario y el proveedor sale de ese CUIT
+  await page.evaluate(() => { CT.mes.proveedores = [{nombre: 'EMYFA', cuit: '30715352482', cuits: ['30715352482']}, {nombre: 'TORNADO', cuit: '', cuits: []}];
+    CT.form = {nuevo: true, datos: {tipo: 'remito', letra: 'R', lado: 'compra', pv: '0004', numero: '00012345', fecha: '2026-12-17', cuit: '30715352482', nombre: '', total: 50000}}; cForm(); });
+  assert.equal(await page.inputValue('#cf_cuit'), '30-71535248-2');
+  assert.equal(await page.inputValue('#cf_prov'), 'EMYFA');
+  assert.match(await page.locator('#cf_provinfo').innerText(), /ya está asociado a EMYFA/);
+  await page.click('#cf_guardar'); await page.waitForTimeout(500);
+  let q = echu.pedidos.filter(x => /conta_guardar/.test(x.cuerpo || '')).pop(), d = JSON.parse(JSON.parse(q.cuerpo).datos);
+  assert.deepEqual([d.tipo, d.emisorCuit, d.emisorNombre, d.total, d.numero], ['remito', '30-71535248-2', 'EMYFA', 50000, '00012345']);
+  // a mano: un CUIT nuevo en un remito de TORNADO queda asociado a TORNADO
+  await page.waitForTimeout(800);
+  await page.evaluate(() => { CT.mes.proveedores = [{nombre: 'EMYFA', cuit: '30715352482', cuits: ['30715352482']}, {nombre: 'TORNADO', cuit: '', cuits: []}];
+    CT.form = {nuevo: true, datos: {tipo: 'remito', letra: 'R', lado: 'compra', numero: '777', fecha: '2026-12-17', nombre: 'TORNADO', total: 1000}}; cForm(); });
+  assert.equal(await page.inputValue('#cf_cuit'), '');
+  await page.fill('#cf_cuit', '30710589018'); await page.dispatchEvent('#cf_cuit', 'change');
+  assert.match(await page.locator('#cf_provinfo').innerText(), /TORNADO · al guardar, el CUIT 30-71058901-8 queda asociado a este proveedor/);
+  await page.click('#cf_guardar'); await page.waitForTimeout(500);
+  q = echu.pedidos.filter(x => /conta_guardar/.test(x.cuerpo || '')).pop(); d = JSON.parse(JSON.parse(q.cuerpo).datos);
+  assert.deepEqual([d.emisorCuit, d.emisorNombre, d.asociarCuit], ['30710589018', 'TORNADO', true]);
+  assert.deepEqual(errores, []);
+  delete DATOS.conta_guardar;
+  await ctx.close();
+});
+
 test('Facturas v187: el CUIT y la razón social de la factura se asocian al proveedor de ECHU (nombre de fantasía)', async () => {
   DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'N2', periodo: '2026-11', estado: 'ok'})});
   const {ctx, page, errores, echu} = await abrir();
