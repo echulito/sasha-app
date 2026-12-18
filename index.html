@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=317;
+var APP_V=318;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1210,7 +1210,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=317&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=318&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -1526,6 +1526,67 @@ function plSplit(pg){if(pg&&pg.ef!=null)return {ef:pg.ef||0,mp:pg.mp||0,cual:pg.
 var PL={form:''};
 function plFecha(k){k=String(k||'');return k?k.slice(8,10)+'/'+k.slice(5,7):''}
 function plDiaSem(k){var d=new Date(Number(k.slice(0,4)),Number(k.slice(5,7))-1,Number(k.slice(8,10)));return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()]+' '+plFecha(k)}
+/* v318 (ECHU 8.97): CASH FLOW. Arriba "Podés comprar hoy" (el punto más bajo de los próximos 30 días − el colchón) con el
+   botón para armar el pedido con esa plata; el gráfico de cómo viene la plata; el Galicia y cuánto transferirle cada día. */
+var PA={d:null,cargando:false,err:'',abiertos:{}};
+function plProyeccion(pl){
+  var p=pl&&pl.proyeccion;
+  if(!p||p.error||!p.dias)return pl&&!pl.sinDatos&&p&&p.error?'<div class="card"><h2>Podés comprar hoy</h2><div class="note neg" style="margin-top:0">'+esc(p.error)+'</div></div>':'';
+  var max=Math.max.apply(null,p.dias.map(function(x){return Math.abs(x.total)}))||1,W=320,H=110,n=p.dias.length;
+  var y=function(v){return Math.round(H/2-(v/max)*(H/2-6))},pts=p.dias.map(function(x,i){return Math.round(i*(W-10)/(n-1)+5)+','+y(x.total)}).join(' ');
+  var im=0;p.dias.forEach(function(x,i){if(x.total===p.minimo&&!im)im=i});
+  var svg='<svg viewBox="0 0 '+W+' '+(H+14)+'" style="width:100%;height:auto;margin-top:8px" aria-label="Cómo viene la plata"><line x1="0" x2="'+W+'" y1="'+y(0)+'" y2="'+y(0)+'" stroke="#e3e6ea"/>'+
+    '<polyline fill="none" stroke="#1a73e8" stroke-width="2" points="'+pts+'"/>'+
+    '<circle cx="'+Math.round(im*(W-10)/(n-1)+5)+'" cy="'+y(p.minimo)+'" r="4" fill="'+(p.minimo<0?'#c5221f':'#b06000')+'"/>'+
+    '<text x="0" y="'+(H+12)+'" font-size="10" fill="#5f6368">hoy</text><text x="'+W+'" y="'+(H+12)+'" font-size="10" fill="#5f6368" text-anchor="end">'+plFecha(p.dias[n-1].fecha)+'</text></svg>';
+  var h='<div class="card" id="plproy"><h2>Podés comprar hoy</h2><div class="big '+(p.podes>0?'pos':'neg')+'">'+pesos(p.podes)+'</div>'+
+    '<div class="note" style="margin-top:2px">El punto más bajo de los próximos 30 días es '+pesos(p.minimo)+' el '+esc(plDiaSem(p.diaMinimo))+(p.colchon?', menos el colchón de '+pesos(p.colchon)+' (lo que puede faltar en una semana mala)':'')+'.</div>'+
+    svg+'<div class="note">Cómo viene la plata (efectivo + Mercado Pago + Galicia): entran las ventas de cada día de la semana y salen los gastos fijos en su vencimiento, los proveedores, los cheques y los retiros.</div>';
+  if(!esConsulta())h+='<div class="btns"><button class="btn" id="pa_armar"'+(p.podes>0?'':' disabled')+'>Armar pedido con esta plata</button></div><div id="pa_box">'+paHtml()+'</div>';
+  var prox=[];p.dias.slice(0,14).forEach(function(d){d.items.forEach(function(x){prox.push({f:d.fecha,x:x})})});
+  if(prox.length){var ab=!!PA.abiertos.vienen;
+    h+='<button class="btn sec" data-paab="vienen">'+(ab?'Ocultar ▴':'Lo que sale en 14 días ('+prox.length+') ▾')+'</button><div class="'+(ab?'':'oculto')+'">'+
+      prox.map(function(z){return '<div class="row rk"><span>'+esc(plDiaSem(z.f))+' · '+esc(z.x.nombre)+'</span><span>'+pesos(z.x.monto)+'</span></div>'}).join('')+'</div>'}
+  return h+'</div>';
+}
+function plGalicia(pl){
+  var p=pl&&pl.proyeccion;if(!p||!p.dias)return '';
+  var tr=p.transferencias||[],ed=!esConsulta();
+  var h='<div class="card" id="plgal"><h2>Galicia · cheques</h2><div class="row"><span>Hay en el Galicia</span><b>'+(p.galicia==null?'<span class="note">contá el Galicia</span>':pesos(p.galicia))+'</b></div>';
+  if(!tr.length)h+='<div class="note">Con lo que hay alcanza para los cheques de los próximos 30 días.</div>';
+  else h+='<div class="lbl" style="margin-top:6px">Transferir al Galicia</div>'+tr.map(function(t,i){return '<div class="row"><span>'+(i===0&&t.fecha===plHoy()?'<b class="neg">Hoy</b>':esc(plDiaSem(t.fecha)))+'<br><span class="rk">cheques del día '+pesos(t.cheques)+'</span></span><b class="neg">'+pesos(t.monto)+'</b></div>'}).join('')+
+    '<div class="note">Transferilo antes de ese día (desde Mercado Pago). Los e-cheq se debitan en su fecha de pago.</div>';
+  if(ed)h+='<div class="btns"><button class="btn sec" data-plform="galicia">Transferí al Galicia</button></div>'+(PL.form==='galicia'?plFormBox('Lo que pasaste de Mercado Pago al Galicia (la plata total no cambia).',
+    '<div class="g2"><div><label>Importe</label><input id="pl_galimp" data-pesos inputmode="decimal" value="'+(tr[0]?'$ '+cNum(tr[0].monto):'')+'"></div><div><label>Fecha</label><input id="pl_galfe" type="date" max="'+plHoy()+'" value="'+plHoy()+'"></div></div>'):'');
+  return h+'</div>';
+}
+function paHtml(){
+  if(PA.cargando)return '<div class="cargando">Armando el pedido…</div>';
+  if(PA.err)return '<div class="note neg">'+esc(PA.err)+'</div>';
+  var d=PA.d;if(!d)return '';
+  if(d.mensaje&&!(d.proveedores||[]).length)return '<div class="note">'+esc(d.mensaje)+'</div>';
+  var h='<div class="note" style="color:var(--txt)">Con '+pesos(d.presupuesto)+': <b>'+(d.proveedores||[]).length+' pedidos por '+pesos(d.total)+'</b>'+(d.sobra>0?' · sobran '+pesos(d.sobra):'')+
+    '. Primero las líneas que más rápido se agotan y más venden, al proveedor más barato.</div>';
+  (d.proveedores||[]).forEach(function(g,i){var ab=!!PA.abiertos['p'+i];
+    h+='<div class="rowb" style="display:block;margin-top:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span><b>'+esc(g.proveedor)+'</b><br><span class="rk">'+g.items.length+' productos de '+g.lineas+(g.lineas===1?' línea':' líneas')+(g.minimo?' · mínimo '+pesos(g.minimo):'')+'</span></span><b>'+pesos(g.total)+'</b></div>'+
+      '<button class="btn sec chico" data-paab="p'+i+'">'+(ab?'Ocultar ▴':'Ver los productos ▾')+'</button><div class="'+(ab?'':'oculto')+'">'+
+      g.items.map(function(x){return '<div class="row rk"><span>'+esc(x.producto)+'<br>'+esc(x.linea)+' · stock '+$$(x.stock)+(x.dias!=null?' (para '+x.dias+' días)':' · sin ventas')+'</span><span>'+x.cantidad+' × '+pesos(x.costo)+'<br><b>'+pesos(x.importe)+'</b></span></div>'}).join('')+'</div></div>'});
+  if((d.fuera||[]).length)h+='<div class="note">No llegan a su pedido mínimo (la plata fue a lo que sigue): '+d.fuera.map(function(f){return esc(f.proveedor)+(f.minimo?' ('+pesos(f.minimo)+')':'')}).join(', ')+'.</div>';
+  if((d.proveedores||[]).length)h+='<div class="btns"><button class="btn" id="pa_guardar">Guardar los '+d.proveedores.length+' pedidos</button></div><div class="note" id="pa_msg"></div>';
+  return h;
+}
+function paPintar(){var b=$('pa_box');if(b)b.innerHTML=paHtml();paBind()}
+function paBind(){
+  var a=$('pa_armar');if(a)a.onclick=function(){PA.cargando=true;PA.err='';PA.d=null;paPintar();
+    api('pedido_auto',{}).then(function(d){PA.d=d}).catch(function(e){PA.err=/acci|desconoc/i.test(e.message)?'Para armar el pedido solo, pegá ECHU 8.97.':e.message}).then(function(){PA.cargando=false;paPintar()})};
+  document.querySelectorAll('[data-paab]').forEach(function(b){b.onclick=function(){var k=b.dataset.paab;PA.abiertos[k]=!PA.abiertos[k];if(k==='vienen')pintarPlata();else paPintar()}});
+  var g=$('pa_guardar');if(g)g.onclick=function(){g.disabled=true;var gs=PA.d.proveedores.slice(),hechos=[],msg=$('pa_msg');
+    var sig=function(){if(!gs.length){msg.innerHTML='<b class="pos">✓ '+hechos.length+' pedidos guardados</b> (N° '+hechos.join(', ')+'). Están en Compras › pedidos, listos para mandar.';return}
+      var x=gs.shift();msg.textContent='Guardando el pedido de '+x.proveedor+'…';
+      api('guardar_pedido',{datos:JSON.stringify({presupuesto:PA.d.presupuesto,items:x.items.map(function(i){return [i.codigo,i.proveedor,i.codigoProveedor,i.costo,i.cantidad,i.precio]})})})
+        .then(function(r){hechos.push(r.orden);sig()}).catch(function(e){g.disabled=false;msg.innerHTML='<span class="neg">'+esc(x.proveedor)+': '+esc(e.message)+'</span>'})};
+    sig()};
+}
 function plCuentas(pl){
   var h='<div class="card"><h2>Plata</h2>';
   if(pl.sinDatos)h+='<div class="note" style="margin-top:0">'+esc(pl.motivo||'Sin datos.')+'</div>';
@@ -1607,6 +1668,7 @@ function plGuardar(){
   if(PL.form==='cheque'){acc='plata_cheque';datos={accion:'agregar',proveedor:$('ch_prov').value.trim(),numero:$('ch_num').value.trim(),importe:parsePesos($('ch_imp').value),fecha:$('ch_fe').value}}
   else if(PL.form==='deuda'){acc='plata_deuda';datos={accion:'agregar',proveedor:$('de_prov').value.trim(),comprobante:$('de_comp').value.trim(),importe:parsePesos($('de_imp').value),vence:$('de_vence').value,fecha:$('de_fe').value,cuenta:$('de_cta').value}}
   else if(/^pagar:/.test(PL.form)){acc='plata_deuda';datos={accion:'pagar',fila:Number(PL.form.slice(6)),importe:parsePesos($('pg_imp').value),como:$('pg_como').value,fecha:$('pg_fe').value,numero:$('pg_num').value.trim(),fechaCheque:$('pg_fch').value}}
+  else if(PL.form==='galicia'){var gi=parsePesos($('pl_galimp').value);if(!(gi>0)){msg.innerHTML='<span class="neg">Poné cuánto transferiste.</span>';return}acc='plata_galicia';datos={importe:gi,fecha:$('pl_galfe').value}}   // v318
   else if(PL.form==='contar'){var e=$('pl_ef').value.trim(),m=$('pl_mp').value.trim();if(!e&&!m){msg.innerHTML='<span class="neg">Poné cuánto hay en efectivo y en Mercado Pago.</span>';return}
     var g=$('pl_gal').value.trim();acc='plata_recuento';datos={efectivo:e?parsePesos(e):0,mp:m?parsePesos(m):0,galicia:g?parsePesos(g):0,fecha:$('pl_fe').value}}
   else{var i=parsePesos($('pl_imp').value);if(!(i>0)){msg.innerHTML='<span class="neg">Poné cuánto retiraste.</span>';return}
@@ -1614,7 +1676,7 @@ function plGuardar(){
   b.disabled=true;msg.innerHTML='<div class="note">Guardando…</div>';
   lPost(acc,{datos:JSON.stringify(datos)}).then(function(r){var dif=r&&r.diferencia;PL.form='';if(INI)INI.plata=r;pintarPlata();
     if(acc==='plata_recuento'&&dif!=null&&Math.abs(dif)>=1)alert('Guardado. ECHU estimaba '+pesos(r.total-dif)+': '+(dif>0?'había '+pesos(dif)+' más':'había '+pesos(-dif)+' menos')+'.')})
-    .catch(function(e){b.disabled=false;msg.innerHTML='<span class="neg">'+esc(/ACCI|desconoc/i.test(e.message)?(/^plata_(cheque|deuda)/.test(acc)?'Falta pegar ECHU 7.78.':'Falta pegar ECHU 7.40.'):e.message)+'</span>'});
+    .catch(function(e){b.disabled=false;msg.innerHTML='<span class="neg">'+esc(/ACCI|desconoc/i.test(e.message)?(acc==='plata_galicia'?'Falta pegar ECHU 8.97.':/^plata_(cheque|deuda)/.test(acc)?'Falta pegar ECHU 7.78.':'Falta pegar ECHU 7.40.'):e.message)+'</span>'});
 }
 document.addEventListener('change',function(ev){if(ev.target&&ev.target.matches&&ev.target.matches('[data-sct]')){ev.target.parentNode.classList.toggle('on',ev.target.checked);return}if(ev.target&&ev.target.id==='pg_como'){var c=$('pg_ch');if(c)c.style.display=ev.target.value==='CHEQUE'?'':'none'}});
 document.addEventListener('click',function(ev){var t=ev.target&&ev.target.closest;if(!t)return;
@@ -1746,6 +1808,7 @@ function pintarPlata(){
   if(INI_ERR){el.innerHTML='<div class="card"><b class="neg">No se pudo traer la plata.</b> <span class="note">'+esc(INI_ERR)+'</span></div>';return}
   if(!INI){el.innerHTML='<div class="cargando">Cargando…</div>';return}
   var pl=INI.plata||{},pg=INI.pagos||{items:[],total:0},h='';
+  h+=plProyeccion(pl)+plGalicia(pl);   // v318 (ECHU 8.97)
   h+=plCuentas(pl)+plRetiros(pl);
   h+=plReparto(pl,pg,INI.mes);
   h+='<div class="card"><h2>Pagos de los próximos 7 días · '+pesos(pg.total)+'</h2>';
@@ -1759,6 +1822,7 @@ function pintarPlata(){
         '<button class="btn sec" style="padding:4px 12px;font-size:13px;margin-top:4px" data-pagar="'+esc(x.nombre)+'">'+((p.mp+p.cual)>0?'Ya lo pagué':'Pagar')+'</button>')+'</span></div>'});
   h+='</div><div class="note">La plata se cuenta acá arriba ("Contar la plata"). Los vencimientos se cargan en ECHU › ADMINISTRACION. Los pagos, desde acá abajo con su comprobante.</div>';
   el.innerHTML=h;
+  try{paBind()}catch(e){}   // v318
 }
 document.querySelectorAll('#cajsec button').forEach(function(b){b.onclick=function(){cajSec(b.dataset.s)}});
 document.querySelector('nav button[data-tab="caja"]').addEventListener('click',function(){if(esConsulta()){irA('resumen');return}setTimeout(function(){cajSec(CAJSEC)},0)});
@@ -2119,6 +2183,31 @@ $('lpin').addEventListener('keydown',function(e){if(e.key==='Enter')entrar()});
 setTimeout(function(){if(CFG.url&&CFG.token)arrancar();else mostrarLogin()},0);
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 
+/* v318 (ECHU 8.97): CAPITAL en vivo: la mercadería que hay (último stock × último archivo de productos), a precio de venta (grande)
+   y a costo (más chico), en pesos y en dólares oficiales; y con cuánto cerró cada mes. */
+var CAP=null,CAP_T=0;
+function usd(n){return n===null||n===undefined||isNaN(n)?'-':'US$ '+Math.round(n).toLocaleString('es-AR')}
+function capHtml(c){
+  if(!c)return '<div class="card"><h2>Capital en mercadería</h2><div class="note" style="margin-top:0">Calculando…</div></div>';
+  if(c.error)return '<div class="card"><h2>Capital en mercadería</h2><div class="note neg" style="margin-top:0">'+esc(c.error)+'</div></div>';
+  var h='<div class="card" id="capcard"><h2>Capital en mercadería · hoy</h2>'+
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><div class="big">'+pesos(c.venta)+'</div><b class="rk" style="font-size:15px">'+usd(c.ventaUsd)+'</b></div>'+
+    '<div class="rk" style="margin-top:-2px">a precio de venta</div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px"><b style="font-size:17px">'+pesos(c.costo)+'</b><span class="rk">'+usd(c.costoUsd)+'</span></div>'+
+    '<div class="rk">a costo</div>'+
+    '<div class="note">'+(c.productos||0).toLocaleString('es-AR')+' productos con stock · '+Math.round(c.unidades||0).toLocaleString('es-AR')+' unidades'+(c.dolar?' · dólar oficial '+pesos(c.dolar):'')+'.'+(c.sinPrecio?' '+c.sinPrecio+' con stock y sin precio no cuentan.':'')+'</div>';
+  if((c.meses||[]).length){var ab=!!INI_ABIERTOS.capmeses;
+    h+='<button class="btn sec" data-capmeses="1">'+(ab?'Ocultar ▴':'Cierre de cada mes ▾')+'</button><div class="'+(ab?'':'oculto')+'" id="capmeses"><table class="tbl"><tr><th>Mes</th><th>A venta</th><th>A costo</th><th>US$</th></tr>'+
+      c.meses.map(function(m){return '<tr><td>'+esc(MN_CORTO[Number(m.mes.slice(5,7))-1]+' '+m.mes.slice(2,4))+'</td><td>'+pesos(m.venta)+'</td><td>'+pesos(m.costo)+'</td><td>'+usd(m.ventaUsd)+'</td></tr>'}).join('')+'</table></div>'}
+  return h+'</div>';
+}
+var MN_CORTO=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function capCargar(){
+  var bind=function(){var b=document.querySelector('[data-capmeses]');if(b)b.onclick=function(){INI_ABIERTOS.capmeses=!INI_ABIERTOS.capmeses;$('vcap').innerHTML=capHtml(CAP);bind()}};
+  if(CAP&&Date.now()-CAP_T<600000){bind();return}
+  api('capital').then(function(c){CAP=c;CAP_T=Date.now();if($('vcap')){$('vcap').innerHTML=capHtml(c);bind()}})
+    .catch(function(e){if($('vcap'))$('vcap').innerHTML=capHtml({error:/acci|desconoc/i.test(e.message)?'Para ver el capital, pegá ECHU 8.97.':e.message})});
+}
 function pintarResumen(d){
   var dt=d.datos||{};
   $('sub').textContent=dt.completa?'Datos del '+dt.completa+' (última actualización completa)':'Todavía no hay una actualización completa';
@@ -2233,7 +2322,8 @@ function pintarResumen(d){
     '<b>Android (Chrome):</b> menú ⋮ → <b>Instalar app</b> (o "Agregar a la pantalla principal").<br><br>'+
     '<b>iPhone (Safari):</b> botón Compartir □↑ → <b>Agregar a inicio</b>.<br><br>'+
     'Queda un ícono como una app más. Entrás con tu PIN, sin cuenta de Google.</div></div></div>';
-  $('resumen').innerHTML=h;
+  $('resumen').innerHTML='<div id="vcap">'+capHtml(CAP)+'</div>'+h;   // v318 (ECHU 8.97): el capital arriba de todo
+  capCargar();
   if($('detdias'))pintarDetalleDias(d);
   var rr=retornoTxt(d.retornoCompras,true);
   var mt2=mercaderiaTxt(d.retornoCompras);
@@ -2307,13 +2397,14 @@ function raHtml(r){
     fila('Contribución marginal (bruto − comisiones)',pct(g.contribucion))+fila('Margen neto (después de los gastos fijos)',pct(g.margenNeto),g.margenNeto!=null?(g.margenNeto>=0?'pos':'neg'):'')+
     fila('Margen bruto mínimo para no perder',pct(g.margenMinimo))+fila('Unidades · tickets',$$(g.unidades)+' · '+$$(g.tickets))+
     (g.vendidos?fila('Nunca se quedaron sin stock','<b>'+g.sinQuiebre+'/'+g.vendidos+'</b> productos',g.sinQuiebre===g.vendidos?'pos':''):'')+
-    (g.mejorMes?fila('Mejor mes / peor mes',esc(g.mejorMes)+' / '+esc(g.peorMes)):'');
+    (g.mejorMes?fila('Mejor mes / peor mes',esc(g.mejorMes)+' / '+esc(g.peorMes)):'')+
+    (g.capitalVenta!=null?fila('Capital al cierre'+(g.capitalMes?' ('+esc(g.capitalMes)+')':''),'<b>'+pesos(g.capitalVenta)+'</b> · '+usd(g.capitalUsd)+'<br><span class="rk">a costo '+pesos(g.capitalCosto)+'</span>'):'');   // v318
   if(r.mejorar&&r.mejorar.length)h+='<div class="lbl" style="margin-top:10px">Para mejorar</div>'+r.mejorar.map(function(t){return '<div class="note" style="margin:4px 0">• '+esc(t)+'</div>'}).join('');
-  if(r.meses&&r.meses.length)h+='<div class="lbl" style="margin-top:10px">Mes por mes</div><table class="tbl"><tr><th>Mes</th><th>Facturación</th><th>Bruto</th><th>Neto</th><th>Ganancia</th></tr>'+
-    r.meses.map(function(m){return '<tr><td class="'+(m.alcanzo===true?'pos':m.alcanzo===false?'neg':'')+'">'+esc(m.nombre)+'</td><td>'+pesos(m.fact)+'</td><td>'+pct(m.margen)+'</td><td>'+pct(m.margenNeto)+'</td><td>'+(m.ganancia!=null?pesos(m.ganancia):'-')+'</td></tr>'}).join('')+'</table>';
+  if(r.meses&&r.meses.length)h+='<div class="lbl" style="margin-top:10px">Mes por mes</div><table class="tbl"><tr><th>Mes</th><th>Facturación</th><th>Bruto</th><th>Neto</th><th>Ganancia</th><th>Capital</th></tr>'+
+    r.meses.map(function(m){return '<tr><td class="'+(m.alcanzo===true?'pos':m.alcanzo===false?'neg':'')+'">'+esc(m.nombre)+'</td><td>'+pesos(m.fact)+'</td><td>'+pct(m.margen)+'</td><td>'+pct(m.margenNeto)+'</td><td>'+(m.ganancia!=null?pesos(m.ganancia):'-')+'</td><td>'+(m.capitalVenta!=null?pesos(m.capitalVenta):'-')+'</td></tr>'}).join('')+'</table>';
   return h}
 function rmHtml(r){
-  var fm=function(f,v){return v===null||v===undefined?'-':f.tipo==='$'?pesos(v):f.tipo==='%'?String(Math.round(v*1000)/10).replace('.',',')+'%':Math.round(v).toLocaleString('es-AR')};
+  var fm=function(f,v){return v===null||v===undefined?'-':f.tipo==='$'?pesos(v):f.tipo==='usd'?usd(v):f.tipo==='%'?String(Math.round(v*1000)/10).replace('.',',')+'%':Math.round(v).toLocaleString('es-AR')};
   var h='<div style="margin-top:8px"><b>'+esc(r.mes)+'</b> · comparado con '+esc(r.anterior)+'</div>';
   if(r.alcanzo!==null&&r.alcanzo!==undefined)h+='<div class="eval '+(r.alcanzo?'bien':'mal')+'">'+(r.alcanzo?'El margen alcanzó para no perder plata':'El margen NO alcanzó: se perdieron '+pesos(r.perdio))+'</div>';
   (r.filas||[]).forEach(function(f){
@@ -5037,7 +5128,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=317');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=318');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);

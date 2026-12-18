@@ -4103,3 +4103,44 @@ test('v316: el recibo de aguinaldo no lleva la aclaración de cómo se calculó'
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
+
+test('v318 (ECHU 8.97): capital arriba de Ventas; plata: podés comprar hoy, Galicia y pedido automático', async () => {
+  const antesPl = DATOS.inicio.plata, pedidos = [];
+  DATOS.capital = {venta: 85960087, costo: 55108892, ventaUsd: 59283, costoUsd: 38006, dolar: 1450, productos: 2543, unidades: 31234, sinPrecio: 0, fecha: '2026-12-18',
+    meses: [{mes: '2026-11', venta: 85960087, costo: 55108892, ventaUsd: 59283}]};
+  const dias = []; for (let i = 0; i < 30; i++) { const d = new Date(2026, 11, 18 + i); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    dias.push({fecha: k, ef: 0, mp: 0, gal: 0, total: 2000000 - (i === 6 ? 900000 : 0), entra: 300000, sale: 0, items: i === 0 ? [{nombre: 'Cheque 103 · CAPILATIS', monto: 82763, cuenta: 'GALICIA', tipo: 'CHEQUE'}] : []}); }
+  DATOS.inicio.plata = Object.assign({}, antesPl, {galicia: 40000, proyeccion: {dias: dias, minimo: 1100000, diaMinimo: dias[6].fecha, colchon: 300000, podes: 800000, galicia: 40000,
+    transferencias: [{fecha: dias[0].fecha, monto: 42763, cheques: 82763}]}});
+  DATOS.pedido_auto = () => ({presupuesto: 800000, total: 760000, sobra: 40000, lineas: [], fuera: [{proveedor: 'TANO', minimo: 300000}],
+    proveedores: [{proveedor: 'DAI NIPPON', total: 500000, minimo: 200000, lineas: 2, items: [{codigo: '1', producto: 'SEDAL SH', proveedor: 'DAI NIPPON', codigoProveedor: 'A1', costo: 5000, cantidad: 100, precio: 9000, importe: 500000, stock: 0, ventaMensual: 90, dias: 0, linea: 'SEDAL'}]},
+      {proveedor: 'CAPILATIS', total: 260000, minimo: 0, lineas: 1, items: [{codigo: '2', producto: 'CAPILATIS 7', proveedor: 'CAPILATIS', codigoProveedor: 'C7', costo: 2600, cantidad: 100, precio: 5000, importe: 260000, stock: 3, ventaMensual: 40, dias: 2, linea: 'CAPILATIS'}]}]});
+  DATOS.guardar_pedido = p => { const d = JSON.parse(p.datos); pedidos.push(d.items.map(i => i[1] + ':' + i[0] + 'x' + i[4]).join(',')); return {orden: String(100 + pedidos.length)}; };
+  DATOS.plata_galicia = p => { pedidos.push('galicia:' + JSON.parse(p.datos).importe); return DATOS.inicio.plata; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#capcard').waitFor();
+    const v = await page.locator('#capcard').innerText();
+    assert.match(v, /Capital en mercadería · hoy\s*\$ 85\.960\.087\s*US\$ 59\.283\s*a precio de venta\s*\$ 55\.108\.892\s*US\$ 38\.006\s*a costo/i);
+    assert.ok(await page.evaluate(() => document.querySelector('#resumen').firstElementChild.id === 'vcap'), 'el capital va arriba de todo');
+    await page.click('[data-capmeses]'); assert.match(await page.locator('#capmeses').innerText(), /nov 26\s*\$ 85\.960\.087/);
+    await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
+    await page.locator('#plproy').waitFor();
+    const p = await page.locator('#plproy').innerText();
+    assert.match(p, /Podés comprar hoy\s*\$ 800\.000/i); assert.match(p, /punto más bajo de los próximos 30 días es \$ 1\.100\.000/); assert.match(p, /colchón de \$ 300\.000/);
+    const g = await page.locator('#plgal').innerText();
+    assert.match(g, /Galicia · cheques\s*Hay en el Galicia\s*\$ 40\.000/i); assert.match(g, /Hoy\s*cheques del día \$ 82\.763\s*\$ 42\.763/);
+    await page.click('#plgal [data-plform="galicia"]'); assert.equal(await page.inputValue('#pl_galimp'), '$ 42.763'); await page.click('#pl_ok');
+    for (let i = 0; i < 30 && !pedidos.length; i++) await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual(pedidos, ['galicia:42763']); pedidos.length = 0;
+    await page.click('#pa_armar');
+    await page.locator('#pa_guardar').waitFor();
+    const a = await page.locator('#pa_box').innerText();
+    assert.match(a, /2 pedidos por \$ 760\.000/); assert.match(a, /DAI NIPPON\s*1 productos de 2 líneas · mínimo \$ 200\.000\s*\$ 500\.000/); assert.match(a, /No llegan a su pedido mínimo.*TANO/);
+    await page.click('#pa_guardar');
+    await page.locator('#pa_msg', {hasText: '2 pedidos guardados'}).waitFor();
+    assert.deepEqual(pedidos, ['DAI NIPPON:1x100', 'CAPILATIS:2x100']);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); DATOS.inicio.plata = antesPl; delete DATOS.capital; delete DATOS.pedido_auto; delete DATOS.guardar_pedido; delete DATOS.plata_galicia; }
+});
