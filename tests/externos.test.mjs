@@ -134,3 +134,34 @@ test('v308: lo declarado sin la coma de los centavos (54.544.980,00 por 545.449,
   // Lo que ya andaba sigue igual.
   assert.deepEqual(respuestaAutomatica(11652300, 13166301, 12000000), {monto: 12000000, errorCajera: true, coincide: 'ninguno'});
 });
+
+// v322 (18/12, Vanesa caja 0001 cierre 2565): ticket 15:34 de $ 26.198,50, cierre 15:35, el QR entró a las 15:36:07.
+import {cobrosDelTurno} from '../cajas/externos.mjs';
+test('v322: el cobro que se acredita unos minutos después del cierre es del turno de su ticket (y no del siguiente)', () => {
+  const cobros = [{hora: '15:28:40', importe: 4600, canal: 'QR'}, {hora: '15:30:19', importe: 4600, canal: 'QR'}, {hora: '15:36:07', importe: 26198.5, canal: 'QR'},
+    {hora: '15:40:00', importe: 9000, canal: 'QR'}, {hora: '15:50:00', importe: 777, canal: 'QR'}];
+  const vanesa = [{hora: '15:28', importe: 460000}, {hora: '15:30', importe: 460000}, {hora: '15:34', importe: 2619850}];
+  const fernanda = [{hora: '15:40', importe: 900000}];
+  // sin tickets: como antes (solo el horario)
+  assert.equal(cobrosEnTurno(cobros, '09:31', '15:35', ['QR']).total, 920000);
+  // con los tickets: entra el de las 15:36 → coincide con lo que declaró la cajera
+  const r = cobrosEnTurno(cobros, '09:31', '15:35', ['QR'], vanesa, []);
+  assert.deepEqual(r, {total: 3539850, cantidad: 3, desde: '15:28', hasta: '15:36'});
+  // Fernanda abrió 15:38: no lo cuenta (está antes de su apertura) y si hubiera abierto 15:35, tampoco (es de un ticket de Vanesa)
+  assert.equal(cobrosEnTurno(cobros, '15:38', '19:36', ['QR'], fernanda, vanesa).total, 900000 + 77700);
+  assert.equal(cobrosEnTurno(cobros, '15:35', '19:36', ['QR'], fernanda, vanesa).total, 900000 + 77700);
+  // un cobro después del cierre que no es de ningún ticket del turno no entra
+  assert.equal(cobrosEnTurno([{hora: '15:37:00', importe: 5000}], '09:31', '15:35', null, vanesa, []).total, 0);
+  // más de 10 minutos después del cierre: no
+  assert.equal(cobrosEnTurno([{hora: '15:46:00', importe: 26198.5}], '09:31', '15:35', null, vanesa, []).total, 0);
+  // el ticket ya tenía su cobro adentro: el de afuera no se suma otra vez
+  assert.equal(cobrosEnTurno([{hora: '15:34:30', importe: 26198.5}, {hora: '15:36:00', importe: 26198.5}], '09:31', '15:35', null, vanesa, []).cantidad, 1);
+  // el turno siguiente se queda con un cobro de sus primeros minutos si es de un ticket suyo, aunque haya uno igual del anterior
+  assert.equal(cobrosEnTurno([{hora: '15:39:00', importe: 9000}], '15:38', '19:36', null, fernanda, [{hora: '15:34', importe: 900000}]).total, 900000);
+  assert.equal(cobrosDelTurno([], 'x', '15:00'), null);
+});
+test('v322: el cruce de cobros contra tickets también toma el cobro acreditado después del cierre', () => {
+  const pagos = [{method: 'M PAGO OFFLINE', amount: 2619850, ticket: 'Tk B 0001-00123641', time: '15:34'}];
+  const r = cruzarCobros([{hora: '15:36:07', importe: 26198.5}], [], pagos, '09:31', '15:35', [], []);
+  assert.equal(r.sinEntrar.length, 0, 'el ticket sí entró'); assert.equal(r.sinTicket.length, 0);
+});

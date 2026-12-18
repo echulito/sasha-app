@@ -31,11 +31,36 @@ export function compararExternos(dec, x) {
 
 // v111: respuesta automática de "¿Cuánto recibió X por Mercado Pago / Cuenta DNI?" con lo que entró de verdad en el horario del turno.
 const minuto = h => { const m = /^(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
-/** Cobros (hora 'HH:MM:SS', importe en pesos) entre la apertura y el cierre del turno ('HH:MM'). canales: solo esos (si vienen). */
-export function cobrosEnTurno(cobros, apertura, cierre, canales) {
+/** v322 (18/12, Vanesa caja 0001 cierre 2565): el ticket de $ 26.198,50 se hizo a las 15:34, la caja se cerró a las 15:35 y el QR
+ *  se acreditó a las 15:36:07. Un cobro que entra hasta MARGEN_ACREDITA minutos después del cierre es del turno si es de un ticket
+ *  de ese turno (mismo importe ±$1, hecho antes del cierre y que no tiene ya su cobro). Y el turno siguiente no lo cuenta (si ya
+ *  había abierto): un cobro de sus primeros minutos que es de un ticket del turno anterior y no de uno suyo.
+ *  tickets / previos: [{hora 'HH:MM', importe en centavos}] del turno y del turno anterior de la misma caja. */
+export const MARGEN_ACREDITA = 10;
+export function cobrosDelTurno(cobros, apertura, cierre, tickets, previos) {
   const a = minuto(apertura), c = minuto(cierre);
   if (a === null || c === null || c < a) return null;
-  const dentro = (cobros || []).filter(x => { const m = minuto(x.hora); return m !== null && m >= a && m <= c && (!canales || canales.includes(x.canal)); });
+  const cent = x => Math.round((Number(x.importe) || 0) * 100);
+  const tk = (tickets || []).filter(t => minuto(t.hora) !== null).map(t => ({m: minuto(t.hora), importe: Number(t.importe) || 0, usado: false}));
+  const pv = (previos || []).filter(t => minuto(t.hora) !== null).map(t => ({m: minuto(t.hora), importe: Number(t.importe) || 0}));
+  const lista = (cobros || []).map(x => ({x, m: minuto(x.hora)})).filter(o => o.m !== null).sort((p, q) => p.m - q.m);
+  const usar = (o, cond) => { const t = tk.filter(t => !t.usado && Math.abs(t.importe - cent(o.x)) <= 100 && cond(t)).sort((p, q) => Math.abs(p.m - o.m) - Math.abs(q.m - o.m))[0];
+    if (t) t.usado = true; return !!t; };
+  const out = [];
+  lista.filter(o => o.m >= a && o.m <= c).forEach(o => {
+    const deEste = usar(o, () => true);
+    if (!deEste && o.m - a <= MARGEN_ACREDITA && pv.some(t => Math.abs(t.importe - cent(o.x)) <= 100 && t.m <= o.m && o.m - t.m <= MARGEN_ACREDITA)) return;   // del turno anterior
+    out.push(o.x);
+  });
+  lista.filter(o => o.m > c && o.m - c <= MARGEN_ACREDITA).forEach(o => { if (usar(o, t => t.m <= c && t.m <= o.m && o.m - t.m <= MARGEN_ACREDITA)) out.push(o.x); });
+  return out;
+}
+/** Cobros (hora 'HH:MM:SS', importe en pesos) entre la apertura y el cierre del turno ('HH:MM'). canales: solo esos (si vienen).
+ *  v322: con tickets / previos, también los que se acreditaron unos minutos después del cierre (ver cobrosDelTurno). */
+export function cobrosEnTurno(cobros, apertura, cierre, canales, tickets, previos) {
+  const a = minuto(apertura), c = minuto(cierre);
+  if (a === null || c === null || c < a) return null;
+  const dentro = cobrosDelTurno((cobros || []).filter(x => !canales || canales.includes(x.canal)), apertura, cierre, tickets, previos);
   const total = Math.round(dentro.reduce((n, x) => n + Math.round((Number(x.importe) || 0) * 100), 0));
   const horas = dentro.map(x => String(x.hora).slice(0, 5)).sort();
   return {total, cantidad: dentro.length, desde: horas[0] || '', hasta: horas[horas.length - 1] || ''};
@@ -72,10 +97,11 @@ export function correccionCupones(pdf, cajera, real) {
 // Lo que entró y no tiene ticket explica sobrantes; lo que el sistema dice cobrado y no entró explica faltantes.
 // pagos: filas del "Detalle de Ventas por Forma de Pago" del turno {method, amount (centavos), ticket, time 'HH:MM'}.
 export const medioDeTicket = m => /BANELCO|DNI/i.test(m) ? 'Cuenta DNI' : /EFECTIVO/i.test(m) ? 'Efectivo' : 'Mercado Pago';
-export function cruzarCobros(realMp, realDni, pagos, apertura, cierre, anulados) {
+export function cruzarCobros(realMp, realDni, pagos, apertura, cierre, anulados, previos) {
   const a = minuto(apertura), c = minuto(cierre);
   if (a === null || c === null) return null;
-  const dentro = (lista, medio) => (lista || []).filter(x => { const m = minuto(x.hora); return m !== null && m >= a && m <= c; })
+  const tkTurno = (pagos || []).map(p => ({hora: p.time || '', importe: p.amount})).concat((anulados || []).map(t => ({hora: t.hora || '', importe: t.importe})));
+  const dentro = (lista, medio) => (c < a ? [] : cobrosDelTurno(lista, apertura, cierre, tkTurno, previos))   // v322: los acreditados unos minutos después del cierre
     .map(x => ({medio, hora: String(x.hora).slice(0, 5), importe: Math.round((Number(x.importe) || 0) * 100)}));
   const reales = dentro(realMp, 'Mercado Pago').concat(dentro(realDni, 'Cuenta DNI')).sort((x, y) => minuto(x.hora) - minuto(y.hora));
   const tickets = (pagos || []).map(p => ({medio: medioDeTicket(p.method), metodo: p.method, ticket: p.ticket, hora: p.time || '', importe: p.amount, usado: false}));

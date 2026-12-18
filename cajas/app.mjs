@@ -7,7 +7,7 @@ import {automaticTurnMatch,declaredPaymentMethods} from './payment-reconciliatio
 import {reconcileTeam,pendingTeamExpenses,teamDeclarationTotals,replaceTeamInbox,visibleTeamDeclarations,misattributedSubmissions} from './team-domain.mjs';
 import {declaredCashWithdrawals,dailyTicketAverage} from './summary-metrics.mjs';
 import {sheetProjection} from './sheet-projection.mjs';
-import {compararExternos,cobrosEnTurno,respuestaAutomatica,correccionCupones,cruzarCobros,medioDeTicket} from './externos.mjs';
+import {compararExternos,cobrosEnTurno,respuestaAutomatica,correccionCupones,cruzarCobros,medioDeTicket} from './externos.mjs?v=322';
 import {parseReport,cents,difference,summarize,ticketKey} from './parser.mjs';
 import {declaracionesFaltantes,textoSinDeclaracion,envioCorregidoTexto,expenseReceiptRequired,isClosedDay,LOAD_ERROR,normalizeState,reportKey,roster,assign,allTurns,dailyCloses,dayStatus,daySales,cashierMetrics,controlStatus,ticketTotalsConfirmed,ticketRows,paymentRows,transactionRows,productLines,rankProducts,receiptKey,couponSignature,couponStatus,closingBalance,closingAlerts,cashierBalances,turnKey,turnCollection,alertKey,operationalAlerts,openingChecks,cashCarryovers,withinTolerance,remainingCash,correctionKey,effectiveTurn,addClosingCorrection,productExcluded,storeExpenses} from './domain.mjs';
 // Sasha v94: transporte a ECHU (Apps Script) en lugar del servidor de Cloudflare. Las rutas ./api/... se atienden acá.
@@ -182,6 +182,9 @@ function externosHtml(d,x){const c=compararExternos(declaradoExterno(d),x);
  const filas=c.filas.map(f=>[`<b>${f.nombre}</b><br><small>${extra(f)}</small>`,money(f.declarado),money(f.entro),`<span class="${f.ok?'status-ok':'bad'}">${f.ok?'✓ coincide':(f.dif>0?'entró de más ':'faltan ')+money(Math.abs(f.dif))}</span>`]);
  return `<h2>Lo que entró de verdad</h2>${filas.length?table(['','Declarado','Entró','Resultado'],filas):''}${cruceHtml(d,x)}${(state.otherChecks||[]).concat(state.declarationErrors||[]).filter(o=>o.date===d).map(o=>`<p><small><b>${esc(o.cashier)} · caja ${esc(o.box)}:</b> ${esc(o.note.replace(/^.*?Error de carga de la cajera:\s*/,''))}</small></p>`).join('')}${c.comisiones.total?`<p><small>Comisiones del día: ${money(c.comisiones.total)} (Mercado Pago ${money(c.comisiones.mp)} · Cuenta DNI ${money(c.comisiones.cuentaDni)})</small></p>`:''}${c.notas.map(n=>`<p><small>${esc(n)}</small></p>`).join('')}`;}
 // v131: tickets del turno que están en el detalle de tickets pero no en los cobros del sistema (no se sabe por qué: puede ser una anulación).
+// v322: tickets (no efectivo) de un turno y del turno anterior de la misma caja, para los cobros que se acreditan después del cierre.
+function tkTurnoCob(d,t,pagos){try{pagos=pagos||paymentRows(state,d);}catch(e){return [];}return pagos.filter(p=>p.box===t.box&&p.batch===t.batch&&medioDeTicket(p.method)!=='Efectivo').map(p=>({hora:p.time||'',importe:p.amount}));}
+function tkPrevioCob(d,t,pagos){let ts;try{ts=allTurns(state,d).filter(x=>x.box===t.box&&x.batch!==t.batch&&String(x.closeTime||'')<=String(t.openTime||'')).sort((a,b)=>String(a.closeTime).localeCompare(String(b.closeTime)));}catch(e){return [];}const p=ts[ts.length-1];return p?tkTurnoCob(d,p,pagos):[];}
 function ticketsAnulados(d,t,pagos){let ts;try{ts=ticketRows(state,d);}catch(e){return [];}const con=new Set(pagos.map(p=>receiptKey(p))),min=v=>{const m=/^(\d{1,2}):(\d{2})/.exec(v||'');return m?Number(m[1])*60+Number(m[2]):null;},a=min(t.openTime),c=min(t.closeTime);
  return ts.filter(k=>k.box===t.box&&k.branch===t.branch&&k.documentType!=='NC'&&k.amount>0&&!con.has(receiptKey(k))&&min(k.time)!==null&&min(k.time)>=a&&min(k.time)<=c).map(k=>({ticket:k.ticket,hora:k.time,importe:k.amount}));}
 // v125: cada cobro real contra los tickets del turno (caja 0001): qué entró sin ticket y qué figura cobrado y no entró.
@@ -190,7 +193,7 @@ function cruceHtml(d,x){const mpOk=!!(x&&x.mp&&x.mp.cobros),dniOk=!!(x&&x.cuenta
  const out=[];
  for(const t of allTurns(state,d).filter(t=>t.box==='0001')){
   const pt=pagos.filter(p=>p.box===t.box&&p.batch===t.batch&&(dniOk||medioDeTicket(p.method)!=='Cuenta DNI')&&(mpOk||medioDeTicket(p.method)!=='Mercado Pago'));
-  const r=cruzarCobros(mpOk?x.mp.cobros.filter(c=>c.canal==='QR'||c.canal==='Point'):[],dniOk?x.cuentaDni.cobros:[],pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos));
+  const r=cruzarCobros(mpOk?x.mp.cobros.filter(c=>c.canal==='QR'||c.canal==='Point'):[],dniOk?x.cuentaDni.cobros:[],pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos),tkPrevioCob(d,t,pagos));
   const comb=(r?r.combinados:[]).filter(c=>c.anulado||c.dif||c.metodo&&medioDeTicket(c.metodo)!==c.medio);
   if(!r||(!r.sinTicket.length&&!r.sinEntrar.length&&!r.diferencias.length&&!comb.length))continue;
   const filas=r.sinTicket.map(c=>[esc(c.hora),money(c.importe),c.anulado?`Entró por ${esc(c.medio)} para el ticket ${esc(c.anulado.ticket)} de ${money(c.anulado.importe)} (${esc(c.anulado.hora)}). Ese ticket no está en el cierre ni en el detalle de cobros del sistema, pero existe y la plata entró: se cuenta como venta del turno (no es sobrante).`+anotadoFuera(d,t,c.anulado.ticket):c.registrado?`Entró por ${esc(c.medio)}; el ticket ${esc(c.registrado.ticket)} dice ${esc(c.registrado.medio)}`+anotadoMedio(d,t,c.registrado.ticket):`<span class="bad">Entró por ${esc(c.medio)} y no tiene ticket</span>`])
@@ -210,7 +213,7 @@ const REAL_TURNO={};let AUTO_EN_CURSO=false;
 function autoResponderPagos(d,x){if(AUTO_EN_CURSO)return false;const qs=guidedQuestions(state,d).filter(q=>q.kind==='payment');if(!qs.length)return false;let s=state,cambio=false;
  for(const q of qs){const t=allTurns(s,d).find(t=>turnKey(t)===turnKey(q));if(!t)continue;
   const src=q.method==='mercadoPago'?(x.mp&&x.mp.cobros?{cobros:x.mp.cobros,canales:['QR','Point'],nombre:'Mercado Pago'}:null):(x.cuentaDni&&x.cuentaDni.cobros?{cobros:x.cuentaDni.cobros,canales:null,nombre:'Cuenta DNI (Redlink)'}:null);
-  if(!src)continue;const r=cobrosEnTurno(src.cobros,t.openTime,t.closeTime,src.canales);if(!r)continue;REAL_TURNO[q.key]=r;
+  if(!src)continue;const r=cobrosEnTurno(src.cobros,t.openTime,t.closeTime,src.canales,tkTurnoCob(d,t),tkPrevioCob(d,t));if(!r)continue;REAL_TURNO[q.key]=r;
   const a=respuestaAutomatica(q.entered,q.pdf,r.total);if(!a)continue;
   const det=src.nombre+' acreditó '+money(r.total)+' ('+r.cantidad+' cobros'+(r.cantidad?' de '+r.desde+' a '+r.hasta:'')+', turno de '+t.openTime+' a '+t.closeTime+').';
   const nota=LOAD_ERROR+': '+det+(a.coincide==='pdf'?' La cajera declaró '+money(q.entered)+' (en el sistema estaba bien).':a.coincide==='cajera'?' Coincide con lo que declaró la cajera; en el sistema cargó '+money(q.pdf)+'.':a.coincide==='coma'?' La cajera declaró '+money(q.entered)+': es lo que entró, cargado sin la coma de los centavos. En el sistema cargó '+money(q.pdf)+'.':' La cajera declaró '+money(q.entered)+' y en el sistema cargó '+money(q.pdf)+': no coincide ninguno, vale lo que entró.');
@@ -230,7 +233,7 @@ function autoCorregirCupones(d,x){if(AUTO_EN_CURSO)return false;
  for(const t of allTurns(state,d).filter(t=>t.box==='0001')){
   if(pend.has(turnKey(t))||correctionValue(t,'digital',true)!==t.digital&&correccionDigitalPropia(t))continue;
   const a=review.allocations.find(a=>turnKey(a)===turnKey(t));if(!a)continue;
-  const mp=cobrosEnTurno(x.mp.cobros,t.openTime,t.closeTime,['QR','Point']),dni=cobrosEnTurno(x.cuentaDni.cobros,t.openTime,t.closeTime,null);if(!mp||!dni)continue;
+  const mp=cobrosEnTurno(x.mp.cobros,t.openTime,t.closeTime,['QR','Point'],tkTurnoCob(d,t),tkPrevioCob(d,t)),dni=cobrosEnTurno(x.cuentaDni.cobros,t.openTime,t.closeTime,null,tkTurnoCob(d,t),tkPrevioCob(d,t));if(!mp||!dni)continue;
   const incl=(s.failedPayments||[]).filter(f=>f.date===d&&turnKey(f)===turnKey(t)&&f.includedInCoupons).reduce((n,f)=>n+f.amount,0);
   // v124: se compara solo MP + Cuenta DNI (lo que se puede verificar); "otros" y pedidos online quedan como se declararon.
   const resto=(a.other||0)+(a.pendingOrders||0)+incl,pdfMD=t.digital-resto,cajera=a.mercadoPago+a.cuentaDni-(s.ticketDifferences||[]).filter(z=>z.date===d&&z.branch===t.branch&&z.box===t.box&&z.batch===t.batch).reduce((n,z)=>n+(z.ajuste||0),0),real=mp.total+dni.total;
@@ -266,10 +269,10 @@ function autoDiferenciasTickets(d,x){if(AUTO_EN_CURSO)return false;
  for(const t of allTurns(state,d).filter(t=>t.box==='0001')){
   if(pend.has(turnKey(t))||!review.allocations.some(a=>turnKey(a)===turnKey(t)))continue;
   const pt=pagos.filter(p=>p.box===t.box&&p.batch===t.batch&&(dniOk||medioDeTicket(p.method)!=='Cuenta DNI')&&(mpOk||medioDeTicket(p.method)!=='Mercado Pago'));
-  const r=cruzarCobros(mpLista,dniLista,pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos));if(!r||!r.diferencias.length)continue;
+  const r=cruzarCobros(mpLista,dniLista,pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos),tkPrevioCob(d,t,pagos));if(!r||!r.diferencias.length)continue;
   for(const c of r.diferencias){
    if((s.ticketDifferences||[]).some(z=>z.key===ticketDifferenceKey(d,t,c.ticket,c.medio)))continue;
-   const en=c.medio==='Cuenta DNI'?cobrosEnTurno(dniLista,t.openTime,t.closeTime,null):cobrosEnTurno(mpLista,t.openTime,t.closeTime,null);if(!en)continue;
+   const en=c.medio==='Cuenta DNI'?cobrosEnTurno(dniLista,t.openTime,t.closeTime,null,tkTurnoCob(d,t,pagos),tkPrevioCob(d,t,pagos)):cobrosEnTurno(mpLista,t.openTime,t.closeTime,null,tkTurnoCob(d,t,pagos),tkPrevioCob(d,t,pagos));if(!en)continue;
    const note=DIF_COBRO+'cobró '+money(Math.abs(c.dif))+' de '+(c.dif<0?'menos':'más')+' en el ticket '+c.ticket+': el ticket era de '+money(c.importeTicket)+' y entró '+money(c.importe)+' por '+c.medio+' a las '+c.hora+'. Va en su saldo como '+(c.dif<0?'faltante':'sobrante')+'.';
    try{s=applyTicketDifference(s,{date:d,turn:t,medio:c.medio,dif:c.dif,real:en.total,ticket:c.ticket,hora:c.hora,importe:c.importe,importeTicket:c.importeTicket,note});cambio=true;}catch(e){}
   }
@@ -303,7 +306,7 @@ function autoSobreDeclarado(d,x){if(AUTO_EN_CURSO)return false;
  for(const t of allTurns(state,d).filter(t=>t.box==='0001')){
   if(pend.has(turnKey(t))||correccionDelEncargado(t))continue;
   const a=review.allocations.find(a=>turnKey(a)===turnKey(t));if(!a)continue;
-  const mp=cobrosEnTurno(x.mp.cobros,t.openTime,t.closeTime,['QR','Point']),dni=cobrosEnTurno(x.cuentaDni.cobros,t.openTime,t.closeTime,null);if(!mp||!dni)continue;
+  const mp=cobrosEnTurno(x.mp.cobros,t.openTime,t.closeTime,['QR','Point'],tkTurnoCob(d,t),tkPrevioCob(d,t)),dni=cobrosEnTurno(x.cuentaDni.cobros,t.openTime,t.closeTime,null,tkTurnoCob(d,t),tkPrevioCob(d,t));if(!mp||!dni)continue;
   // Si declaró un medio y no hay ningún cobro de ese medio en el horario, pueden faltar datos (avisos sin llegar): no se toca.
   if(a.mercadoPago>0&&!mp.cantidad||a.cuentaDni>0&&!dni.cantidad)continue;
   const declarado=a.mercadoPago+a.cuentaDni,real=mp.total+dni.total,demas=declarado-real;if(demas<=100)continue;
@@ -331,7 +334,7 @@ function autoVentasFueraDelCierre(d,x){if(AUTO_EN_CURSO)return false;
  let s=state,cambio=false;
  for(const t of allTurns(state,d).filter(t=>t.box==='0001')){
   const pt=pagos.filter(p=>p.box===t.box&&p.batch===t.batch&&(dniOk||medioDeTicket(p.method)!=='Cuenta DNI')&&(mpOk||medioDeTicket(p.method)!=='Mercado Pago'));
-  const r=cruzarCobros(mpLista,dniLista,pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos));if(!r)continue;
+  const r=cruzarCobros(mpLista,dniLista,pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos),tkPrevioCob(d,t,pagos));if(!r)continue;
   const casos=r.sinTicket.filter(c=>c.anulado).map(c=>({ticket:c.anulado.ticket,hora:c.anulado.hora,importe:c.anulado.importe,medio:c.medio,como:money(c.importe)+' a las '+c.hora}))
    .concat(r.combinados.filter(c=>c.anulado).map(c=>({ticket:c.ticket,hora:c.horaTicket,importe:c.importeTicket,medio:c.medio,como:'2 cobros: '+c.movimientos.map(m=>money(m.importe)+' a las '+m.hora).join(' + ')})));
   const who=assign(state,t,'close');
@@ -350,7 +353,7 @@ function autoMediosMalCargados(d,x){if(AUTO_EN_CURSO)return false;
  let s=state,cambio=false;
  for(const t of allTurns(state,d).filter(t=>t.box==='0001')){
   const pt=pagos.filter(p=>p.box===t.box&&p.batch===t.batch&&(dniOk||medioDeTicket(p.method)!=='Cuenta DNI')&&(mpOk||medioDeTicket(p.method)!=='Mercado Pago'));
-  const r=cruzarCobros(mpLista,dniLista,pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos));if(!r)continue;
+  const r=cruzarCobros(mpLista,dniLista,pt,t.openTime,t.closeTime,ticketsAnulados(d,t,pagos),tkPrevioCob(d,t,pagos));if(!r)continue;
   const casos=r.sinTicket.filter(c=>c.registrado).map(c=>({ticket:c.registrado.ticket,metodo:c.registrado.medio,medio:c.medio,importe:c.importe,hora:c.hora,como:'a las '+c.hora}))
    .concat(r.combinados.filter(c=>!c.anulado&&c.metodo&&medioDeTicket(c.metodo)!==c.medio).map(c=>({ticket:c.ticket,metodo:c.metodo,medio:c.medio,importe:c.importeTicket,hora:c.horaTicket,como:'en 2 cobros: '+c.movimientos.map(m=>money(m.importe)+' a las '+m.hora).join(' + ')})));
   const who=assign(state,t,'close');
