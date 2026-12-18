@@ -4031,3 +4031,39 @@ test('v290 (ECHU 8.35): la ficha muestra los dos costos cuando entraron dos fact
     assert.deepEqual(errores, []);
   } finally { delete DATOS.producto; await ctx.close(); }
 });
+
+test('v313 (ECHU 8.93): ofertas en Civil: lo que hace el agente, hacer ahora, confirmar las sin stock y pausar', async () => {
+  const antes = DATOS.inicio.avisos, pedidos = [];
+  DATOS.inicio.avisos = (antes || []).concat([{nivel: 'amarillo', ir: 'ofcivil', titulo: 'Ofertas en Civil: 1 alta y 1 baja de ofertas', aprobar: 30, pausa: false, activa: false,
+    detalle: 'El agente las carga solo en Civil y transfiere a las cajas.',
+    lista: [{proveedor: 'ACTIVAR 26417 · AREX BRILLO', codigo: '26417', producto: 'AREX BRILLO LABIAL', acc: 'A', oferta: '30%', estado: 'PENDIENTE', motivo: 'Entró la compra con oferta'},
+      {proveedor: 'SACAR 51760 · AD GARDENIA', codigo: '51760', producto: 'AD GARDENIA MUSK', acc: 'B', oferta: '', estado: 'PENDIENTE', motivo: 'Sin stock', equiv: true, cubre: ['51761']},
+      {proveedor: 'ACTIVAR 9 · X', codigo: '9', producto: 'OTRO', acc: 'A', oferta: '2da al 40%', estado: 'NO_QUEDO'}]}]);
+  DATOS.ofertas_civil_hacer = p => { pedidos.push('hacer:' + (p.bajas || '')); return {}; };
+  DATOS.ofertas_civil_pausa = p => { pedidos.push('pausa:' + (p.pausa || '')); return {}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-desp="ofcivil"]').waitFor();
+    await page.click('[data-desp="ofcivil"]');
+    const t = await page.locator('#inicio').innerText();
+    assert.match(t, /Ofertas en Civil: 1 alta y 1 baja de ofertas/);
+    assert.match(t, /Activar 26417 · AREX BRILLO LABIAL · 30%\s*pendiente/);
+    assert.match(t, /Sacar 51760 · AD GARDENIA MUSK\s*pendiente\s*con toda la CABECERA \(2 productos\)/);
+    assert.match(t, /no quedó/);
+    page.on('dialog', d => d.accept());
+    await page.click('[data-ofchacer=""]');
+    for (let i = 0; i < 30 && !pedidos.length; i++) await new Promise(r => setTimeout(r, 100));
+    await page.locator('[data-desp="ofcivil"]').waitFor();
+    if (!(await page.locator('[data-ofchacer="1"]').isVisible())) await page.click('[data-desp="ofcivil"]');
+    await page.click('[data-ofchacer="1"]');
+    for (let i = 0; i < 30 && pedidos.length < 2; i++) await new Promise(r => setTimeout(r, 100));
+    await page.locator('[data-desp="ofcivil"]').waitFor();
+    if (!(await page.locator('[data-ofcpausa]').isVisible())) await page.click('[data-desp="ofcivil"]');
+    await page.click('[data-ofcpausa]');
+    for (let i = 0; i < 30 && pedidos.length < 3; i++) await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual(pedidos, ['hacer:', 'hacer:1', 'pausa:1']);
+    assert.deepEqual(errores, []);
+  } finally {
+    await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.ofertas_civil_hacer; delete DATOS.ofertas_civil_pausa;
+  }
+});

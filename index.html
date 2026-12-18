@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=312;
+var APP_V=313;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -925,6 +925,14 @@ function iniBoton(a){
     '<button class="btn sec" style="margin-top:8px" data-ffvisto="'+esc(String(a.n||(a.lista||[]).length))+'">Ya lo vi</button>';
   // v290 (ECHU 8.35): facturas de compra para que el Agente Echulito las cargue en Civil.
   if(a.ir==='fciv')return '<button class="btn" data-fciv="1">Ver facturas</button><div data-fcivbox></div>';
+  // v313 (ECHU 8.93): ofertas que el agente activa o saca en Civil (y cómo quedó la última carga).
+  if(a.ir==='ofcivil')return (a.lista||[]).map(function(x){var e=x.estado||'PENDIENTE',ch={VERIFICADA:['v','✓ quedó'],OK:['c','hecha'],YA_ESTABA:['c','ya estaba'],NO_ESTABA:['c','ya no estaba'],ERROR:['r','no se pudo'],NO_QUEDO:['r','no quedó'],DESPUES:['a','en la próxima'],PENDIENTE:['a','pendiente']}[e]||['a',e];
+      return '<div data-lvrow="'+esc(x.acc+x.codigo)+'" class="rowb" style="display:block"><b>'+(x.acc==='A'?'Activar':'Sacar')+' '+esc(x.codigo)+'</b> · '+esc(x.producto)+(x.oferta?' · <b>'+esc(x.oferta)+'</b>':'')+
+      ' <span class="chip '+ch[0]+'">'+esc(ch[1])+'</span>'+(x.equiv?'<br><span class="rk">con toda la CABECERA ('+((x.cubre||[]).length+1)+' productos)</span>':'')+
+      (x.motivo||x.detalle?'<br><span class="rk">'+esc(x.detalle||x.motivo)+'</span>':'')+'</div>'}).join('')+
+    '<div class="btns">'+(a.activa?'':((a.lista||[]).some(function(x){return !x.estado||x.estado==='PENDIENTE'})?'<button class="btn" data-ofchacer="">Hacer ahora</button>':'')+
+      (a.aprobar?'<button class="btn sec" data-ofchacer="1">Sacar las '+a.aprobar+' sin stock</button>':''))+
+    '<button class="btn sec" data-ofcpausa="'+(a.pausa?'':'1')+'">'+(a.pausa?'Que lo haga solo':'Pausar')+'</button></div><div class="note oculto" data-ofcmsg></div>';
   // v280 (ECHU 8.25): compras con oferta que llegaron y no están activadas en Civil.
   if(a.ir==='ofertasactivar')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.codigo)+'" class="rowb" style="display:block"><b>'+esc(x.codigo)+'</b> · '+esc(x.producto)+
     '<br><span class="rk">'+(x.motivo==='OTRO_PCT'?'<b class="neg">En el sistema está con '+String(x.enSistema).replace('.',',')+'%</b>: cambiala a ':'<b class="neg">Activar en el sistema</b>: ')+esc(x.oferta)+(x.llego?' · llegó el '+esc(String(x.llego).split('-').reverse().slice(0,2).join('/')):'')+'</span></div>'}).join('');
@@ -960,7 +968,7 @@ function pintarInicio(){
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='resumenanio'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'?'%':a.ir==='faltafacturas'?'▤':a.ir==='fciv'?'⇲':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='resumenanio'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'||a.ir==='ofcivil'?'%':a.ir==='faltafacturas'?'▤':a.ir==='fciv'?'⇲':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       // v279: toda lista del Inicio queda cerrada (se abre con "Ver los N"); el detalle no repite los nombres.
@@ -1008,6 +1016,14 @@ function pintarInicio(){
   el.querySelectorAll('[data-lvsubir]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){iniSubirLista(inp)}});
   el.querySelectorAll('[data-fffoto]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){ffCargar(inp)}});
   el.querySelectorAll('[data-fciv]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();fcAbrir(b)}});
+  // v313 (ECHU 8.93)
+  el.querySelectorAll('[data-ofchacer],[data-ofcpausa]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();
+    var hacer=b.hasAttribute('data-ofchacer'),msg=b.parentNode.parentNode.querySelector('[data-ofcmsg]');
+    if(hacer&&b.dataset.ofchacer==='1'&&!confirm('¿Sacar de Civil las ofertas de los productos sin stock?'))return;
+    b.disabled=true;var t=b.textContent;b.textContent='Mandando…';
+    (hacer?api('ofertas_civil_hacer',{bajas:b.dataset.ofchacer||''}):api('ofertas_civil_pausa',{pausa:b.dataset.ofcpausa||''})).then(function(){cargarInicio()})
+      .catch(function(e){b.disabled=false;b.textContent=t;if(msg){msg.textContent=e.message;msg.classList.remove('oculto')}});
+  }});
   el.querySelectorAll('[data-lvpedir]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var row=b.closest('[data-lvrow]'),box=row.querySelector('[data-lvwsp]');
     if(!b.dataset.lvtel){box.classList.remove('oculto');var i=box.querySelector('[data-lvtelin]');if(i)i.focus();return}
     lvPedir(row,b.dataset.lvpedir,'',false)}});
@@ -1194,7 +1210,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=312&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=313&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -5021,7 +5037,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=312');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=313');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
