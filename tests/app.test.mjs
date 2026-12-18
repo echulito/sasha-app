@@ -992,6 +992,37 @@ test('v310: el remito lleva el CUIT del proveedor (si figura): viene lo leído, 
   await ctx.close();
 });
 
+test('v311: el remito nuevo trae el punto de venta 0001 (Civil) y solo se carga el número', async () => {
+  DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'R2', periodo: '2026-12', estado: 'ok'})});
+  const {ctx, page, errores, echu} = await abrir();
+  await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="iva"]');
+  await page.locator('#ctiles .card').nth(3).waitFor();
+  await page.waitForTimeout(800);
+  // remito nuevo leído con otro punto de venta (00011): queda 0001 y el número leído
+  await page.evaluate(() => { CT.mes.proveedores = [{nombre: 'FEMA', cuit: '', cuits: []}];
+    CT.form = {nuevo: true, datos: {tipo: 'remito', letra: 'R', lado: 'compra', pv: '00011', numero: '00006607', fecha: '2026-12-18', nombre: 'FEMA', total: 1000}}; cForm(); });
+  assert.equal(await page.inputValue('#cf_pv'), '0001');
+  assert.equal(await page.inputValue('#cf_num'), '00006607');
+  // si se toca el punto de venta a mano, se respeta (y se rellena a 4 cifras)
+  await page.fill('#cf_pv', '2'); await page.focus('#cf_num');
+  assert.equal(await page.inputValue('#cf_pv'), '0002');
+  await page.evaluate(() => { CT.form.datos = cLeerForm(); cForm(); });
+  assert.equal(await page.inputValue('#cf_pv'), '0002');
+  // una factura que pasa a remito también lo trae puesto
+  await page.evaluate(() => { CT.form = {nuevo: true, datos: {tipo: 'factura', letra: 'A', lado: 'compra', pv: '', numero: '', fecha: '2026-12-18'}}; cForm(); });
+  assert.equal(await page.inputValue('#cf_pv'), '');
+  await page.selectOption('#cf_tipo', 'remito');
+  assert.equal(await page.inputValue('#cf_pv'), '0001');
+  await page.fill('#cf_num', '6607'); await page.focus('#cf_pv');
+  assert.equal(await page.inputValue('#cf_num'), '00006607');
+  // un remito ya guardado no se toca
+  await page.evaluate(() => { CT.form = {nuevo: false, datos: {id: 'X', tipo: 'remito', letra: 'R', pv: '00011', numero: '00006607', fecha: '2026-12-18'}}; cForm(); });
+  assert.equal(await page.inputValue('#cf_pv'), '00011');
+  assert.deepEqual(errores, []);
+  delete DATOS.conta_guardar;
+  await ctx.close();
+});
+
 test('Facturas v187: el CUIT y la razón social de la factura se asocian al proveedor de ECHU (nombre de fantasía)', async () => {
   DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'N2', periodo: '2026-11', estado: 'ok'})});
   const {ctx, page, errores, echu} = await abrir();

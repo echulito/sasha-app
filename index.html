@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=310;
+var APP_V=311;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1189,7 +1189,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=310&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=311&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -4967,7 +4967,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=310');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=311');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -5233,6 +5233,8 @@ function cForm(){
     scanPintar();scanEventos();$('cscan_ok').onclick=function(){scanUsar(false)};box.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(F.leyendo&&!F.datos){box.innerHTML='<h2>Nuevo comprobante</h2>'+fotoH+'<div class="note">'+(CT.tipoFoto==='remito'?'Leyendo el remito con Google Drive…':'Leyendo la foto…')+' <b id="cf_seg">0 s</b> (suele tardar entre 5 y 20 segundos)</div>';box.scrollIntoView({behavior:'smooth',block:'start'});return}
   var d=F.datos,t=d.tipo||'factura',n=d.neto||{},iv=d.iva||{},nc=d.nc||{};
+  // v311 (Eze, 18/12): en Civil el remito va siempre con punto de venta 0001: el remito nuevo lo trae puesto y solo se carga el número.
+  if(t==='remito'&&F.nuevo&&!F.pvRemito){F.pvRemito=true;d.pv='0001'}
   var inp=function(id,lab,val,extra){return '<div><label>'+lab+'</label><input id="'+id+'" value="'+esc(val==null?'':val)+'"'+(extra||' inputmode="decimal"')+'></div>'};
   var sel=function(id,lab,ops,val){return '<div><label>'+lab+'</label><select id="'+id+'">'+ops.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===val?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'};
   var h='<h2>'+(F.nuevo?'Nuevo comprobante':'Comprobante')+'</h2>'+fotoH+
@@ -5363,7 +5365,7 @@ function cVerConfig(){
 var SU={per:'',D:null,emp:'',nov:{},vista:'lista'};
 // v206: en la factura cargada a mano, el punto de venta se completa a 5 cifras (54 → 00054) y el número a 8 (1234 → 00001234).
 document.addEventListener('focusout',function(e){var t=e.target;if(!t||(t.id!=='cf_pv'&&t.id!=='cf_num'))return;
-  var v=String(t.value||'').replace(/\D/g,'');if(!v)return;var n=t.id==='cf_pv'?5:8;if(v.length<n)v=('00000000'+v).slice(-n);t.value=v;});
+  var v=String(t.value||'').replace(/\D/g,'');if(!v)return;var n=t.id==='cf_pv'?(($('cf_tipo')||{}).value==='remito'?4:5):8;if(v.length<n)v=('00000000'+v).slice(-n);t.value=v;});
 function contaSub(s){
   document.querySelectorAll('#csub button').forEach(function(b){b.classList.toggle('on',b.dataset.s===s)});
   $('c-iva').classList.toggle('oculto',s!=='iva');$('c-sue').classList.toggle('oculto',s!=='sue');$('c-gas').classList.toggle('oculto',s!=='gas');$('c-cdor').classList.toggle('oculto',s!=='cdor');$('c-fac').classList.toggle('oculto',s!=='fac');
