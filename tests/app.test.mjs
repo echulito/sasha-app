@@ -4157,8 +4157,12 @@ test('v319 (ECHU 9.00): capital desglosado en activos y descontinuados (cerrado 
     assert.ok(await page.locator('#capdesc').evaluate(e => e.classList.contains('oculto')), 'arranca cerrado');
     await page.click('[data-capt="capdesc"]');
     const t = await page.locator('#capdesc').innerText();
-    assert.match(t, /Activos\s*\$ 90\.000\.000\s*\$ 54\.000\.000\s*US\$ 62\.069\s*2\.400/);
-    assert.match(t, /Descontinuados\s*\$ 10\.000\.000\s*\$ 6\.000\.000\s*US\$ 6\.897\s*200/);
+    assert.match(t, /Activos · 2\.400 productos\s*\$ 90\.000\.000\s*US\$ 62\.069\s*\$ 54\.000\.000 a costo\s*US\$ 37\.241/);
+    assert.match(t, /Descontinuados · 200 productos\s*\$ 10\.000\.000\s*US\$ 6\.897\s*\$ 6\.000\.000 a costo\s*US\$ 4\.138/);
+    // v321: en un celular angosto ningún importe se parte en dos renglones
+    await page.setViewportSize({width: 360, height: 800});
+    const alturas = await page.evaluate(() => Array.from(document.querySelectorAll('#capdesc .capl')).map(e => Math.round(e.getBoundingClientRect().height)));
+    assert.ok(alturas.every(h => h <= 30), 'un renglón cada línea: ' + alturas);
     assert.match(await page.locator('[data-capt="capdesc"]').innerText(), /Activos y descontinuados\s*▴/);
     await page.click('[data-capt="capmeses"]');   // el otro desplegable sigue andando y no cierra este
     assert.ok(!(await page.locator('#capdesc').evaluate(e => e.classList.contains('oculto'))));

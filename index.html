@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=320;
+var APP_V=321;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -88,6 +88,7 @@ label{font-size:12px;color:var(--gris);font-weight:600;display:block;margin:10px
 .btn{background:var(--azul2);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-weight:600;cursor:pointer;font-size:14px}
 .btn.sec{background:var(--celeste);color:var(--azul2)}
 .desp{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px dashed #dadce0;color:var(--azul2);font-size:14px;font-weight:700;cursor:pointer;user-select:none}.desp+div:not(.oculto){padding-bottom:6px}
+.capg{padding:6px 0 8px}.capg+.capg{border-top:1px solid var(--linea)}.capl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .btns .btn{flex:1;min-width:120px;font-size:12px;padding:9px 8px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -2197,9 +2198,10 @@ function capHtml(c){
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px"><b style="font-size:17px">'+pesos(c.costo)+'</b><span class="rk">'+usd(c.costoUsd)+'</span></div>'+
     '<div class="rk">a costo</div>'+
     '<div class="note">'+(c.productos||0).toLocaleString('es-AR')+' productos con stock · '+Math.round(c.unidades||0).toLocaleString('es-AR')+' unidades'+(c.dolar?' · dólar oficial '+pesos(c.dolar):'')+'.'+(c.sinPrecio?' '+c.sinPrecio+' con stock y sin precio no cuentan.':'')+'</div>';
-  if(c.activos&&c.descontinuados){var ad=!!INI_ABIERTOS.capdesc,fila=function(n,g){return '<tr><td>'+n+'</td><td>'+pesos(g.venta)+'</td><td>'+pesos(g.costo)+'</td><td>'+usd(g.ventaUsd)+'</td><td>'+(g.productos||0).toLocaleString('es-AR')+'</td></tr>'};   // v319 (ECHU 9.00)
-    h+='<div class="desp" role="button" data-capt="capdesc"><span>Activos y descontinuados</span><span>'+(ad?'▴':'▾')+'</span></div><div class="'+(ad?'':'oculto')+'" id="capdesc"><table class="tbl"><tr><th></th><th>A venta</th><th>A costo</th><th>US$</th><th>Prod.</th></tr>'+
-      fila('Activos',c.activos)+fila('Descontinuados',c.descontinuados)+'</table></div>'}
+  if(c.activos&&c.descontinuados){var ad=!!INI_ABIERTOS.capdesc,fila=function(n,g){return '<div class="capg"><div class="rk">'+n+' · '+(g.productos||0).toLocaleString('es-AR')+' productos</div>'+   // v321: como el capital de arriba (en el celu la tabla partía los importes)
+      '<div class="capl"><b style="font-size:17px">'+pesos(g.venta)+'</b><b class="rk">'+usd(g.ventaUsd)+'</b></div>'+
+      '<div class="capl"><span><b>'+pesos(g.costo)+'</b> <span class="rk">a costo</span></span><b class="rk">'+usd(g.costoUsd)+'</b></div></div>'};   // v319 (ECHU 9.00)
+    h+='<div class="desp" role="button" data-capt="capdesc"><span>Activos y descontinuados</span><span>'+(ad?'▴':'▾')+'</span></div><div class="'+(ad?'':'oculto')+'" id="capdesc">'+fila('Activos',c.activos)+fila('Descontinuados',c.descontinuados)+'</div>'}
   if((c.meses||[]).length){var ab=!!INI_ABIERTOS.capmeses;
     h+='<div class="desp" role="button" data-capt="capmeses"><span>Cierre de cada mes</span><span>'+(ab?'▴':'▾')+'</span></div><div class="'+(ab?'':'oculto')+'" id="capmeses"><table class="tbl"><tr><th>Mes</th><th>A venta</th><th>A costo</th><th>US$</th></tr>'+
       c.meses.map(function(m){return '<tr><td>'+esc(MN_CORTO[Number(m.mes.slice(5,7))-1]+' '+m.mes.slice(2,4))+'</td><td>'+pesos(m.venta)+'</td><td>'+pesos(m.costo)+'</td><td>'+usd(m.ventaUsd)+'</td></tr>'}).join('')+'</table></div>'}
