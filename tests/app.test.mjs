@@ -992,6 +992,132 @@ test('v310: el remito lleva el CUIT del proveedor (si figura): viene lo leído, 
   await ctx.close();
 });
 
+test('v312: factura o remito de varias hojas: se escanean de a una y se leen juntas', async () => {
+  let leida = null;
+  DATOS.conta_leer = p => { leida = p; return {ok: true, tipo: 'factura', letra: 'A', pv: '0004', numero: '00463571', fecha: '2026-12-17', nombre: 'EMYFA', total: 1000}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="iva"]');
+    await page.locator('#ctiles .card').nth(3).waitFor();
+    // la hoja 1 en el escáner: "+ Escanear y agregar otra hoja" la guarda y pide la siguiente
+    await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 100; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 200, 100);
+      CT.hojas = []; CT.scan = {src: c, quad: [[0, 0], [200, 0], [200, 100], [0, 100]]}; CT.form = {nuevo: true, escaneando: true}; cForm(); });
+    assert.match(await page.locator('#cform').innerText(), /¿La factura o el remito tiene más de una hoja\?/);
+    await page.click('#cscan_otra');
+    await page.locator('#cform', {hasText: 'Hoja 1 lista ✓'}).waitFor();
+    let t = await page.locator('#cform').innerText();
+    assert.match(t, /Sacale la foto a la hoja 2/); assert.match(t, /Foto de la hoja 2/); assert.match(t, /Listo, leer 1 hoja/);
+    assert.equal(leida, null, 'todavía no se leyó');
+    // la hoja 2 (de otra foto): el escáner dice cuántas van y al escanearla se leen las dos juntas
+    await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 100; const x = c.getContext('2d'); x.fillStyle = '#eee'; x.fillRect(0, 0, 200, 100);
+      CT.scan = {src: c, quad: [[0, 0], [200, 0], [200, 100], [0, 100]]}; CT.form = {nuevo: true, escaneando: true}; cForm(); });
+    t = await page.locator('#cform').innerText();
+    assert.match(t, /Escanear la hoja 2/i); assert.match(t, /Escanear y leer \(2 hojas\)/);
+    await page.click('#cscan_ok');
+    for (let i = 0; i < 50 && !leida; i++) await new Promise(r => setTimeout(r, 100));
+    assert.ok(leida && /^data:image\/jpeg/.test(leida.imagen));
+    const alto = await page.evaluate(u => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.src = u; }), leida.imagen);
+    assert.equal(alto[0], 200); assert.equal(alto[1], 100 + 100 + 14, 'una hoja abajo de la otra');
+    await page.locator('#cf_num').waitFor();
+    assert.equal(await page.inputValue('#cf_num'), '00463571');
+    // una foto nueva (no agregando hoja) empieza de cero
+    await page.evaluate(() => { CT.hojas = ['x']; CT.agregandoHoja = false; cPreguntar('cadj'); });
+    assert.deepEqual(await page.evaluate(() => CT.hojas), []);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.conta_leer; await ctx.close(); }
+});
+
+test('v312 (ECHU 8.89): ficha: costo de cada compra, los tres márgenes y la evaluación con el costo real (no con la lista)', async () => {
+  DATOS.producto = {codigo: '20619', producto: 'ELITE PAÑUELOS PAQ 6 X 10', proveedor: 'X', codigoProveedor: '1', precio: 2000, costo: 1300, costoSistema: 1000, costoLista: 1300, margen: 0.5, stock: 11,
+    ventaDiaria: 0.6, ventaMensual: 15.8, evaluacion: {nivel: 'ok', texto: 'BIEN'}, mejorCosto: 0, bultos: [], ventas: {meses: [], ultimas: []}, porVenta: 0.08, minimo: 0.38,
+    costoReal: {costo: 1000, dia: '2026-12-14', u: 10, tipo: 'compra'},
+    ficha: {compras: [{fecha: '17/12/26', dia: '2026-12-17', cantidad: 12, costo: 1210.5, costoDe: 'factura', prov: 'EMYFA', primera: 1, agotar: null, vendidas: 3, dias: 1, hayOtra: false},
+      {fecha: '02/12/26', cantidad: 6, costo: 1000, costoDe: 'sistema', primera: 2, agotar: 12, vendidas: 6, dias: 15, hayOtra: true}, {fecha: '10/11/26', cantidad: 3, primera: null, agotar: 20, vendidas: 3, dias: 20, hayOtra: true}]}};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => verProducto('20619'));
+    await page.locator('#bsim').waitFor();
+    const t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
+    assert.match(t, /Margen bruto\s*50,0%\s*Contribución marginal \(sin 8,0% de comisiones por venta\)\s*42,0%\s*Margen neto \(sin comisiones ni gastos fijos\)\s*12,0%/);
+    assert.match(t, /Es para reponer\. El margen y la evaluación van con el costo real\./);
+    assert.doesNotMatch(t, /BAJO|La evaluación de abajo usa este costo/);
+    const tabla = page.locator('table', {hasText: '1ª venta'});
+    assert.deepEqual(await tabla.locator('tr').nth(0).locator('th').allTextContents(), ['Compra', 'U.', 'Costo', '1ª venta', 'Se agotó']);
+    assert.match(await tabla.locator('tr').nth(1).innerText(), /17\/12\/26\s*12\s*\$ 1\.210,50\s*factura EMYFA/);
+    assert.match(await tabla.locator('tr').nth(2).innerText(), /02\/12\/26\s*6\s*\$ 1\.000,00/);
+    assert.match(await tabla.locator('tr').nth(3).innerText(), /10\/11\/26\s*3\s*-/);
+    assert.match(await page.locator('#detalle').innerText(), /El margen se calcula con el costo real\./);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.producto; await ctx.close(); }
+});
+
+test('v312 (ECHU 8.89): proveedores que vamos a buscar: gasto de ir y días de armado; se ve en el pedido', async () => {
+  const antes = DATOS.inicio.avisos, guardados = [];
+  DATOS.inicio.avisos = [{nivel: 'azul', ir: 'provdatos', titulo: '1 proveedor sin datos', detalle: 'Actualizar datos de proveedores.'}].concat(antes || []);
+  DATOS.prov_datos = () => ({faltan: 1, lista: [{nombre: 'JESELS', faltan: ['si envían o lo vamos a buscar'], vende: 'SURTIDO', minimo: 0, sinMinimo: true, calendario: '', tiempo: '', pago: 'Contado', mail: '', telefono: '', whatsapp: '', envio: 0}]});
+  DATOS.prov_datos_guardar = p => { guardados.push(JSON.parse(p.datos)); return {lista: [], faltan: 0}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-provdatos]').waitFor();
+    await page.click('[data-provdatos]');
+    await page.locator('#pdok').waitFor();
+    assert.match(await page.locator('[data-provbox]').innerText(), /¿Lo envían o lo vamos a buscar\?/);
+    assert.ok(await page.locator('#pdret').evaluate(e => e.classList.contains('oculto')));
+    await page.check('input[name="pde"][value="RETIRAMOS"]');
+    assert.ok(!(await page.locator('#pdret').evaluate(e => e.classList.contains('oculto'))));
+    await page.fill('#pdretiro', '8000'); await page.fill('#pdarmado', '2');
+    await page.click('#pdok');
+    for (let i = 0; i < 50 && !guardados.length; i++) await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual([guardados[0].proveedor, guardados[0].entrega, guardados[0].retiro, guardados[0].armado], ['JESELS', 'RETIRAMOS', '8000', '2']);
+    // en el pedido: lo vamos a buscar, el gasto y el total con el viaje
+    const txt = await page.evaluate(() => { PROVDAT = {JESELS: {retiramos: true, retiro: 8000, armado: 2, llega: 'lo vamos a buscar: está armado en 2 días', minimo: 0}};
+      const d = document.createElement('div'); d.setAttribute('data-psub', 'JESELS'); document.body.appendChild(d);
+      ['ptot', 'pguardado'].forEach(id => { if (!$(id)) { const e = document.createElement('div'); e.id = id; document.body.appendChild(e); } });
+      const viejo = PED; PED = {items: [{proveedor: 'JESELS', cant: 2, costo: 10000}], pres: 0}; pintarTotalesPedido(); PED = viejo; return d.textContent; });
+    assert.match(txt, /lo vamos a buscar: está armado en 2 días · ir a buscarlo \$ 8\.000 → total \$ 28\.000/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.prov_datos; delete DATOS.prov_datos_guardar; }
+});
+
+test('v312 (ECHU 8.89): resumen del año en Inicio (enero) y en Resumen, con PDF', async () => {
+  const antesI = DATOS.inicio.resumenAnio, pedidos = [];
+  const R = {anio: '2026', general: {fact: 300000000, margen: 0.467, contribucion: 0.387, margenNeto: 0.05, margenMinimo: 0.42, ganancia: 15000000, unidades: 50000, tickets: 30000,
+    alcanzaron: 9, mesesConDato: 12, vendidos: 200, sinQuiebre: 10, mejorMes: 'diciembre', peorMes: 'febrero'},
+    meses: [{nombre: 'enero', fact: 20000000, margen: 0.45, margenNeto: 0.03, ganancia: 600000, alcanzo: true}, {nombre: 'febrero', fact: 18000000, margen: 0.4, margenNeto: -0.02, ganancia: -360000, alcanzo: false}],
+    mejorar: ['3 de 12 meses no llegaron al margen para no perder plata: febrero, marzo, junio.', '190 de 200 productos se quedaron sin stock alguna vez.']};
+  DATOS.inicio.resumenAnio = R;
+  DATOS.resumen_anio = p => { pedidos.push(['ver', p.anio]); return R; };
+  DATOS.resumen_anio_pdf = p => { pedidos.push(['pdf', p.anio]); return {base64: 'JVBERi0xLjQK', nombre: 'Resumen del año 2026.pdf'}; };
+  DATOS.resumen_anio_visto = p => { pedidos.push(['visto', p.anio]); return {ok: 1}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('[data-raniopdf]').waitFor();
+    const t = await page.locator('#inicio').innerText();
+    assert.match(t, /Resumen del año 2026/);
+    assert.match(t, /Facturaste \$ 300\.000\.000 · margen bruto 46,7% · ganaste \$ 15\.000\.000 · 9 de 12 meses alcanzaron · 10\/200 productos nunca se quedaron sin stock/);
+    await page.click('[data-raniopdf]');
+    await page.locator('#pdfbarra', {hasText: 'Resumen del año 2026.pdf'}).waitFor();
+    await page.click('#pdfcerrar');
+    await page.click('[data-raniovisto]');
+    for (let i = 0; i < 20 && !pedidos.some(p => p[0] === 'visto'); i++) await new Promise(r => setTimeout(r, 100));
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#racard').waitFor();
+    await page.evaluate(() => { $('raanio').value = '2026'; });
+    await page.click('#raver');
+    await page.locator('#rares', {hasText: 'Mes por mes'}).waitFor();
+    const r = await page.locator('#rares').innerText();
+    assert.match(r, /Ganancia del año \$ 15\.000\.000 · 9 de 12 meses alcanzaron el margen/);
+    assert.match(r, /Contribución marginal \(bruto − comisiones\)\s*38,7%/); assert.match(r, /Nunca se quedaron sin stock\s*10\/200 productos/);
+    assert.match(r, /Para mejorar\s*• 3 de 12 meses no llegaron/);
+    assert.match(r, /febrero\s*\$ 18\.000\.000\s*40,0%\s*-2,0%/);
+    assert.deepEqual(pedidos.map(p => p.join(':')), ['pdf:2026', 'visto:2026', 'ver:2026']);
+    assert.deepEqual(errores, []);
+  } finally {
+    await ctx.close(); if (antesI === undefined) delete DATOS.inicio.resumenAnio; else DATOS.inicio.resumenAnio = antesI;
+    delete DATOS.resumen_anio; delete DATOS.resumen_anio_pdf; delete DATOS.resumen_anio_visto;
+  }
+});
+
 test('v311: el remito nuevo trae el punto de venta 0001 (Civil) y solo se carga el número', async () => {
   DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'R2', periodo: '2026-12', estado: 'ok'})});
   const {ctx, page, errores, echu} = await abrir();
@@ -2088,7 +2214,7 @@ test('Ficha v232 (ECHU 7.38): con oferta activa, la ganancia y el margen salen d
   const t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
   assert.match(t, /Con la oferta · 30% de descuento\s*\$ 3\.149/);
   assert.match(t, /Ganancia por unidad \(precio con la oferta − costo\)\s*-\$ 668|Ganancia por unidad \(precio con la oferta − costo\)\s*\$ -668/);
-  assert.match(t, /Margen \(con la oferta\)\s*-21,2%/);
+  assert.match(t, /Margen bruto \(con la oferta\)\s*-21,2%/);   // v312
   assert.match(t, /Margen sin la oferta\s*15,1%/);
   assert.doesNotMatch(t, /Margen real/);
   assert.match(t, /MAL: con las comisiones, cada venta pierde plata/);
@@ -2105,7 +2231,7 @@ test('Ficha v232: sin oferta, el margen de siempre (precio de venta)', async () 
   await page.locator('#bsim').waitFor();
   const t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
   assert.match(t, /Ganancia por unidad \(precio − costo\)\s*\$ 682/);
-  assert.match(t, /Margen\s*15,1%/);
+  assert.match(t, /Margen bruto\s*15,1%/);   // v312: bruto
   assert.doesNotMatch(t, /con la oferta|sin la oferta/);
   assert.deepEqual(errores, []);
   delete DATOS.producto;
@@ -2120,7 +2246,7 @@ test('Ficha v304 (ECHU 8.63): costo real (última compra) entre el costo del sis
   await page.evaluate(() => verProducto('20619'));
   await page.locator('#bsim').waitFor();
   let t = await page.locator('.card', {hasText: 'Precio y margen'}).innerText();
-  assert.match(t, /Costo \(en el sistema\)\s*\$ 1\.342,98\s*Costo real \(última compra, 14\/12 · 10 u\.\)\s*\$ 1\.250,00\s*Ganancia por unidad \(precio − costo real\)\s*\$ 950\s*Margen\s*43,2%/);
+  assert.match(t, /Costo \(en el sistema\)\s*\$ 1\.342,98\s*Costo real \(última compra, 14\/12 · 10 u\.\)\s*\$ 1\.250,00\s*Ganancia por unidad \(precio − costo real\)\s*\$ 950\s*Margen bruto\s*43,2%/);
   assert.doesNotMatch(t, /La evaluación de abajo usa este costo/);
   await ctx.close();
   // el mismo costo que el sistema: se repite el número

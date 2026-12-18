@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=311;
+var APP_V=312;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -200,6 +200,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
 .ph2{display:flex;gap:8px}.ph2 .btn{flex:1;text-align:center}
 .lfoto{min-height:90px;border-radius:10px;background:repeating-linear-gradient(45deg,#eef0f3,#eef0f3 10px,#e3e6ea 10px,#e3e6ea 20px);display:flex;align-items:center;justify-content:center;color:#80868b;font-size:12px;margin:8px 0;overflow:hidden}
 .lfoto img{width:100%;max-height:320px;object-fit:contain;display:block;background:#fff}
+.hojasmin{display:flex;gap:6px;overflow-x:auto;margin:6px 0}.hojasmin img{height:90px;border:1px solid #dadce0;border-radius:6px;background:#fff}
 .lsum{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center}.lsum b{font-size:18px;display:block}
 .lnk{background:none;border:0;color:var(--azul2);font:inherit;font-weight:700;padding:0;cursor:pointer;text-decoration:underline}
 .lpdfs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.lpdfs .btn{font-size:12px;padding:9px 6px}
@@ -903,6 +904,7 @@ function iniBoton(a){
   // v249 (ECHU 7.59, punto 22): una oferta que terminó: el PDF con el resultado.
   if(a.ir==='segpdf')return '<button class="btn" data-segpdf="'+esc(a.id||'')+'">Bajar PDF del resultado</button><button class="btn sec" data-segvisto="'+esc(a.id||'')+'">Ya lo vi</button><div class="note oculto" data-segmsg></div>';
   // v249 (punto 19): el resumen del mes pasado.
+  if(a.ir==='resumenanio')return '<button class="btn" data-raniopdf="'+esc(a.anio||'')+'">Bajar PDF del año</button><button class="btn sec" data-raniovisto="'+esc(a.anio||'')+'">Ya lo vi</button><div class="note oculto" data-raniomsg></div>';
   if(a.ir==='resumenmes')return '<button class="btn" data-respdf="'+esc(a.mes||'')+'">Bajar PDF del resumen</button><button class="btn sec" data-resvisto="'+esc(a.mes||'')+'">Ya lo vi</button><div class="note oculto" data-resmsg></div>';
   if(a.ir==='provdatos')return '<button class="btn" data-provdatos="1">Actualizar datos de proveedores</button><div data-provbox></div>';
   // v269 (ECHU 8.13, punto 9): los precios que cambiaron en el reporte de productos (también los hechos a mano).
@@ -954,10 +956,11 @@ function pintarInicio(){
   else{
     var av=(INI.avisos||[]).slice();
     var rm=INI.resumenMes;if(rm&&rm.filas)av.unshift(iniAvisoResumen(rm));
+    var ra=INI.resumenAnio;if(ra&&ra.general)av.unshift(iniAvisoAnio(ra));   // v312 (ECHU 8.89)
     h+='<div class="itit">Para resolver · '+av.length+'</div>';
     if(!av.length)h+='<div class="card"><b class="pos">✓ Todo al día.</b> <span class="note">No hay diferencias de caja, vencimientos ni tareas pendientes.</span></div>';
     av.forEach(function(a){
-      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'?'%':a.ir==='faltafacturas'?'▤':a.ir==='fciv'?'⇲':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
+      var ic=a.ir==='listas'?'↻':a.ir==='transf'?'⇄':a.ir==='sincomp'?'⌕':a.ir==='provdatos'?'☏':a.ir==='resumenmes'||a.ir==='resumenanio'||a.ir==='cajresumen'?'≡':a.ir==='segpdf'?'%':a.ir==='repcambios'?'$':a.ir==='listasviejas'?'↥':a.ir==='listaspedidas'?'✆':a.ir==='ofertasactivar'?'%':a.ir==='faltafacturas'?'▤':a.ir==='fciv'?'⇲':({rojo:'!',amarillo:a.ir==='pagos'?'◷':'▦',azul:'✓'}[a.nivel]||'·');
       // v176: los productos para contar: el PDF para las cajeras sale directo de acá.
       var contar=/para contar/i.test(a.titulo||'')?' <button class="btn" data-contar="1">PDF para las cajeras</button>':'';
       // v279: toda lista del Inicio queda cerrada (se abre con "Ver los N"); el detalle no repite los nombres.
@@ -990,6 +993,8 @@ function pintarInicio(){
   el.querySelectorAll('[data-provdatos]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();pdAbrir(b)}});
   el.querySelectorAll('[data-segpdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'seg_pdf',{id:b.dataset.segpdf},'[data-segmsg]')}});
   el.querySelectorAll('[data-respdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'resumen_mes_pdf',{mes:b.dataset.respdf},'[data-resmsg]')}});
+  el.querySelectorAll('[data-raniopdf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfApi(b,'resumen_anio_pdf',{anio:b.dataset.raniopdf},'[data-raniomsg]')}});
+  el.querySelectorAll('[data-raniovisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('resumen_anio_visto',{anio:b.dataset.raniovisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-segvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('seg_visto',{id:b.dataset.segvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-resvisto]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;api('resumen_mes_visto',{mes:b.dataset.resvisto}).then(function(){cargarInicio()}).catch(function(){b.disabled=false})}});
   el.querySelectorAll('[data-contar]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();iniPdfContar(b)}});
@@ -1189,7 +1194,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=311&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=312&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -1334,6 +1339,12 @@ function pdPintar(box){
   var x=PD.lista[PD.i],cal=(x.calendario||'').split(/[;\n]+/).map(function(t){return t.split('>')}).filter(function(p){return p.length===2});
   var pagos=['Contado','Transferencia','Cheque','Tarjeta'],ya=(x.pago||'').toUpperCase();
   box.innerHTML='<div class="card" style="margin-top:8px"><div class="chico">'+(PD.i+1)+' de '+PD.lista.length+' · falta: '+esc(x.faltan.join(', '))+'</div><b>'+esc(x.nombre)+'</b>'+
+    // v312 (ECHU 8.89): si envían o lo vamos a buscar (con el gasto de ir y cuánto tardan en armarlo).
+    '<div class="lbl" style="margin-top:8px">¿Lo envían o lo vamos a buscar?</div>'+
+    '<label><input type="radio" name="pde" value="ENVÍA"'+(x.entrega==='ENVÍA'?' checked':'')+'> Lo envían</label> &nbsp; <label><input type="radio" name="pde" value="RETIRAMOS"'+(x.entrega==='RETIRAMOS'?' checked':'')+'> Lo vamos a buscar</label>'+
+    '<div id="pdret" class="'+(x.entrega==='RETIRAMOS'?'':'oculto')+'"><div style="display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap">Gasto de ir a buscarlo <input id="pdretiro" type="number" inputmode="numeric" placeholder="$ por viaje" value="'+(x.retiro||'')+'" style="max-width:130px"></div>'+
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:4px">Lo tienen armado en <input id="pdarmado" type="number" inputmode="numeric" placeholder="días" value="'+(x.armado||'')+'" style="max-width:70px"> días</div>'+
+      '<div class="note">El gasto de ir a buscarlo va a gastos generales y se suma al total del pedido.</div></div>'+
     '<div class="lbl" style="margin-top:8px">¿Vende por bulto cerrado o surtido?</div>'+
     '<label><input type="radio" name="pdv" value="BULTO"'+(x.vende==='BULTO'?' checked':'')+'> Bulto cerrado</label> &nbsp; <label><input type="radio" name="pdv" value="SURTIDO"'+(x.vende==='SURTIDO'?' checked':'')+'> Surtido (de a una)</label>'+
     '<div class="lbl" style="margin-top:8px">Pedido mínimo</div><div style="display:flex;gap:8px;align-items:center"><input id="pdmin" type="number" inputmode="numeric" placeholder="$" value="'+(x.minimo||'')+'" style="max-width:140px"><label><input type="checkbox" id="pdsin"'+(x.sinMinimo?' checked':'')+'> Sin pedido mínimo</label></div>'+
@@ -1344,6 +1355,7 @@ function pdPintar(box){
     '<div class="lbl" style="margin-top:8px">Costo de envío por pedido</div><input id="pdenv" type="number" inputmode="numeric" placeholder="$ (vacío si no cobra)" value="'+(x.envio||'')+'" style="max-width:180px"><div class="note">Va a gastos generales: no se suma al costo de los productos.</div>'+
     '<div class="btns"><button class="btn" id="pdok">Guardar y seguir</button><button class="btn sec" id="pdsalta">Saltear</button></div><div class="note oculto" id="pdmsg"></div></div>';
   $('pdmas').onclick=function(ev){ev.preventDefault();$('pdcals').insertAdjacentHTML('beforeend',pdFilaCal('',''))};
+  box.querySelectorAll('input[name="pde"]').forEach(function(r){r.onchange=function(){$('pdret').classList.toggle('oculto',r.value!=='RETIRAMOS'||!r.checked)}});
   $('pdsalta').onclick=function(){PD.i++;pdPintar(box)};
   $('pdok').onclick=function(){
     var v=box.querySelector('input[name="pdv"]:checked'),cals=[];
@@ -1351,6 +1363,7 @@ function pdPintar(box){
     var pg=[];box.querySelectorAll('[data-pdpago]').forEach(function(c){if(c.checked)pg.push(c.dataset.pdpago)});
     var d={proveedor:x.nombre,vende:v?v.value:'',sinMinimo:$('pdsin').checked,minimo:$('pdmin').value,calendario:cals.join('; '),tiempo:$('pdtiempo').value.trim(),
       pago:pg.join(', '),mail:$('pdmail').value.trim(),telefono:$('pdtel').value.trim(),whatsapp:$('pdwsp').value.trim(),envio:$('pdenv').value};
+    var en=box.querySelector('input[name="pde"]:checked');if(en){d.entrega=en.value;if(en.value==='RETIRAMOS'){d.retiro=$('pdretiro').value;d.armado=$('pdarmado').value}}
     var b=$('pdok');b.disabled=true;b.textContent='Guardando…';
     api('prov_datos_guardar',{datos:JSON.stringify(d)}).then(function(){PD.i++;pdPintar(box)})
       .catch(function(e){b.disabled=false;b.textContent='Guardar y seguir';var m=$('pdmsg');m.classList.remove('oculto');m.className='note neg';m.textContent=e.message});
@@ -1395,6 +1408,13 @@ function iniAvisoResumen(r){
   return {nivel:r.alcanzo===false?'rojo':'azul',ir:'resumenmes',mes:r.clave,titulo:'Resumen de '+r.mes,
     detalle:'Facturaste '+(fa.valor!=null?pesos(fa.valor):'-')+v(fa)+' · margen '+(ma.valor!=null?pct(ma.valor):'-')+(r.alcanzo===false?' (no alcanzó)':r.alcanzo?' (alcanzó)':'')+
       ' · '+(ga.valor!=null?(ga.valor>=0?'ganaste ':'perdiste ')+pesos(Math.abs(ga.valor)):'')+'. El detalle, comparado con '+r.anterior+', en el PDF.'};
+}
+// v312 (ECHU 8.89): al empezar el año, el resumen del año que terminó (corto; el detalle y qué mejorar, en el PDF).
+function iniAvisoAnio(r){
+  var g=r.general||{};
+  return {nivel:g.ganancia!=null&&g.ganancia<0?'rojo':'azul',ir:'resumenanio',anio:r.anio,titulo:'Resumen del año '+r.anio,
+    detalle:'Facturaste '+pesos(g.fact)+' · margen bruto '+pct(g.margen)+(g.ganancia!=null?' · '+(g.ganancia>=0?'ganaste ':'perdiste ')+pesos(Math.abs(g.ganancia)):'')+
+      (g.mesesConDato?' · '+g.alcanzaron+' de '+g.mesesConDato+' meses alcanzaron':'')+(g.vendidos?' · '+g.sinQuiebre+'/'+g.vendidos+' productos nunca se quedaron sin stock':'')+'. Mes por mes y qué mejorar, en el PDF.'};
 }
 // v249 (punto 7): cualquier PDF que arma ECHU queda con la barra de Abrir / imprimir, Compartir (WhatsApp) y Guardar.
 function iniPdfApi(b,accion,params,sel){
@@ -2254,7 +2274,28 @@ function rmCard(){
   $('rmver').onclick=function(){var b=this;b.disabled=true;$('rmres').innerHTML='<div class="note">Armando el resumen…</div>';
     api('resumen_mes',{mes:$('rmmes').value}).then(function(r){b.disabled=false;$('rmres').innerHTML=rmHtml(r)}).catch(function(e){b.disabled=false;$('rmres').innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})};
   $('rmpdf').onclick=function(){iniPdfApi(this,'resumen_mes_pdf',{mes:$('rmmes').value},'[data-rmmsg]')};
+  // v312 (ECHU 8.89): el resumen del año (el que está en curso hasta hoy, o los anteriores).
+  var anios='';for(var a=hoy.getFullYear();a>=hoy.getFullYear()-2;a--)anios+='<option value="'+a+'"'+(hoy.getMonth()===0&&a===hoy.getFullYear()-1?' selected':'')+'>'+a+(a===hoy.getFullYear()?' (hasta hoy)':'')+'</option>';
+  $('resumen').insertAdjacentHTML('beforeend','<div class="card solo-completo" id="racard" style="margin-top:12px"><h2>Resumen del año</h2>'+
+    '<div class="note" style="margin-top:0">Cada mes, los tres márgenes, cuántos productos se vendieron y cuántos nunca se quedaron sin stock, y qué mejorar.</div>'+
+    '<select id="raanio">'+anios+'</select><div class="btns"><button class="btn" id="raver">Ver</button><button class="btn sec" id="rapdf">Bajar PDF</button></div><div class="note oculto" data-ramsg></div><div id="rares"></div></div>');
+  $('raver').onclick=function(){var b=this;b.disabled=true;$('rares').innerHTML='<div class="note">Armando el resumen del año…</div>';
+    api('resumen_anio',{anio:$('raanio').value}).then(function(r){b.disabled=false;$('rares').innerHTML=raHtml(r)}).catch(function(e){b.disabled=false;$('rares').innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})};
+  $('rapdf').onclick=function(){iniPdfApi(this,'resumen_anio_pdf',{anio:$('raanio').value},'[data-ramsg]')};
 }
+function raHtml(r){
+  var g=r.general||{},fila=function(t,v,c){return '<div class="row"><span>'+t+'</span><span'+(c?' class="'+c+'"':'')+'>'+v+'</span></div>'};
+  var h='<div style="margin-top:8px"><b>'+esc(r.anio)+'</b></div>';
+  if(g.mesesConDato)h+='<div class="eval '+(g.ganancia!=null&&g.ganancia<0?'mal':'bien')+'">'+(g.ganancia!=null?(g.ganancia>=0?'Ganancia del año ':'Pérdida del año ')+pesos(Math.abs(g.ganancia))+' · ':'')+g.alcanzaron+' de '+g.mesesConDato+' meses alcanzaron el margen</div>';
+  h+=fila('Facturación',pesos(g.fact))+fila('Margen bruto (precio − costo real)','<b>'+pct(g.margen)+'</b>',g.margenMinimo!=null&&g.margen!=null?(g.margen>=g.margenMinimo?'pos':'neg'):'')+
+    fila('Contribución marginal (bruto − comisiones)',pct(g.contribucion))+fila('Margen neto (después de los gastos fijos)',pct(g.margenNeto),g.margenNeto!=null?(g.margenNeto>=0?'pos':'neg'):'')+
+    fila('Margen bruto mínimo para no perder',pct(g.margenMinimo))+fila('Unidades · tickets',$$(g.unidades)+' · '+$$(g.tickets))+
+    (g.vendidos?fila('Nunca se quedaron sin stock','<b>'+g.sinQuiebre+'/'+g.vendidos+'</b> productos',g.sinQuiebre===g.vendidos?'pos':''):'')+
+    (g.mejorMes?fila('Mejor mes / peor mes',esc(g.mejorMes)+' / '+esc(g.peorMes)):'');
+  if(r.mejorar&&r.mejorar.length)h+='<div class="lbl" style="margin-top:10px">Para mejorar</div>'+r.mejorar.map(function(t){return '<div class="note" style="margin:4px 0">• '+esc(t)+'</div>'}).join('');
+  if(r.meses&&r.meses.length)h+='<div class="lbl" style="margin-top:10px">Mes por mes</div><table class="tbl"><tr><th>Mes</th><th>Facturación</th><th>Bruto</th><th>Neto</th><th>Ganancia</th></tr>'+
+    r.meses.map(function(m){return '<tr><td class="'+(m.alcanzo===true?'pos':m.alcanzo===false?'neg':'')+'">'+esc(m.nombre)+'</td><td>'+pesos(m.fact)+'</td><td>'+pct(m.margen)+'</td><td>'+pct(m.margenNeto)+'</td><td>'+(m.ganancia!=null?pesos(m.ganancia):'-')+'</td></tr>'}).join('')+'</table>';
+  return h}
 function rmHtml(r){
   var fm=function(f,v){return v===null||v===undefined?'-':f.tipo==='$'?pesos(v):f.tipo==='%'?String(Math.round(v*1000)/10).replace('.',',')+'%':Math.round(v).toLocaleString('es-AR')};
   var h='<div style="margin-top:8px"><b>'+esc(r.mes)+'</b> · comparado con '+esc(r.anterior)+'</div>';
@@ -2576,7 +2617,7 @@ function verProducto(c){
     var conOf=p.oferta&&p.oferta.precio>0, pvM=conOf?p.oferta.precio:pv;
     var mUso=pvM&&cUso?(pvM-cUso)/pvM:null, gUso=pvM&&cUso?pvM-cUso:null;
     p.gama=gamaDeProducto(p.cabecera,p.codigo);
-    var ev=evaluarRotacion(conOf?Object.assign({},p,{precio:pvM}):p,cUso), nivel=ev.nivel, txtNivel=ev.texto;
+    var ev=null, nivel='', txtNivel='';
     // v55: lo que se confirmó como cargado en el sistema y todavía no llegó en PRODUCTOS.
     var cpd=p.cargadoPendiente;
     if(cpd)aviso+='<div class="note" style="margin-top:8px">Cargado en el sistema el '+esc(cpd.fecha)+' (orden N° '+esc(cpd.orden)+(cpd.deCabecera?', en la cabecera '+esc(cpd.deCabecera):'')+'). Todavía no llegó en el archivo de PRODUCTOS: se muestra el dato nuevo'+
@@ -2584,6 +2625,12 @@ function verProducto(c){
     // v65: arriba, los datos ACTUALES del sistema (archivo de PRODUCTOS): precio, costo, ganancia y margen.
     // Si para el análisis corresponde otro costo (la lista subió, o una compra a otro costo), va aparte.
     var cMos=cs||cUso, cGan=cReal||cMos, mMos=pvM&&cGan?(pvM-cGan)/pvM:null, gMos=pvM&&cGan?pvM-cGan:null, mSinOf=conOf&&pv&&cGan?(pv-cGan)/pv:null, otroCosto=cUso&&cGan&&Math.abs(cUso-cGan)>1;
+    // v312 (Eze, 18/12 · REGLA INQUEBRANTABLE): el margen y su evaluación van SIEMPRE con el costo real (el de la compra), nunca
+    // con el del sistema ni el de la lista. Una compra llegada a otro costo es costo real también.
+    var cEval=cc&&cc.costo>0?cc.costo:(cReal||cUso);
+    ev=evaluarRotacion(conOf?Object.assign({},p,{precio:pvM}):p,cEval);nivel=ev.nivel;txtNivel=ev.texto;
+    // v312: los tres márgenes (bruto = el de arriba; contribución = sin las comisiones de cada venta; neto = sin los gastos fijos)
+    var mContrib=mMos!=null&&pv2?mMos-pv2:null, mNeto=mMos!=null&&p.minimo?mMos-p.minimo:null;
     var fCr=function(d){return d?d.slice(8,10)+'/'+d.slice(5,7):''};
     h+='<div class="card"><h2>Precio y margen</h2>'+
       '<div class="row concmp"><span>Precio de venta</span><span>'+pesos(pv)+'</span></div>'+
@@ -2595,10 +2642,12 @@ function verProducto(c){
       (cMos?'<div class="row"><span>Costo'+(cs?' (en el sistema)':' '+origen)+'</span><span>'+pesos2(cMos)+'</span></div>'+
         (cReal?'<div class="row" id="fcreal"><span><b>Costo real</b> <span class="rk">('+(cr.lote?'el lote que se está vendiendo: quedan '+$$(cr.u)+' u.'+(cr.despues?'; después '+pesos2(cr.despues):''):cr.tipo==='compra'?'última compra, '+fCr(cr.dia)+(cr.u?' · '+$$(cr.u)+' u.':''):'el del stock que había al '+fCr(cr.dia))+')</span></span><span class="'+(cs&&cReal<cs-1?'pos':cs&&cReal>cs+1?'neg':'')+'"><b>'+pesos2(cReal)+'</b></span></div>':'')+
         '<div class="row"><span><b>Ganancia por unidad</b> ('+(conOf?'precio con la oferta':'precio')+' − costo'+(cReal?' real':'')+')</span><span class="'+(gMos>=0?'pos':'neg')+'"><b>'+pesos(gMos)+'</b></span></div>'+
-        '<div class="row"><span><b>Margen</b>'+(conOf?' (con la oferta)':'')+'</span><span class="'+(mMos<0?'neg':'')+'"><b>'+pct(mMos)+'</b></span></div>'+
+        '<div class="row"><span><b>Margen</b> bruto'+(conOf?' (con la oferta)':'')+'</span><span class="'+(mMos<0?'neg':'')+'"><b>'+pct(mMos)+'</b></span></div>'+
+        (mContrib!=null?'<div class="row"><span>Contribución marginal <span class="rk">(sin '+pct(pv2)+' de comisiones por venta)</span></span><span class="'+(mContrib<0?'neg':'')+'">'+pct(mContrib)+'</span></div>':'')+
+        (mNeto!=null?'<div class="row"><span>Margen neto <span class="rk">(sin comisiones ni gastos fijos)</span></span><span class="'+(mNeto<0?'neg':'pos')+'">'+pct(mNeto)+'</span></div>':'')+
         (mSinOf!=null?'<div class="row"><span>Margen sin la oferta</span><span>'+pct(mSinOf)+'</span></div>':''):'')+
-      (otroCosto?'<div class="row" style="margin-top:8px"><span>Costo '+origen+'</span><span>'+pesos2(cUso)+' · margen '+pct(mUso)+'</span></div>'+
-        '<div class="note" style="margin-top:0">La evaluación de abajo usa este costo.</div>':'')+
+      (otroCosto&&!(cc&&cc.costo>0)?'<div class="row" style="margin-top:8px"><span>Costo '+origen+'</span><span>'+pesos2(cUso)+' · margen '+pct(mUso)+'</span></div>'+
+        '<div class="note" style="margin-top:0">Es para reponer. El margen y la evaluación van con el costo real.</div>':'')+
       '<div class="eval '+nivel+'">'+esc(txtNivel)+'</div>'+ev.filas+aviso+
       (!otroCosto&&cs&&cl&&Math.abs(cl-cs)>1?'<div class="row" style="margin-top:8px"><span>Costo en el sistema · en la lista</span><span>'+pesos(cs)+' · '+pesos(cl)+'</span></div>':'')+
       (p.precioSugerido?'<div class="note">Precio sugerido este mes: <b>'+pesos(p.precioSugerido)+'</b></div>':'')+'</div>';
@@ -2720,11 +2769,15 @@ function verProducto(c){
 function cmpDias(n){return n===0?'mismo día':n===1?'1 día':n+' días'}
 function fichaCompras(cs){
   if(!cs||!cs.length)return '';
-  var h='<div class="lbl" style="margin-top:12px">Compras</div><table class="tbl"><tr><th>Compra</th><th>U.</th><th>1ª venta</th><th>Se agotó</th></tr>'+
+  // v312 (ECHU 8.89): el costo de cada compra (el real: el de la factura o, si no hay, el que tenía al entrar).
+  var conCosto=cs.some(function(c){return c.costo>0});
+  var h='<div class="lbl" style="margin-top:12px">Compras</div><table class="tbl"><tr><th>Compra</th><th>U.</th>'+(conCosto?'<th>Costo</th>':'')+'<th>1ª venta</th><th>Se agotó</th></tr>'+
     cs.map(function(c){
       var ag=c.agotar!=null?'<b>'+cmpDias(c.agotar)+'</b>':'<span class="rk" style="margin:0">no · vendió '+$$(c.vendidas)+' de '+$$(c.cantidad)+(c.hayOtra?'':' en '+cmpDias(c.dias))+'</span>';
-      return '<tr><td>'+esc(c.fecha)+'</td><td>'+$$(c.cantidad)+'</td><td>'+(c.primera!=null?cmpDias(c.primera):'<span class="rk" style="margin:0">sin ventas</span>')+'</td><td>'+ag+'</td></tr>';
+      var co=conCosto?'<td>'+(c.costo>0?'<b>'+pesos2(c.costo)+'</b>'+(c.costoDe==='factura'?'<br><span class="rk" style="margin:0">factura'+(c.prov?' '+esc(c.prov):'')+'</span>':''):'<span class="rk" style="margin:0">-</span>')+'</td>':'';
+      return '<tr><td>'+esc(c.fecha)+'</td><td>'+$$(c.cantidad)+'</td>'+co+'<td>'+(c.primera!=null?cmpDias(c.primera):'<span class="rk" style="margin:0">sin ventas</span>')+'</td><td>'+ag+'</td></tr>';
     }).join('')+'</table>';
+  if(conCosto)h+='<div class="note" style="margin-top:2px">Costo = el real de esa compra (el de la factura; si no hay factura, el que tenía en el sistema cuando entró). El margen se calcula con el costo real.</div>';
   var ags=cs.filter(function(c){return c.agotar!=null}).map(function(c){return c.agotar});
   if(ags.length)h+='<div class="note">Cuando se agota, volvió toda la plata de esa compra: en promedio <b>~'+Math.round(ags.reduce(function(a,b){return a+b},0)/ags.length)+' días</b>'+(ags.length>1?' ('+ags.length+' compras)':'')+'.</div>';
   return h;
@@ -4459,6 +4512,7 @@ function pintarTotalesPedido(){
   document.querySelectorAll('[data-psub]').forEach(function(el){var sub=porProv[el.dataset.psub]||0,dp=PROVDAT[el.dataset.psub];
     var t=pesos(sub);if(dp&&dp.minimo>0)t+=sub>=dp.minimo?' · mínimo '+pesos(dp.minimo)+' ✓':' · faltan '+pesos(dp.minimo-sub)+' para el mínimo';
     if(dp&&dp.llega)t+=' · '+dp.llega;if(dp&&dp.envio>0)t+=' · envío '+pesos(dp.envio)+' (gasto general)';
+    if(dp&&dp.retiramos&&dp.retiro>0)t+=' · ir a buscarlo '+pesos(dp.retiro)+' → total '+pesos(sub+dp.retiro);   // v312
     el.textContent=t;el.className=dp&&dp.minimo>0&&sub<dp.minimo?'neg':''});
   PED.items.forEach(function(x,i){var el=$('psub'+i);if(el)el.textContent=pesos(x.cant*x.costo)});
   var cambio=PED.orden&&PED.firmaGuardada&&PED.firmaGuardada!==firmaPed();
@@ -4967,7 +5021,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=311');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=312');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -5089,14 +5143,17 @@ function cDetalle(refrescar){
    La foto queda más liviana y prolija: se lee más rápido y mejor. */
 function cArchivo(input){
   var f=input.files&&input.files[0];input.value='';if(!f)return;
-  CT.provNuevo=false;CT.hash='';
+  // v312 (Eze, 18/12): una factura o remito puede tener varias hojas: si se está agregando una hoja, no se empieza de nuevo.
+  var agrega=!!CT.agregandoHoja;CT.agregandoHoja=false;
+  if(!agrega){CT.hojas=[];CT.provNuevo=false;CT.hash=''}
+  if(agrega&&(f.type==='application/pdf'||/\.pdf$/i.test(f.name))){alert('Para agregar una hoja, sacale una foto (los PDF ya traen todas sus hojas).');cForm();return}
   // v140: factura electrónica en PDF: se lee directo (sin escanear) y se guarda el PDF.
   if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
     if(f.size>9.5*1024*1024){alert('El PDF es muy grande (hasta 9 MB).');return}
     hashArchivo(f).then(function(h){CT.hash=h});
     leerDataURL(f).then(function(u){CT.foto=u.replace(/^data:[^,]*,/,'data:application/pdf;base64,');CT.mime='application/pdf';CT.scan=null;cLeerYa()}).catch(function(){alert('No se pudo abrir el PDF.')});
     return}
-  (window.crypto&&crypto.subtle?f.arrayBuffer().then(function(b){return crypto.subtle.digest('SHA-256',b)}).then(function(h){return Array.prototype.map.call(new Uint8Array(h),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}):Promise.resolve('')).then(function(h){CT.hash=h}).catch(function(){});
+  if(!agrega)(window.crypto&&crypto.subtle?f.arrayBuffer().then(function(b){return crypto.subtle.digest('SHA-256',b)}).then(function(h){return Array.prototype.map.call(new Uint8Array(h),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}):Promise.resolve('')).then(function(h){CT.hash=h}).catch(function(){});
   var url=URL.createObjectURL(f),img=new Image();
   img.onload=function(){
     // fuente de trabajo: hasta 2200 px del lado largo
@@ -5195,13 +5252,31 @@ function scanResultado(entera){
   ox.putImageData(od,0,0);
   return out.toDataURL('image/jpeg',0.72);
 }
-function scanUsar(entera){
+function scanUsar(entera,otra){
   var b=$('cscan_ok');if(b){b.disabled=true;b.textContent='Escaneando…'}
   setTimeout(function(){
-    try{CT.foto=scanResultado(entera)}catch(e){alert('No se pudo escanear: '+e.message);return}
-    CT.mime='image/jpeg';CT.scan=null;cLeerYa();
+    var hoja;try{hoja=scanResultado(entera)}catch(e){alert('No se pudo escanear: '+e.message);return}
+    CT.hojas=(CT.hojas||[]).concat([hoja]);CT.mime='image/jpeg';CT.scan=null;
+    // v312: "Escanear y agregar otra hoja": queda guardada y se saca la foto de la que sigue.
+    if(otra){CT.form={nuevo:true,hojasListas:true};cForm();return}
+    hojasJuntas(CT.hojas).then(function(u){CT.foto=u;cLeerYa()}).catch(function(e){alert('No se pudieron juntar las hojas: '+e.message)});
   },30);
 }
+// v312: las hojas escaneadas, una abajo de la otra, en una sola imagen (así se lee y se guarda el comprobante entero).
+var HOJAS_MAX=8;
+function hojasJuntas(hojas){
+  if(!hojas||!hojas.length)return Promise.reject(new Error('No hay hojas.'));
+  if(hojas.length===1)return Promise.resolve(hojas[0]);
+  return Promise.all(hojas.map(function(u){return new Promise(function(ok,mal){var i=new Image();i.onload=function(){ok(i)};i.onerror=function(){mal(new Error('hoja dañada'))};i.src=u})})).then(function(ims){
+    var W=Math.min(1400,Math.max.apply(null,ims.map(function(i){return i.naturalWidth}))),sep=14,alto=0;
+    var hs=ims.map(function(i){var h=Math.round(i.naturalHeight*W/i.naturalWidth);alto+=h;return h});alto+=sep*(ims.length-1);
+    var cv=document.createElement('canvas');cv.width=W;cv.height=alto;var x=cv.getContext('2d');x.fillStyle='#9aa0a6';x.fillRect(0,0,W,alto);
+    var y=0;ims.forEach(function(i,k){x.drawImage(i,0,y,W,hs[k]);y+=hs[k]+sep});
+    return cv.toDataURL('image/jpeg',0.72);
+  });
+}
+function hojaOtra(adjuntar){CT.agregandoHoja=true;$(adjuntar?'cadj':'ccam').click()}
+function hojasLeer(){hojasJuntas(CT.hojas).then(function(u){CT.foto=u;CT.mime='image/jpeg';cLeerYa()}).catch(function(e){alert('No se pudieron juntar las hojas: '+e.message)})}
 function cLeerYa(){
     CT.form={nuevo:true,leyendo:true};CT.t0=Date.now();cForm();
     clearInterval(CT.reloj);CT.reloj=setInterval(function(){var e=$('cf_seg');if(!e||!CT.form||!CT.form.leyendo){clearInterval(CT.reloj);return}e.textContent=Math.round((Date.now()-CT.t0)/1000)+' s'},1000);
@@ -5213,7 +5288,7 @@ function cLeerYa(){
 }
 function leerDataURL(f){return new Promise(function(ok,mal){var r=new FileReader();r.onload=function(){ok(String(r.result))};r.onerror=mal;r.readAsDataURL(f)})}
 function hashArchivo(f){return (window.crypto&&crypto.subtle?f.arrayBuffer().then(function(b){return crypto.subtle.digest('SHA-256',b)}).then(function(h){return Array.prototype.map.call(new Uint8Array(h),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}):Promise.resolve('')).catch(function(){return ''})}
-function cPreguntar(inp){CT.inp=inp;$('cque').classList.remove('oculto')}
+function cPreguntar(inp){CT.inp=inp;CT.hojas=[];CT.agregandoHoja=false;$('cque').classList.remove('oculto')}
 document.querySelectorAll('#cque [data-t]').forEach(function(b){b.onclick=function(){CT.tipoFoto=b.dataset.t;$('cque').classList.add('oculto');$(CT.inp||'cadj').click()}});
 $('ccam').addEventListener('change',function(){cArchivo(this)});
 $('cadj').addEventListener('change',function(){cArchivo(this)});
@@ -5226,11 +5301,20 @@ function cForm(){
   if(!F){box.classList.add('oculto');box.innerHTML='';return}
   box.classList.remove('oculto');
   var fotoH=CT.foto?(CT.mime==='application/pdf'?'<div class="note" style="margin-top:0">📄 Factura electrónica (PDF): se guarda el PDF.</div>':'<div class="lfoto"><img src="'+CT.foto+'" alt="Foto del comprobante"></div>'):'';
-  if(F.escaneando){box.innerHTML='<h2>Escanear</h2><div class="note" style="margin-top:0">Mové los 4 puntos azules a las esquinas del papel. Se endereza y se pasa a blanco y negro: se lee más rápido y mejor.</div>'+
+  var nH=(CT.hojas||[]).length;
+  // v312: ya hay hojas escaneadas: sacar la de la próxima o leer todo junto.
+  if(F.hojasListas){box.innerHTML='<h2>Hoja '+nH+' lista ✓</h2><div class="hojasmin">'+(CT.hojas||[]).map(function(u,i){return '<img src="'+u+'" alt="Hoja '+(i+1)+'">'}).join('')+'</div>'+
+      '<div class="note">Sacale la foto a la hoja '+(nH+1)+(nH+1<=HOJAS_MAX?'':'')+'. Cuando estén todas, tocá Leer.</div>'+
+      '<div class="btns">'+(nH<HOJAS_MAX?'<button class="btn" onclick="hojaOtra()">📷 Foto de la hoja '+(nH+1)+'</button><button class="btn sec" onclick="hojaOtra(true)">Adjuntar hoja '+(nH+1)+'</button>':'')+'</div>'+
+      '<div class="btns"><button class="btn" id="choj_leer">Listo, leer '+(nH===1?'1 hoja':'las '+nH+' hojas')+'</button></div>'+
+      '<div class="btns" style="justify-content:center"><button class="lnk" onclick="CT.hojas=[];CT.scan=null;CT.form=null;cForm()">Cancelar</button></div>';
+    $('choj_leer').onclick=hojasLeer;box.scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(F.escaneando){box.innerHTML='<h2>Escanear'+(nH?' la hoja '+(nH+1):'')+'</h2><div class="note" style="margin-top:0">Mové los 4 puntos azules a las esquinas del papel. Se endereza y se pasa a blanco y negro: se lee más rápido y mejor.</div>'+
       '<div style="text-align:center;margin-top:6px"><canvas id="cscan" style="touch-action:none;border-radius:8px;max-width:100%"></canvas></div>'+
-      '<div class="btns"><button class="btn" id="cscan_ok">Escanear y leer</button><button class="btn sec" onclick="scanUsar(true)">Usar la foto entera</button></div>'+
+      '<div class="btns"><button class="btn" id="cscan_ok">Escanear y leer'+(nH?' ('+(nH+1)+' hojas)':'')+'</button><button class="btn sec" onclick="scanUsar(true)">Usar la foto entera</button></div>'+
+      (nH<HOJAS_MAX-1?'<div class="btns"><button class="btn sec" id="cscan_otra">+ Escanear y agregar otra hoja</button></div><div class="note" style="margin-top:0">¿La factura o el remito tiene más de una hoja? Escaneá esta y seguí con la próxima: se leen todas juntas.</div>':'')+
       '<div class="btns" style="justify-content:center"><button class="lnk" onclick="CT.scan=null;CT.form=null;cForm()">Cancelar</button></div>';
-    scanPintar();scanEventos();$('cscan_ok').onclick=function(){scanUsar(false)};box.scrollIntoView({behavior:'smooth',block:'start'});return}
+    scanPintar();scanEventos();$('cscan_ok').onclick=function(){scanUsar(false)};if($('cscan_otra'))$('cscan_otra').onclick=function(){scanUsar(false,true)};box.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(F.leyendo&&!F.datos){box.innerHTML='<h2>Nuevo comprobante</h2>'+fotoH+'<div class="note">'+(CT.tipoFoto==='remito'?'Leyendo el remito con Google Drive…':'Leyendo la foto…')+' <b id="cf_seg">0 s</b> (suele tardar entre 5 y 20 segundos)</div>';box.scrollIntoView({behavior:'smooth',block:'start'});return}
   var d=F.datos,t=d.tipo||'factura',n=d.neto||{},iv=d.iva||{},nc=d.nc||{};
   // v311 (Eze, 18/12): en Civil el remito va siempre con punto de venta 0001: el remito nuevo lo trae puesto y solo se carga el número.
