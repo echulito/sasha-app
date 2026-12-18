@@ -4067,3 +4067,29 @@ test('v313 (ECHU 8.93): ofertas en Civil: lo que hace el agente, hacer ahora, co
     await ctx.close(); DATOS.inicio.avisos = antes; delete DATOS.ofertas_civil_hacer; delete DATOS.ofertas_civil_pausa;
   }
 });
+
+test('v314 (ECHU 8.95): aguinaldo: se ve que llegó el recibo de la contadora y al pagar sale original y duplicado', async () => {
+  const antes = DATOS.sue_datos.aguinaldo, antesDoc = DATOS.sue_doc_pdf, pedidos = [];
+  DATOS.sue_datos.aguinaldo = {sem: '2026-2', anio: 2026, semestre: 2, vence: '2026-12-18', etiqueta: '2do semestre 2026', fin: '2026-12-31', total: 1074795, pagado: null,
+    lista: [{id: 'E1', nombre: 'Empleado Uno', tipo: 'recibo', sueldo: 1500000, prop: 1, total: 750000, mp: 324795, ef: 425205, recibo: 324795, doc: 'D1', llego: '17/12/2026'},
+      {id: 'E3', nombre: 'Empleada Tres', tipo: 'recibo', sueldo: 650000, prop: 1, total: 324795, mp: 324795, ef: 0, recibo: 324795, soloRecibo: true, doc: 'D2', llego: '17/12/2026'}]};
+  DATOS.sue_aguinaldo_pagar = q => { const en = JSON.parse(q.datos);
+    DATOS.sue_datos.aguinaldo = Object.assign({}, DATOS.sue_datos.aguinaldo, {pagado: {fecha: en.fecha, total: 1074795, mp: 649590, ef: 425205, pagos: en.pagos.map(x => Object.assign({nombre: {E1: 'Empleado Uno', E3: 'Empleada Tres'}[x.id]}, x))}});
+    return DATOS.sue_datos; };
+  DATOS.sue_doc_pdf = p => { pedidos.push(p.id); return antesDoc; };   // el mismo PDF trae a los dos
+  try {
+    const {ctx, page, errores} = await abrir();
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="sue"]');
+    await page.locator('#ssacpagar').waitFor();
+    const t = await page.locator('#slista').textContent();
+    assert.equal((t.match(/✓ Llegó el recibo de aguinaldo de la contadora \(17\/12\)/g) || []).length, 2);
+    await page.click('#ssacpagar'); await page.locator('#ssacok').waitFor(); await page.click('#ssacok');
+    await page.waitForFunction(() => window.ULT_PDF && ULT_PDF.nombre === 'recibos-aguinaldo_2026-2.pdf');
+    const paginas = await page.evaluate(() => cargarLibPDF().then(L => L.PDFDocument.load(ULT_PDF.bytes)).then(d => d.getPageCount()));
+    const unaVez = await page.evaluate(b64 => cargarLibPDF().then(L => L.PDFDocument.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)))).then(d => d.getPageCount()), antesDoc.b64);
+    assert.equal(paginas, 2 + 2 * unaVez, 'una hoja de ECHU por persona + el PDF de la contadora dos veces (una sola vez aunque sea de los dos)');
+    assert.deepEqual(pedidos, ['D1', 'D2']);
+    assert.deepEqual(errores, []);
+    await ctx.close();
+  } finally { if (antes === undefined) delete DATOS.sue_datos.aguinaldo; else DATOS.sue_datos.aguinaldo = antes; delete DATOS.sue_aguinaldo_pagar; DATOS.sue_doc_pdf = antesDoc; }
+});

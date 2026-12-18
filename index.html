@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=313;
+var APP_V=314;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1210,7 +1210,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=313&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=314&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -5037,7 +5037,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=313');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=314');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -6140,6 +6140,8 @@ function sSacHtml(){
     return '<div class="sp"><div class="rowb" style="border:0;padding:0"><span><b>'+esc(String(x.nombre).split(' ')[0])+'</b>'+(l.prop<1?' <span class="rk">proporcional</span>':'')+'</span><b>'+pesos(x.total)+'</b></div>'+
       (pg?'<div class="rk">Mercado Pago '+pesos(x.mp)+' · Efectivo '+pesos(x.ef)+'</div>':
       // v303 (ECHU 8.60): con el recibo de aguinaldo de la contadora.
+      // v314 (ECHU 8.95): se ve que llegó el recibo en PDF de la contadora (sale dos veces al pagar).
+      (l.doc?'<div class="rk"><b class="pos">✓ Llegó el recibo de aguinaldo de la contadora'+(l.llego?' ('+esc(String(l.llego).slice(0,5))+')':'')+'</b> · sale original y duplicado al pagar</div>':'')+
       (l.recibo>0?(l.soloRecibo?'<div class="rk">El neto del recibo de aguinaldo de la contadora</div>':'<div class="rk">La mitad de lo que cobra ('+pesos(l.sueldo)+') · el neto del recibo de la contadora ('+pesos(l.recibo)+') va por Mercado Pago</div>')
         :'<div class="rk">La mitad de lo que cobra ('+pesos(l.sueldo)+')'+(l.prop<1?' × '+String(Math.round(l.prop*1000)/10).replace('.',',')+'% del semestre':'')+(l.faltaRecibo?' · <span class="warn">estimado: falta el recibo de aguinaldo de la contadora</span>':'')+'</div>')+
       (SSAC.abierto?'<div class="g3"><div><label>Total</label><input data-ssac="total" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.total)+'"></div><div><label>Mercado Pago</label><input data-ssac="mp" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.mp)+'"></div><div><label>Efectivo</label><input data-ssac="ef" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.ef)+'"></div></div>'
@@ -6204,7 +6206,12 @@ function sSacRecibosPDF(A){
         var yc=441;for(var xx=45;xx<550;xx+=7)pa.drawLine({start:{x:xx,y:yc},end:{x:Math.min(xx+3.5,550),y:yc},thickness:.8,color:rgb(0.72,0.75,0.79)});
         copia(420,false);
       });
-      return pdf.save();
+      // v314 (ECHU 8.95): los recibos de aguinaldo de la contadora, original y duplicado (el PDF trae a todos: va una vez).
+      var vistos={},docs=A.lista.filter(function(l){return l.doc&&pg.pagos.some(function(x){return x.id===l.id})}),i=0;
+      var sig=function(){if(i>=docs.length)return pdf.save();var l=docs[i++];
+        return api('sue_doc_pdf',{id:l.doc}).then(function(f){var k=f.nombre+'|'+f.b64.length;if(vistos[k])return;vistos[k]=1;return sAgregarArchivoPDF(L,pdf,f.b64,f.mime,2)})
+          .catch(function(){alert('No se pudo traer el recibo de aguinaldo de '+String(l.nombre).split(' ')[0]+' de la contadora.')}).then(sig)};
+      return sig();
     })})}).then(function(bytes){ULT_PDF={bytes:bytes,nombre:'recibos-aguinaldo_'+A.sem+'.pdf'};compartirPDF()}).catch(function(err){alert(err.message)});
 }
 function sDeshacerPago(){
