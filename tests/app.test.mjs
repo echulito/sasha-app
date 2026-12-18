@@ -3745,6 +3745,29 @@ test('v308 (ECHU 8.74): factura que Civil no pudo cargar con el código de prove
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
 });
 
+test('v309: el renglón que el agente pasa solo a otro proveedor va con el tilde, no con la alarma (y sin cambios del agente, sigue la alarma)', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 2 para cargar', detalle: 'x', lista: []}]});
+  const ren = {n: 7, codigo: '4341', tipear: '4341', unidades: 6, cant: 6, bulto: 1, desc: 'SEDAL AC CREMA BALANCE DOYP X300', cod: '48114', prod: 'SEDAL AC CR BALANCE D.P X 300', provSis: 'TORNADO',
+    estado: 'OTRO_PROV', loteCaro: true, avisos: ['Más barato y con stock (2): el agente lo pasa a EMYFA y en Civil queda el costo de la factura ($2018.75).']};
+  const base = {proveedor: 'EMYFA', fecha: '2026-12-17', estado: 'LISTA', estadoTxt: 'Lista para cargar', civil: {prov: 'EMYFA', cod: '00968'}, familia: [{prov: 'EMYFA', cod: '00968', coinciden: 9}],
+    porCodigo: 'Proveedor', frenos: [], subtotal: 1000, flete: 0, cambiar: 1, renglones: [ren]};
+  const fA = Object.assign({}, base, {id: 'CA', comp: 'F A 0004-00463572', cambiosN: 1});
+  const fM = Object.assign({}, base, {id: 'CM', comp: 'F A 0004-00463571', cambiosN: 0});
+  DATOS.fciv_lista = () => ({lista: [fA, fM], hechas: [], pendientes: 2});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CA"]');
+    const t = await page.locator('[data-fcid="CA"] [data-fcrenbox]').innerHTML();
+    assert.match(t, /<b class="pos">✓<\/b> <b>4341<\/b>/); assert.doesNotMatch(t, /⚠/);
+    assert.match(t, /<span class="rk">Más barato y con stock/);
+    const m = await page.locator('[data-fcid="CM"] [data-fcrenbox]').innerHTML();
+    assert.match(m, /<b class="warn">⚠<\/b> <b>4341<\/b>/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
+});
+
 test('v292 (ECHU 8.38): los cambios de proveedor de la factura ya están en las tareas del agente: no se pide tocar "Que el agente los cambie"', async () => {
   const antes = DATOS.inicio;
   DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
