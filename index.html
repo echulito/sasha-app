@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=315;
+var APP_V=316;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1210,7 +1210,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=315&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=316&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -5037,7 +5037,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=315');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=316');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -6195,8 +6195,7 @@ function sSacRecibosPDF(A){
           y-=20;tx('PERSONA QUE RECIBE',bx+20,y,7.5,B,GR);y-=17;tx(x.nombre,bx+20,y,13,B);if(e.cuil){y-=13;tx('CUIL '+cuitTextoJS(e.cuil),bx+20,y,9,R,GR)}
           y-=22;tx('IMPORTE RECIBIDO',bx+20,y,7.5,B,GR);y-=24;tx(sPesos(x.total),bx+20,y,20,B,AZ);
           y-=13;tx('('+sLetras(x.total).toUpperCase()+')',bx+20,y,7.5,R,GR);
-          y-=16;if(l.recibo>0&&l.soloRecibo)y=parrafo('Neto del recibo de aguinaldo (SAC) de la liquidación.',bx+20,y,bw-40,9);
-          else if(l.sueldo)y=parrafo('La mitad de lo que cobra por mes ('+sPesos(l.sueldo)+')'+(l.prop<1?', proporcional al tiempo trabajado en el semestre':'')+(l.recibo>0?'. Incluye el neto del recibo de aguinaldo de la liquidación ('+sPesos(l.recibo)+')':'')+'.',bx+20,y,bw-40,9);
+          y-=16;   // v316 (Eze, 18/12): sin la aclaración de cómo se calculó (la mitad de lo que cobra / neto del recibo)
           y-=34;var cw=(bw-40-16)/3;[['Mercado Pago',sPesos(x.mp)],['Efectivo',sPesos(x.ef)],['Total',sPesos(x.total)]].forEach(function(k,j){var cx=bx+20+j*(cw+8);pa.drawRectangle({x:cx,y:y,width:cw,height:32,color:FON});tx(k[0],cx+8,y+19,8.5,R,INK);tx(k[1],cx+8,y+6,10.5,B,INK)});
           if(yo){y-=22;tx('Declaro haber recibido el importe indicado en concepto de aguinaldo.',bx+20,y,9)}
           var yf=top-h+28;pa.drawLine({start:{x:bx+20,y:yf+10},end:{x:bx+235,y:yf+10},thickness:.7,color:GR});pa.drawLine({start:{x:bx+270,y:yf+10},end:{x:bx+bw-20,y:yf+10},thickness:.7,color:GR});

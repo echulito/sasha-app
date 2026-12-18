@@ -4093,3 +4093,12 @@ test('v314 (ECHU 8.95): aguinaldo: se ve que llegó el recibo de la contadora y 
     await ctx.close();
   } finally { if (antes === undefined) delete DATOS.sue_datos.aguinaldo; else DATOS.sue_datos.aguinaldo = antes; delete DATOS.sue_aguinaldo_pagar; DATOS.sue_doc_pdf = antesDoc; }
 });
+
+test('v316: el recibo de aguinaldo no lleva la aclaración de cómo se calculó', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    const src = await page.evaluate(() => String(sSacRecibosPDF));
+    assert.doesNotMatch(src, /La mitad de lo que cobra por mes|Neto del recibo de aguinaldo \(SAC\) de la liquidaci/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
