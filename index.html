@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=328;
+var APP_V=329;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -3004,7 +3004,7 @@ function verProducto(c){
           '<div class="note" style="margin-top:0">El mes en curso no es el número final: no cuenta para el mejor y el peor mes.</div>'})(p.mesActual)+
       (f.tendencia?'<div class="row"><span>Tendencia</span><span>'+esc(f.tendencia)+'</span></div>':'')+
       '<div class="row"><span>Peor período sin stock</span><span class="'+(f.peorQuiebre?'neg':'pos')+'">'+(f.peorQuiebre?f.peorQuiebre.dias+' días ('+esc(f.peorQuiebre.desde)+(f.peorQuiebre.sigue?' y sigue':' al '+esc(f.peorQuiebre.hasta))+')':'nunca se quedó sin stock')+'</span></div>'+
-      (f.quiebres?'<div class="row"><span>Veces que se agotó</span><span>'+f.quiebres+'</span></div>':'')+
+      fichaQuiebres(f)+
       fichaCompras(f.compras)+
       (f.movimientos?'<div class="note">'+esc(f.movimientos)+'</div>':'')+'</div>';
     // v39: artículo de cabecera (el precio y el costo se cambian en la cabecera y se cambia toda la gama).
@@ -3062,17 +3062,27 @@ function verProducto(c){
 
 /* v226 (ECHU 7.23): cada compra: cuántas, en cuántos días la primera venta y en cuántos se agotó (ahí volvió la plata). */
 function cmpDias(n){return n===0?'mismo día':n===1?'1 día':n+' días'}
+// v329 (Eze 19/12): la última vez que se quedó sin stock, con la fecha, y cada vez que se agotó (desplegable, la última arriba).
+function quiebreTxt(q){return esc(q.desde)+(q.sigue?' y sigue ('+q.dias+(q.dias===1?' día':' días')+')':(q.hasta?' al '+esc(q.hasta)+' · '+q.dias+(q.dias===1?' día':' días'):''))}
+function fichaQuiebres(f){if(!f||!f.quiebres)return '';var l=f.quiebresLista||[],u=f.ultimoQuiebre||l[0],h='';
+  if(u)h+='<div class="row" id="fultq"><span>Última vez sin stock</span><span class="'+(u.sigue?'neg':'')+'">'+quiebreTxt(u)+'</span></div>';
+  if(!l.length)return h+'<div class="row"><span>Veces que se agotó</span><span>'+f.quiebres+'</span></div>';
+  return h+'<div class="desp" role="button" id="fqdesp" onclick="var d=this.nextElementSibling;d.classList.toggle(\'oculto\');this.lastChild.textContent=d.classList.contains(\'oculto\')?\'▾\':\'▴\'"><span>Veces que se agotó: '+f.quiebres+'</span><span>▾</span></div>'+
+    '<div class="oculto" id="fqlista">'+l.map(function(q,i){return '<div class="row"><span>'+(l.length-i)+'ª vez</span><span>'+quiebreTxt(q)+'</span></div>'}).join('')+'</div>'}
 function fichaCompras(cs){
   if(!cs||!cs.length)return '';
   // v312 (ECHU 8.89): el costo de cada compra (el real: el de la factura o, si no hay, el que tenía al entrar).
   var conCosto=cs.some(function(c){return c.costo>0});
   var h='<div class="lbl" style="margin-top:12px">Compras</div><table class="tbl"><tr><th>Compra</th><th>U.</th>'+(conCosto?'<th>Costo</th>':'')+'<th>1ª venta</th><th>Se agotó</th></tr>'+
     cs.map(function(c){
-      var ag=c.agotar!=null?'<b>'+cmpDias(c.agotar)+'</b>':'<span class="rk" style="margin:0">no · vendió '+$$(c.vendidas)+' de '+$$(c.cantidad)+(c.hayOtra?'':' en '+cmpDias(c.dias))+'</span>';
-      var co=conCosto?'<td>'+(c.costo>0?'<b>'+pesos2(c.costo)+'</b>'+(c.costoDe==='factura'?'<br><span class="rk" style="margin:0">factura'+(c.prov?' '+esc(c.prov):'')+'</span>':''):'<span class="rk" style="margin:0">-</span>')+'</td>':'';
-      return '<tr><td>'+esc(c.fecha)+'</td><td>'+$$(c.cantidad)+'</td>'+co+'<td>'+(c.primera!=null?cmpDias(c.primera):'<span class="rk" style="margin:0">sin ventas</span>')+'</td><td>'+ag+'</td></tr>';
+      var ag=c.soloFactura?'<span class="rk" style="margin:0">-</span>':c.agotar!=null?'<b>'+cmpDias(c.agotar)+'</b>':'<span class="rk" style="margin:0">no · vendió '+$$(c.vendidas)+' de '+$$(c.cantidad)+(c.hayOtra?'':' en '+cmpDias(c.dias))+'</span>';
+      // v329 (ECHU 9.07): si el costo de esa compra todavía no está en vigencia (primero se venden las del lote más caro), se avisa
+      var vg=c.vigencia==='pendiente'?'<br><span class="warn" style="font-size:12px;font-weight:700">aún no en vigencia'+(c.antesQuedan?' · faltan vender '+$$(c.antesQuedan)+' u. a '+pesos2(c.antesCosto):'')+'</span>':'';
+      var co=conCosto?'<td>'+(c.costo>0?'<b>'+pesos2(c.costo)+'</b>'+(c.costoDe==='factura'?'<br><span class="rk" style="margin:0">factura'+(c.prov?' '+esc(c.prov):'')+'</span>':'')+vg:'<span class="rk" style="margin:0">-</span>')+'</td>':'';
+      return '<tr><td>'+esc(c.fecha)+'</td><td>'+$$(c.cantidad)+'</td>'+co+'<td>'+(c.soloFactura?'<span class="rk" style="margin:0">-</span>':c.primera!=null?cmpDias(c.primera):'<span class="rk" style="margin:0">sin ventas</span>')+'</td><td>'+ag+'</td></tr>';
     }).join('')+'</table>';
   if(conCosto)h+='<div class="note" style="margin-top:2px">Costo = el real de esa compra (el de la factura; si no hay factura, el que tenía en el sistema cuando entró). El margen se calcula con el costo real.</div>';
+  if(cs.some(function(c){return c.soloFactura}))h+='<div class="note">Las compras sin 1ª venta son facturas cargadas que todavía no figuran como compra en los movimientos de Civil.</div>';
   var ags=cs.filter(function(c){return c.agotar!=null}).map(function(c){return c.agotar});
   if(ags.length)h+='<div class="note">Cuando se agota, volvió toda la plata de esa compra: en promedio <b>~'+Math.round(ags.reduce(function(a,b){return a+b},0)/ags.length)+' días</b>'+(ags.length>1?' ('+ags.length+' compras)':'')+'.</div>';
   return h;

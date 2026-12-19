@@ -4361,3 +4361,46 @@ test('v327 (ECHU 9.05): agregar el remito a una factura: en Contabilidad al carg
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_remito; delete DATOS.fciv_remito_quitar; delete DATOS.conta_guardar; await ctx.close(); }
 });
+
+test('v329 (ECHU 9.07): la ficha muestra la última vez que se quedó sin stock y, desplegando, cada vez que se agotó con su fecha', async () => {
+  DATOS.producto = {codigo: '26779', producto: 'CREMA PRUEBA', proveedor: 'DOAN MAYORISTA', codigoProveedor: '1', precio: 7599, costo: 4000, costoSistema: 4000, margen: 0.4, stock: 12,
+    ventaDiaria: 0.6, ventaMensual: 17.9, evaluacion: {nivel: 'ok', texto: 'ACEPTABLE'}, mejorCosto: 0, bultos: [], ventas: {meses: [], ultimas: []},
+    ficha: {quiebres: 3, peorQuiebre: {dias: 7, desde: '08/09/2026', hasta: '15/09/2026', sigue: false},
+      ultimoQuiebre: {desde: '16/12/2026', hasta: '18/12/2026', dias: 2, sigue: false},
+      quiebresLista: [{desde: '16/12/2026', hasta: '18/12/2026', dias: 2, sigue: false}, {desde: '08/10/2026', hasta: '13/10/2026', dias: 5, sigue: false}, {desde: '08/09/2026', hasta: '15/09/2026', dias: 7, sigue: false}]}};
+  const {ctx, page, errores} = await abrir();
+  await page.evaluate(() => verProducto('26779'));
+  await page.locator('#bsim').waitFor();
+  assert.match(await page.locator('#fultq').innerText(), /Última vez sin stock\s+16\/12\/2026 al 18\/12\/2026 · 2 días/);
+  assert.equal(await page.locator('#fqlista').isVisible(), false, 'la lista arranca cerrada');
+  assert.match(await page.locator('#fqdesp').innerText(), /Veces que se agotó: 3/);
+  await page.locator('#fqdesp').click();
+  const filas = await page.locator('#fqlista .row').allInnerTexts();
+  assert.equal(filas.length, 3);
+  assert.match(filas[0], /^3ª vez\s+16\/12\/2026 al 18\/12\/2026 · 2 días$/);
+  assert.match(filas[2], /^1ª vez\s+08\/09\/2026 al 15\/09\/2026 · 7 días$/);
+  // hoy sin stock: "y sigue", en rojo
+  assert.equal(await page.evaluate(() => quiebreTxt({desde: '17/12/2026', hasta: '', dias: 2, sigue: true})), '17/12/2026 y sigue (2 días)');
+  assert.deepEqual(errores, []);
+  delete DATOS.producto;
+  await ctx.close();
+});
+
+test('v329 (ECHU 9.07): REGLA GENERAL: la compra con factura figura en Compras aunque no esté en los movimientos ni en vigencia', async () => {
+  DATOS.producto = {codigo: '28508', producto: 'REXONA PRUEBA', proveedor: 'TORNADO', codigoProveedor: '1', precio: 5620, costo: 3400, costoSistema: 3400, margen: 0.4, stock: 9,
+    ventaDiaria: 0.3, ventaMensual: 9, evaluacion: {nivel: 'ok', texto: 'ACEPTABLE'}, mejorCosto: 0, bultos: [], ventas: {meses: [], ultimas: []},
+    ficha: {quiebres: 5, compras: [
+      {fecha: '13/12/26', dia: '2026-12-13', cantidad: 6, primera: null, agotar: null, vendidas: 0, dias: 0, hayOtra: false, costo: 3093.66, costoDe: 'factura', prov: 'DAI NIPPON', soloFactura: true, vigencia: 'pendiente', antesQuedan: 3, antesCosto: 3400},
+      {fecha: '11/12/26', dia: '2026-12-11', cantidad: 3, primera: 6, agotar: null, vendidas: 2, dias: 7, hayOtra: false, costo: 3400, costoDe: 'factura', prov: 'TORNADO'}]}};
+  const {ctx, page, errores} = await abrir();
+  await page.evaluate(() => verProducto('28508'));
+  await page.locator('#bsim').waitFor();
+  const filas = await page.locator('table', {hasText: 'Se agotó'}).locator('tr').allInnerTexts();
+  assert.equal(filas.length, 3);
+  assert.match(filas[1], /^13\/12\/26\s+6\s+\$ 3\.093,66\s+factura DAI NIPPON\s+aún no en vigencia · faltan vender 3 u\. a \$ 3\.400,00\s+-\s+-$/);
+  assert.match(filas[2], /^11\/12\/26\s+3\s+\$ 3\.400,00\s+factura TORNADO\s+6 días/);
+  assert.match(await page.locator('.card', {hasText: 'Se agotó'}).innerText(), /facturas cargadas que todavía no figuran como compra/);
+  assert.deepEqual(errores, []);
+  delete DATOS.producto;
+  await ctx.close();
+});
