@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=325;
+var APP_V=326;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2806,7 +2806,9 @@ function evaluarGama(p,costo,G){
   return {nivel:nivel,texto:texto,filas:filas};
 }
 function evaluarRotacion(p,costo){
-  var pv=p.precio||0, com=p.porVenta||0, vm=p.ventaMensual||0, cg=p.cuotaGastos||{};
+  // v326 (ECHU 9.03): para el margen vale lo que vende DE VERDAD por mes (sin los meses sin stock), no lo llevado a mes entero.
+  var real=p.ventaMargen!=null, pv=p.precio||0, com=p.porVenta||0, vm=real?(p.ventaMargen||0):(p.ventaMensual||0), cg=p.cuotaGastos||{};
+  if(real&&!(vm>0)&&p.mesesMargen===0&&pv&&costo&&!p.sinEstadistica&&(p.ventaMensual||0)>0)return {nivel:'sin',texto:'No se puede calcular: en los últimos meses estuvo sin stock, no se sabe cuánto vende de verdad.',filas:''};
   if(p.gama&&pv&&costo&&cg.porProducto&&!p.sinEstadistica)return evaluarGama(p,costo,p.gama);
   var u=function(x){return (Math.round(x*10)/10).toLocaleString('es-AR')};
   if(!pv||!costo)return {nivel:'sin',texto:'Sin costo cargado: no se puede calcular.',filas:''};
@@ -2831,8 +2833,8 @@ function evaluarRotacion(p,costo){
   else if(deja>=parte*0.75){nivel='ok';texto='CASI: tiene que vender '+u(necesita)+' u. por mes y vende '+u(vm)+'.'+(pNec&&pNec>pv?' O el precio tendría que ser '+pesos(pNec)+' (margen '+pct(mNec,0)+').':'')}
   else {nivel='bajo';texto='BAJO: tiene que vender '+u(necesita)+' u. por mes y vende '+u(vm)+'.'+(pNec&&pNec>pv?' Con lo que vende, el precio tendría que ser '+pesos(pNec)+' (margen '+pct(mNec,0)+').':'')}
   var reg=p.ventaRegistradaMes;
-  var filas='<div class="row" style="margin-top:8px"><span>Vende por mes (promedio)</span><span>'+u(vm)+' u.</span></div>'+
-    (reg!==null&&reg!==undefined&&vm>reg*1.1?'<div class="note" style="margin-top:0">Registradas: '+u(reg)+' u. por mes. Estuvo días sin stock, por eso se calcula con lo que vende cuando hay.</div>':'')+
+  var filas='<div class="row" style="margin-top:8px"><span>Vende por mes '+(real?'(lo vendido de verdad'+(p.mesesMargen?', '+p.mesesMargen+' meses con stock':'')+')':'(promedio)')+'</span><span>'+u(vm)+' u.</span></div>'+
+    (!real&&reg!==null&&reg!==undefined&&vm>reg*1.1?'<div class="note" style="margin-top:0">Registradas: '+u(reg)+' u. por mes. Estuvo días sin stock, por eso se calcula con lo que vende cuando hay.</div>':'')+
     '<div class="row"><span>Deja por mes</span><span class="'+(deja>=parte?'pos':'neg')+'">'+pesos(deja)+'</span></div>'+
     '<div class="row"><span>'+(cg.etapa===2?'Su parte de gastos y ganancia':'Su parte de los gastos')+'</span><span>'+pesos(parte)+' por mes</span></div>'+
     '<div class="row"><span>Tiene que vender (con este precio)</span><span>'+(necesita===null?'<b class="neg">no llega</b>':u(necesita)+' u. por mes')+'</span></div>'+

@@ -4296,3 +4296,21 @@ test('v324 (ECHU 9.02): Ventas › Productos vendidos por día, mes o desde / ha
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
+
+test('v326 (ECHU 9.03): la ficha evalúa el margen con lo que vende DE VERDAD (sin los meses sin stock), no lo llevado a mes entero', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    const r = await page.evaluate(() => {
+      const cg = {porProducto: 3500, porVenta: 0.37, etapa: 1};
+      const base = {precio: 9180, porVenta: 0.039, ventaMensual: 27.6, cuotaGastos: cg, minimo: 0.5};
+      const viejo = evaluarRotacion(Object.assign({}, base), 4800);
+      const real = evaluarRotacion(Object.assign({}, base, {ventaMargen: 13, mesesMargen: 4}), 4800);
+      const sinDato = evaluarRotacion(Object.assign({}, base, {ventaMargen: 0, mesesMargen: 0}), 4800);
+      return {viejo: viejo.filas, real: real.filas + real.texto, sin: sinDato.texto};
+    });
+    assert.match(r.viejo, /Vende por mes \(promedio\)\s*<\/span><span>27,6 u\./);
+    assert.match(r.real, /Vende por mes \(lo vendido de verdad, 4 meses con stock\)<\/span><span>13 u\./);
+    assert.match(r.sin, /No se puede calcular: en los últimos meses estuvo sin stock/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
