@@ -302,7 +302,7 @@ test('versión de consulta: es la misma app (Resumen, Productos y Simular) sin A
   await page.getByText('Este mes · noviembre').waitFor({state: 'attached'});
   assert.equal(await page.evaluate(() => document.body.classList.contains('consulta')), true);
   const visibles = await page.$$eval('#bnav button', bs => bs.filter(b => b.offsetParent).map(b => b.dataset.b));
-  assert.deepEqual(visibles, ['resumen', 'productos', 'admin', 'facturas']);
+  assert.deepEqual(visibles, ['resumen', 'buscar', 'productos', 'admin', 'facturas'], 'v323: también Buscar (sin tildar para cambiar precios)');
   for (const t of visibles.filter(x => x !== 'admin' && x !== 'facturas')) { await page.click('#bnav button[data-b="' + t + '"]'); await page.waitForTimeout(300); }
   await page.click('#productos .bcomp button[data-t="simulador"]'); await page.waitForTimeout(300);
   // Con el PIN de consulta no se pide el Inicio (muestra plata y cajas).
@@ -4189,6 +4189,104 @@ test('v320: los desplegables del capital son filas sutiles (texto azul, flechita
     assert.deepEqual(f.map(x => x.txt), ['Activos y descontinuados ▾', 'Cierre de cada mes ▾']);
     assert.equal(await page.locator('#capcard button').count(), 0, 'sin botones grandes');
     await page.screenshot({path: 'test-results/v320-capital.png', clip: await page.locator('#capcard').boundingBox()});
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v323 (ECHU 9.01): solapa Buscar (entre Ventas y Caja) con el buscador y la Lista: filtros, orden, margen, competencia; subir / bajar con el precio elegido', async () => {
+  const marcas = [];
+  DATOS.lista_productos = {items: [
+    ['100', 'SHAMPOO A', '7790000000100', 5, 0, 4800, 3000, 6000, 0, 0],
+    ['200', 'CREMA B', '7790000000200', 0, 0, 2000, 1500, 2100, 0, 0],
+    ['300', 'JABON VIEJO', '7790000000300', 2, 1, 1000, 400, 0, 0, 0],
+    ['400', 'DEO C', '7790000000400', 7, 0, 3000, 2900, 2500, {acc: 'bajar', precio: 2790}, 1]], elegidos: 1};
+  DATOS.marcar_precio = p => { marcas.push([p.codigo, p.acc, p.precio]); if (p.acc && Number(p.precio) < 100) throw new Error('Poné el precio de venta nuevo.');
+    return {codigo: p.codigo, elegido: p.acc ? {acc: p.acc, precio: Number(p.precio)} : null, total: 1}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    const orden = await page.evaluate(() => Array.from(document.querySelectorAll('#bnav button')).filter(b => getComputedStyle(b).display !== 'none').map(b => b.dataset.b));
+    assert.deepEqual(orden, ['inicio', 'resumen', 'buscar', 'caja', 'productos', 'mas']);
+    await page.click('#bnav button[data-b="buscar"]');
+    assert.ok(await page.locator('#q').isVisible(), 'el buscador de siempre');
+    assert.equal(await page.locator('#productos #q').count(), 0, 'ya no está en Compras');
+    await page.click('#bseg button[data-v="lista"]');
+    await page.locator('#lxlista .lx').first().waitFor();
+    const cods = () => page.$$eval('#lxlista .lx', l => l.map(e => e.dataset.c));
+    assert.deepEqual(await cods(), ['200', '400', '300', '100'], 'orden alfabético');
+    const t = await page.locator('#lxlista .lx[data-c="100"]').innerText();
+    assert.match(t, /SHAMPOO A/); assert.match(t, /100 · 7790000000100 · Activo · Hay 5/); assert.match(t, /Precio \$ 4\.800/); assert.match(t, /Margen 38%/); assert.match(t, /Competencia \$ 6\.000 ▼ 20%/);
+    assert.match(await page.locator('#lxlista .lx[data-c="400"]').innerText(), /▼ Baja a \$ 2\.790 en la próxima corrida/);
+    assert.equal(await page.locator('#lxlista .lx[data-c="100"] input').count(), 0, 'solo ver: sin casillas');
+    // filtros, orden y buscador de la lista
+    await page.selectOption('#lxstock', 'sin'); assert.deepEqual(await cods(), ['200']);
+    await page.selectOption('#lxstock', 'con'); await page.selectOption('#lxest', 'D'); assert.deepEqual(await cods(), ['300']);
+    await page.selectOption('#lxest', ''); await page.selectOption('#lxstock', ''); await page.selectOption('#lxord', 'comp'); assert.deepEqual(await cods(), ['100', '200', '400', '300']);
+    await page.selectOption('#lxord', 'margen'); assert.deepEqual(await cods(), ['400', '200', '100', '300']);
+    await page.selectOption('#lxord', 'nombre'); await page.fill('#lxq', 'shampoo'); await page.waitForTimeout(400); assert.deepEqual(await cods(), ['100']);
+    // subir: tildo, me propone la competencia, pongo mi precio y Listo
+    await page.click('#lxfun button[data-f="subir"]');
+    await page.check('#lxlista input[data-m="100"]');
+    assert.equal(await page.inputValue('#lxp'), '$ 6.000', 'propone el promedio de la competencia');
+    await page.fill('#lxp', '5990'); await page.waitForTimeout(100);
+    assert.match(await page.locator('#lxmg').innerText(), /Margen con ese precio: 50%/);
+    await page.click('#lxok'); await page.locator('#lxlista .lxe').first().waitFor();
+    assert.deepEqual(marcas[0], ['100', 'subir', '5990']);
+    assert.match(await page.locator('#lxlista .lx[data-c="100"]').innerText(), /▲ Sube a \$ 5\.990 en la próxima corrida · margen 50%/);
+    // error del servidor: se ve y no se marca
+    await page.fill('#lxq', 'crema'); await page.waitForTimeout(400);
+    await page.check('#lxlista input[data-m="200"]'); await page.fill('#lxp', '5'); await page.click('#lxok');
+    await page.waitForFunction(() => /precio/.test(document.querySelector('#lxerr').innerText));
+    // destildar uno elegido: se saca
+    await page.fill('#lxq', ''); await page.waitForTimeout(400); await page.selectOption('#lxord', 'marcados');
+    assert.deepEqual(await cods(), ['400', '100']);
+    await page.uncheck('#lxlista input[data-m="400"]'); await page.waitForFunction(() => !/Baja a/.test(document.querySelector('#lxlista').innerText));
+    assert.deepEqual(marcas[marcas.length - 1], ['400', '', 'undefined'].slice(0, 2).concat([marcas[marcas.length - 1][2]]));
+    assert.match(await page.locator('#lxnota').innerText(), /1 para cambiar en la próxima corrida/);
+    await page.setViewportSize({width: 360, height: 800});
+    await page.selectOption('#lxord', 'nombre'); await page.click('#lxfun button[data-f="bajar"]'); await page.check('#lxlista input[data-m="400"]');
+    assert.equal(await page.inputValue('#lxp'), '$ 2.500', 'bajar: propone la competencia si es menos');
+    await page.screenshot({path: 'test-results/v323-lista.png', fullPage: false});
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v324 (ECHU 9.02): Ventas › Productos vendidos por día, mes o desde / hasta, alfabético, con búsqueda, margen y total', async () => {
+  const pedidos = [];
+  DATOS.ventas_productos = p => { pedidos.push([p.desde, p.hasta]);
+    return {desde: p.desde, hasta: p.hasta, primero: '2026-11-01', ultimo: '2026-12-18', total: 0, unidades: 0, margen: null, items: p.desde === '2026-11-01' ? [] : [
+      ['100', 'SHAMPOO A', 2, 9000, 6000, 9000], ['200', 'CREMA B', 1, 2000, 0, 0], ['050', 'ACONDICIONADOR', 3, 3000, 2400, 3000]]}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#vpdesp').waitFor();
+    assert.equal(await page.locator('#vplista').count(), 0, 'cerrado hasta tocarlo');
+    assert.equal(pedidos.length, 0);
+    await page.click('#vpdesp');
+    await page.locator('#vplista .vp').first().waitFor();
+    assert.equal(pedidos[0][0], pedidos[0][1], 'hoy: un solo día');
+    const cods = () => page.$$eval('#vplista .vp', l => l.map(e => e.dataset.c));
+    assert.deepEqual(await cods(), ['050', '200', '100'], 'alfabético');
+    assert.match(await page.locator('#vplista .vp[data-c="100"]').innerText(), /SHAMPOO A\s*100\s*Precio \$ 4\.500\s*Margen 33%\s*2 u\.\s*Total \$ 9\.000/);
+    assert.match(await page.locator('#vplista .vp[data-c="200"]').innerText(), /Margen -/);
+    assert.match(await page.locator('#vpnota').innerText(), /6 unidades de 3 productos · total \$ 14\.000 · margen 30,0%/);
+    await page.selectOption('#vpord', 'margen'); assert.deepEqual(await cods(), ['050', '100', '200']);
+    await page.selectOption('#vpord', 'u'); assert.deepEqual(await cods(), ['050', '100', '200']);
+    await page.fill('#vpq', 'sham'); await page.waitForTimeout(400); assert.deepEqual(await cods(), ['100']);
+    assert.match(await page.locator('#vpnota').innerText(), /2 unidades de 1 productos · total \$ 9\.000/);
+    // un mes
+    await page.click('#vpseg button[data-m="mes"]'); await page.fill('#vpmes', '2026-11'); await page.dispatchEvent('#vpmes', 'change');
+    await page.waitForFunction(() => /No hay ventas/.test(document.querySelector('#vplista').innerText));
+    assert.deepEqual(pedidos[pedidos.length - 1], ['2026-11-01', '2026-11-30']);
+    // desde / hasta
+    await page.click('#vpseg button[data-m="rango"]'); await page.fill('#vpdesde', '2026-12-10'); await page.dispatchEvent('#vpdesde', 'change');
+    await page.fill('#vphasta', '2026-12-15'); await page.dispatchEvent('#vphasta', 'change');
+    await page.waitForFunction(() => /10\/12\/2026 al 15\/12\/2026/.test(document.querySelector('#vpnota').innerText));
+    assert.deepEqual(pedidos[pedidos.length - 1], ['2026-12-10', '2026-12-15']);
+    // un día
+    await page.click('#vpseg button[data-m="dia"]'); await page.fill('#vpdia', '2026-12-17'); await page.dispatchEvent('#vpdia', 'change');
+    await page.waitForFunction(() => /^17\/12\/2026:/.test(document.querySelector('#vpnota').innerText));
+    await page.setViewportSize({width: 360, height: 800}); await page.fill('#vpq', ''); await page.waitForTimeout(300);
+    await page.locator('#vpcard').screenshot({path: 'test-results/v324-vendidos.png'});
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });

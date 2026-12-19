@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=322;
+var APP_V=324;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -88,6 +88,12 @@ label{font-size:12px;color:var(--gris);font-weight:600;display:block;margin:10px
 .btn{background:var(--azul2);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-weight:600;cursor:pointer;font-size:14px}
 .btn.sec{background:var(--celeste);color:var(--azul2)}
 .desp{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px dashed #dadce0;color:var(--azul2);font-size:14px;font-weight:700;cursor:pointer;user-select:none}.desp+div:not(.oculto){padding-bottom:6px}
+.vpfil{display:flex;gap:6px;margin-top:6px}.vpfil input,.vpfil select{padding:9px 8px;font-size:13px;min-width:0;flex:1}
+.vp{padding:8px 0;border-bottom:1px solid var(--linea);cursor:pointer}.vp:last-child{border-bottom:0}.vp .t{font-weight:700;font-size:14px}.vp .p{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;margin-top:3px}.vp .p b{font-weight:700}
+.lxfil{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.lxfil select{padding:9px 8px;font-size:13px}.lxfil select:last-child{grid-column:1/-1}
+.lx{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--linea);cursor:pointer}.lx:last-child{border-bottom:0}
+.lx input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--azul2)}.lx .n{flex:1;min-width:0}.lx .t{font-weight:700;font-size:14px}
+.lx .s{font-size:12px;color:var(--gris);margin-top:2px}.lxe{font-size:13px;color:var(--azul2);font-weight:700;margin-top:4px}.lxbox{margin-top:8px;background:var(--celeste);border-radius:10px;padding:8px 10px}.lxbox label{margin:0 0 4px;color:var(--azul2)}.lxrow{display:flex;gap:6px}.lxrow input{flex:1;padding:9px 10px}.lxrow .btn{padding:9px 14px}.lx .p{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:4px}.lx .p b{font-weight:700}
 .capg{padding:6px 0 8px}.capg+.capg{border-top:1px solid var(--linea)}.capl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .btns .btn{flex:1;min-width:120px;font-size:12px;padding:9px 8px}
@@ -273,6 +279,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
     <button data-tab="resumen">Resumen</button>
     <button data-tab="caja" class="solo-completo">Caja</button>
     <button data-tab="mas" class="solo-completo">Más</button>
+    <button data-tab="buscar">Buscar</button>
     <button data-tab="productos">Productos</button>
     <button data-tab="simulador">Simular</button>
     <button data-tab="admin" class="solo-completo">Administración</button>
@@ -359,14 +366,32 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
     <div class="note">Próximamente acá: Equipo (tareas delegadas), Contador (Excel del mes) e Informes del mes.</div>
   </section>
 
-  <section id="productos" class="oculto">
-    <div class="seg bcomp" style="margin-top:0"><button class="on" data-t="productos">Productos</button><button data-t="simulador">Acciones y pedidos</button></div>
-    <div class="card">
+  <section id="buscar" class="oculto">
+    <!-- v323: solapa propia (Eze, 18/12): Buscar (el buscador de siempre) y Lista (todos los productos menos los EXCLUYENTES). -->
+    <div class="seg" id="bseg" style="margin-top:0"><button class="on" data-v="buscar">Buscar</button><button data-v="lista">Lista</button></div>
+    <div id="bbuscar"><div class="card">
       <h2>Buscar producto</h2>
       <input id="q" placeholder="Nombre, código, código de barras o proveedor" autocomplete="off">
       <div class="lista" id="resultados"></div>
-    </div>
-    <div class="card solo-completo" id="opcard" style="margin-top:12px">
+    </div></div>
+    <div id="blista" class="oculto"><div class="card">
+      <h2>Lista de productos</h2>
+      <input id="lxq" placeholder="Filtrar por nombre, código o código de barras" autocomplete="off">
+      <div class="lxfil">
+        <select id="lxstock"><option value="">Stock: todos</option><option value="con">Con stock</option><option value="sin">Sin stock</option></select>
+        <select id="lxest"><option value="">Activos y desc.</option><option value="A">Activos</option><option value="D">Descontinuados</option></select>
+        <select id="lxord"><option value="nombre">Orden alfabético</option><option value="comp">Más baratos que la competencia</option><option value="margen">Menor margen</option><option value="marcados">Los elegidos para cambiar</option></select>
+      </div>
+      <div class="seg solo-completo" id="lxfun"><button class="on" data-f="">Solo ver</button><button data-f="subir">▲ Subir precio</button><button data-f="bajar">▼ Bajar precio</button></div>
+      <div id="lxnota" class="note"></div>
+      <div id="lxlista" class="lista"><div class="note">Cargando…</div></div>
+      <div class="btns"><button class="btn sec oculto" id="lxmas">Ver más</button></div>
+    </div></div>
+  </section>
+
+  <section id="productos" class="oculto">
+    <div class="seg bcomp" style="margin-top:0"><button class="on" data-t="productos">Productos</button><button data-t="simulador">Acciones y pedidos</button></div>
+    <div class="card solo-completo" id="opcard" style="margin-top:0">
       <!-- v269 (punto 17): minimizado; se despliega al tocarlo. -->
       <details id="opdet"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Sugerencias de compra</h2><span class="rk" id="opver">ver ▾</span></summary>
       <div id="opnota" class="note">Cargando…</div>
@@ -645,7 +670,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
     </div>
   </section>
 </main>
-<div id="bnav"><button data-b="inicio" class="on solo-completo"><b>⌂</b>Inicio</button><button data-b="resumen"><b>↗</b>Ventas</button><button data-b="caja" class="solo-completo"><b>$</b>Caja y plata</button><button data-b="productos"><b>▦</b>Compras</button><button data-b="mas" class="solo-completo"><b>≡</b>Más</button><button data-b="admin" class="solo-consulta"><b>$</b>Gastos</button><button data-b="facturas" class="solo-consulta"><b>▤</b>Facturas</button></div>
+<div id="bnav"><button data-b="inicio" class="on solo-completo"><b>⌂</b>Inicio</button><button data-b="resumen"><b>↗</b>Ventas</button><button data-b="buscar"><b><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="vertical-align:-3px"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></b>Buscar</button><button data-b="caja" class="solo-completo"><b>$</b>Caja y plata</button><button data-b="productos"><b>▦</b>Compras</button><button data-b="mas" class="solo-completo"><b>≡</b>Más</button><button data-b="admin" class="solo-consulta"><b>$</b>Gastos</button><button data-b="facturas" class="solo-consulta"><b>▤</b>Facturas</button></div>
 </div>
 
 <script>
@@ -802,13 +827,13 @@ function err(e){return '<div class="card"><b class="neg">Error:</b> '+esc(e&&e.m
 
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
   document.querySelectorAll('nav button').forEach(function(x){x.classList.toggle('on',x===b)});
-  ['inicio','resumen','caja','mas','productos','simulador','admin','ajustes'].forEach(function(t){$(t).classList.toggle('oculto',t!==b.dataset.tab)});
+  ['inicio','resumen','buscar','caja','mas','productos','simulador','admin','ajustes'].forEach(function(t){$(t).classList.toggle('oculto',t!==b.dataset.tab)});
   marcarBnav(b.dataset.tab);
   window.scrollTo(0,0);
 }});
 // v107: botones de abajo. Ventas = Resumen; Compras = Productos y Simular; Más = Contabilidad, Limpieza y Ajustes.
 var FACQ=false; // v251: en la app de consultas, la solapa Facturas (va dentro de Administración)
-var BNAV_DE={inicio:'inicio',resumen:'resumen',caja:'caja',productos:'productos',simulador:'productos',mas:'mas',admin:'mas',ajustes:'mas'};
+var BNAV_DE={inicio:'inicio',resumen:'resumen',buscar:'buscar',caja:'caja',productos:'productos',simulador:'productos',mas:'mas',admin:'mas',ajustes:'mas'};
 function marcarBnav(tab){var k=esConsulta()&&tab==='admin'?(FACQ?'facturas':'admin'):(BNAV_DE[tab]||tab);document.querySelectorAll('#bnav button').forEach(function(x){x.classList.toggle('on',x.dataset.b===k)})}
 document.querySelectorAll('#bnav button').forEach(function(b){b.onclick=function(){
   var t=b.dataset.b;
@@ -2294,6 +2319,7 @@ function pintarResumen(d){
     '<div class="row"><span>Tareas pendientes</span><span>'+$$(d.tareas)+'</span></div></div>';
   h+='</div>';
 
+  h+='<div class="card" id="vpcard" style="margin-top:12px"></div>';   // v324 (ECHU 9.02): productos vendidos
   // Gráfico por mes
   var meses=d.meses.slice(-12);
   if(meses.length){
@@ -2330,6 +2356,7 @@ function pintarResumen(d){
     'Queda un ícono como una app más. Entrás con tu PIN, sin cuenta de Google.</div></div></div>';
   $('resumen').innerHTML='<div id="vcap">'+capHtml(CAP)+'</div>'+h;   // v318 (ECHU 8.97): el capital arriba de todo
   capCargar();
+  vpMontar();   // v324
   if($('detdias'))pintarDetalleDias(d);
   var rr=retornoTxt(d.retornoCompras,true);
   var mt2=mercaderiaTxt(d.retornoCompras);
@@ -2566,6 +2593,135 @@ function buscador(input,cont,alElegir){
   });
 }
 buscador($('q'),$('resultados'),function(c){verProducto(c)});
+/* ---------- v324: Ventas › Productos vendidos (por día, por mes o desde / hasta) ---------- */
+var VP={abierto:false,modo:'hoy',dia:'',mes:'',desde:'',hasta:'',d:null,ver:100,pedido:'',q:'',ord:''};
+function vpHoy(){var f=new Date(Date.now()-3*3600000);return f.toISOString().slice(0,10)}
+function vpRango(){var h=vpHoy();if(VP.modo==='hoy')return [h,h];if(VP.modo==='dia'){var d=VP.dia||h;return [d,d]}
+  if(VP.modo==='mes'){var m=VP.mes||h.slice(0,7),y=Number(m.slice(0,4)),mm=Number(m.slice(5,7)),u=new Date(Date.UTC(y,mm,0)).getUTCDate();return [m+'-01',m+'-'+String(u).padStart(2,'0')]}
+  var a=VP.desde||h.slice(0,8)+'01',b=VP.hasta||h;return a<=b?[a,b]:[b,a]}
+function vpMontar(){var c=$('vpcard');if(!c)return;
+  var h='<div class="desp" role="button" id="vpdesp" style="border-top:0;padding-top:0"><span>Productos vendidos</span><span>'+(VP.abierto?'▴':'▾')+'</span></div>';
+  if(VP.abierto){h+='<div class="seg" id="vpseg" style="margin-top:4px">'+[['hoy','Hoy'],['dia','Un día'],['mes','Un mes'],['rango','Desde / hasta']].map(function(x){return '<button data-m="'+x[0]+'"'+(VP.modo===x[0]?' class="on"':'')+'>'+x[1]+'</button>'}).join('')+'</div>';
+    var r=vpRango();
+    if(VP.modo==='dia')h+='<div class="vpfil"><input type="date" id="vpdia" value="'+r[0]+'"></div>';
+    if(VP.modo==='mes')h+='<div class="vpfil"><input type="month" id="vpmes" value="'+r[0].slice(0,7)+'"></div>';
+    if(VP.modo==='rango')h+='<div class="vpfil"><input type="date" id="vpdesde" value="'+r[0]+'"><input type="date" id="vphasta" value="'+r[1]+'"></div>';
+    h+='<div class="vpfil"><input id="vpq" placeholder="Buscar producto" autocomplete="off" value="'+esc(VP.q||'')+'"><select id="vpord"><option value="nombre">Alfabético</option><option value="margen">Menor margen</option><option value="u">Más vendidos</option></select></div>'+
+      '<div id="vpnota" class="note"></div><div id="vplista" class="lista"></div><div class="btns"><button class="btn sec oculto" id="vpmas">Ver más</button></div>'}
+  c.innerHTML=h;
+  $('vpdesp').onclick=function(){VP.abierto=!VP.abierto;vpMontar()};
+  if(!VP.abierto)return;
+  c.querySelectorAll('#vpseg button').forEach(function(b){b.onclick=function(){VP.modo=b.dataset.m;VP.ver=100;vpMontar()}});
+  var cambio=function(id,k){var e=$(id);if(e)e.onchange=function(){VP[k]=e.value;VP.ver=100;vpCargar()}};
+  cambio('vpdia','dia');cambio('vpmes','mes');cambio('vpdesde','desde');cambio('vphasta','hasta');
+  if(VP.ord)$('vpord').value=VP.ord;
+  $('vpord').onchange=function(){VP.ord=$('vpord').value;vpPintar()};
+  (function(){var t=null;$('vpq').addEventListener('input',function(){clearTimeout(t);t=setTimeout(function(){VP.q=$('vpq').value;VP.ver=100;vpPintar()},250)})})();
+  $('vpmas').onclick=function(){VP.ver+=100;vpPintar()};
+  vpCargar();
+}
+function vpCargar(){var r=vpRango(),k=r.join('|');
+  if(VP.d&&VP.pedido===k){vpPintar();return}
+  VP.pedido=k;VP.d=null;$('vplista').innerHTML='<div class="note">Cargando…</div>';$('vpnota').textContent='';
+  api('ventas_productos',{desde:r[0],hasta:r[1]}).then(function(d){if(VP.pedido!==k)return;VP.d=d;vpPintar()})
+    .catch(function(e){if(VP.pedido!==k)return;VP.pedido='';if($('vplista'))$('vplista').innerHTML=/Acción/i.test(e.message)?'<div class="note">Para ver los productos vendidos, pegá ECHU 9.02.</div>':err(e)});
+}
+function vpMargen(x){return x[5]>0?(x[5]-x[4])/x[5]:null}
+function vpPintar(){var d=VP.d;if(!d||!$('vplista'))return;
+  var q=String(VP.q||'').toLowerCase().trim().split(/\s+/).filter(Boolean),o=VP.ord||'nombre';
+  var l=(d.items||[]).filter(function(x){var t=(x[0]+' '+x[1]).toLowerCase();return q.every(function(w){return t.indexOf(w)>=0})});
+  var nom=function(a,b){return String(a[1]).localeCompare(String(b[1]))};
+  if(o==='margen')l.sort(function(a,b){var x=vpMargen(a),y=vpMargen(b);if(x===null&&y===null)return nom(a,b);if(x===null)return 1;if(y===null)return -1;return x-y||nom(a,b)});
+  else if(o==='u')l.sort(function(a,b){return b[2]-a[2]||nom(a,b)});else l.sort(nom);
+  var tu=0,tf=0,tc=0,tfc=0;l.forEach(function(x){tu+=x[2];tf+=x[3];tc+=x[4];tfc+=x[5]});
+  var dd=function(k){return k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4)};
+  $('vpnota').innerHTML=(d.desde===d.hasta?dd(d.desde):dd(d.desde)+' al '+dd(d.hasta))+': <b>'+$$(tu)+' unidades</b> de '+$$(l.length)+' productos · total <b>'+pesos(tf)+'</b>'+(tfc>0?' · margen <b>'+pct((tfc-tc)/tfc,1)+'</b>':'')+
+    (!l.length&&d.ultimo&&d.hasta>d.ultimo?'<br>Las ventas se cargan con los PDF de las cajas: hay hasta el '+dd(d.ultimo)+'.':'');
+  $('vplista').innerHTML=l.length?l.slice(0,VP.ver).map(function(x){var m=vpMargen(x),pr=x[2]>0?x[3]/x[2]:0;
+    return '<div class="vp" data-c="'+esc(x[0])+'"><div class="t">'+esc(x[1])+'</div><div class="p"><span class="rk">'+esc(x[0])+'</span><span>Precio <b>'+pesos(pr)+'</b></span>'+
+      '<span>Margen <b class="'+(m!==null&&m<0.3?'neg':'')+'">'+(m===null?'-':pct(m,0))+'</b></span><span><b>'+$$(x[2])+'</b> u.</span><span>Total <b>'+pesos(x[3])+'</b></span></div></div>'}).join(''):'<div class="note">No hay ventas'+(q.length?' de ese producto':'')+' en esas fechas.</div>';
+  $('vpmas').classList.toggle('oculto',l.length<=VP.ver);
+  $('vplista').querySelectorAll('.vp').forEach(function(el){el.onclick=function(){verProducto(el.dataset.c)}});
+}
+/* ---------- v323: Buscar › Lista (todos los productos menos los EXCLUYENTES, en orden alfabético) ----------
+   Función (Eze, 18/12): elegís Subir o Bajar, tildás el producto, ponés el precio de venta y queda para que el agente lo cambie
+   en la próxima corrida. x = [cod, producto, barras, stock, desc 0/1, precio, costo, competencia, elegido {acc, precio} o 0, misma gama]. */
+var LX={items:null,ver:100,cargando:false,fun:'',abierto:''};
+function lxMargen(x){return x[5]>0&&x[6]>0?(x[5]-x[6])/x[5]:null}
+function lxComp(x){return x[7]>0&&x[5]>0?x[5]/x[7]-1:null}   // negativo = más barato que la competencia
+function lxFiltrados(){
+  var q=($('lxq').value||'').toLowerCase().trim().split(/\s+/).filter(Boolean),st=$('lxstock').value,es=$('lxest').value,o=$('lxord').value;
+  var l=(LX.items||[]).filter(function(x){
+    if(st==='con'&&!(x[3]>0))return false;if(st==='sin'&&x[3]>0)return false;
+    if(es==='A'&&x[4])return false;if(es==='D'&&!x[4])return false;
+    if(o==='marcados'&&!x[8])return false;
+    if(q.length){var t=(x[0]+' '+x[1]+' '+x[2]).toLowerCase();if(!q.every(function(w){return t.indexOf(w)>=0}))return false}
+    return true});
+  var nom=function(a,b){return String(a[1]).localeCompare(String(b[1]))},por=function(f){return function(a,b){var x=f(a),y=f(b);if(x===null&&y===null)return nom(a,b);if(x===null)return 1;if(y===null)return -1;return x-y||nom(a,b)}};
+  l.sort(o==='comp'?por(lxComp):o==='margen'?por(lxMargen):nom);
+  return l;
+}
+function lxTerm(v){v=Math.round(v);if(v<1000)return Math.max(10,Math.round(v/10)*10);var c=Math.floor(v/100)*100+90;return c}
+function lxSugerido(x,acc){   // la competencia si sirve para ese lado; si no, 10%
+  if(acc==='subir')return x[7]>x[5]+0.5?Math.round(x[7]):lxTerm(x[5]*1.1);
+  return x[7]>0&&x[7]<x[5]-0.5?Math.round(x[7]):lxTerm(x[5]*0.9);
+}
+function lxFila(x){
+  var m=lxMargen(x),c=lxComp(x),e=x[8]||null,f=LX.fun,ab=LX.abierto===x[0];
+  var marca=!esConsulta()&&(f||e)?'<input type="checkbox" data-m="'+esc(x[0])+'"'+(e||ab?' checked':'')+' aria-label="Elegir">':'';
+  var h='<div class="lx" data-c="'+esc(x[0])+'">'+marca+'<div class="n"><div class="t">'+esc(x[1])+'</div>'+
+    '<div class="s">'+esc(x[0])+(x[2]?' · '+esc(x[2]):'')+' · '+(x[4]?'<b class="neg">Descontinuado</b>':'Activo')+' · '+(x[3]>0?'<b class="pos">Hay '+$$(x[3])+'</b>':'<b class="neg">No hay</b>')+'</div>'+
+    '<div class="p"><span>Precio <b>'+pesos(x[5])+'</b></span><span>Margen <b class="'+(m!==null&&m<0.3?'neg':'')+'">'+(m===null?'-':pct(m,0))+'</b></span>'+
+    '<span>Competencia <b>'+(x[7]>0?pesos(x[7]):'-')+'</b>'+(c!==null?' <b class="'+(c<0?'neg':'pos')+'">'+(c<0?'▼ ':'▲ ')+pct(Math.abs(c),0)+'</b>':'')+(x[9]?' <span class="rk">(misma gama)</span>':'')+'</span></div>';
+  if(e&&!ab)h+='<div class="lxe">'+(e.acc==='bajar'?'▼ Baja':'▲ Sube')+' a <b>'+pesos(e.precio)+'</b> en la próxima corrida · margen '+(x[6]>0?pct((e.precio-x[6])/e.precio,0):'-')+'</div>';
+  if(ab){var acc=e?e.acc:f,sug=e?e.precio:lxSugerido(x,acc);
+    h+='<div class="lxbox" data-b="'+esc(x[0])+'"><label>'+(acc==='bajar'?'▼ Bajar':'▲ Subir')+' el precio de venta a</label>'+
+      '<div class="lxrow"><input class="pesos" inputmode="decimal" id="lxp" value="'+esc(fmtPesos(sug))+'"><button class="btn" id="lxok">Listo</button></div>'+
+      '<div class="note" id="lxmg"></div><div class="note" id="lxerr" style="color:var(--rojo);font-weight:600"></div>'+
+      (e?'<button class="btn sec" id="lxquitar" style="margin-top:6px">No cambiarlo</button>':'')+'</div>'}
+  return h+'</div></div>';
+}
+function lxMg(x){var v=parsePesos($('lxp').value);$('lxmg').textContent=v>0?'Margen con ese precio: '+(x[6]>0?pct((v-x[6])/v,0):'-')+(x[7]>0?' · competencia '+pesos(x[7]):''):''}
+function lxGuardar(x,acc,precio){
+  $('lxok').disabled=true;$('lxerr').textContent='';
+  api('marcar_precio',{codigo:x[0],acc:acc,precio:precio}).then(function(r){x[8]=r&&r.elegido?{acc:r.elegido.acc,precio:r.elegido.precio}:0;LX.abierto='';lxPintar()})
+    .catch(function(e){if($('lxok'))$('lxok').disabled=false;if($('lxerr'))$('lxerr').textContent=e.message});
+}
+function lxPintar(){
+  if(!LX.items)return;
+  var l=lxFiltrados(),el=LX.items.filter(function(x){return x[8]}).length;
+  $('lxnota').innerHTML=$$(l.length)+' productos'+(el?' · <b>'+el+' para cambiar en la próxima corrida</b>':'')+(!esConsulta()&&LX.fun?' · tildá el producto y poné el precio':'');
+  $('lxlista').innerHTML=l.length?l.slice(0,LX.ver).map(lxFila).join(''):'<div class="note">No hay productos con esos filtros.</div>';
+  $('lxmas').classList.toggle('oculto',l.length<=LX.ver);
+  $('lxlista').querySelectorAll('.lx').forEach(function(el){el.onclick=function(e){if(e.target.closest('.lxbox')||e.target.tagName==='INPUT')return;if(LX.abierto===el.dataset.c)return;verProducto(el.dataset.c)}});
+  $('lxlista').querySelectorAll('input[data-m]').forEach(function(ch){ch.onchange=function(){
+    var cod=ch.dataset.m,x=LX.items.filter(function(y){return y[0]===cod})[0];
+    if(ch.checked){LX.abierto=cod;lxPintar();return}
+    if(LX.abierto===cod&&!(x&&x[8])){LX.abierto='';lxPintar();return}
+    LX.abierto='';api('marcar_precio',{codigo:cod,acc:''}).then(function(){if(x)x[8]=0;lxPintar()}).catch(function(e){alert(e.message);lxPintar()});
+  }});
+  var box=$('lxlista').querySelector('.lxbox');
+  if(box){var x=LX.items.filter(function(y){return y[0]===box.dataset.b})[0],acc=x[8]?x[8].acc:LX.fun;
+    $('lxp').addEventListener('input',function(e){formatearMientrasEscribe(e);lxMg(x)});lxMg(x);
+    $('lxok').onclick=function(){lxGuardar(x,acc,parsePesos($('lxp').value))};
+    if($('lxquitar'))$('lxquitar').onclick=function(){api('marcar_precio',{codigo:x[0],acc:''}).then(function(){x[8]=0;LX.abierto='';lxPintar()}).catch(function(e){$('lxerr').textContent=e.message})};
+  }
+}
+function lxCargar(forzar){
+  if(LX.cargando||(LX.items&&!forzar)){lxPintar();return}
+  LX.cargando=true;$('lxlista').innerHTML='<div class="note">Cargando todos los productos…</div>';
+  api('lista_productos').then(function(d){LX.items=(d&&d.items)||[];LX.cargando=false;lxPintar()})
+    .catch(function(e){LX.cargando=false;$('lxlista').innerHTML=/Acción/i.test(e.message)?'<div class="note">Para ver la lista, pegá ECHU 9.01.</div>':err(e)});
+}
+['lxstock','lxest','lxord'].forEach(function(id){$(id).onchange=function(){LX.ver=100;lxPintar()}});
+(function(){var t=null;$('lxq').addEventListener('input',function(){clearTimeout(t);t=setTimeout(function(){LX.ver=100;lxPintar()},250)})})();
+$('lxmas').onclick=function(){LX.ver+=100;lxPintar()};
+document.querySelectorAll('#lxfun button').forEach(function(b){b.onclick=function(){
+  document.querySelectorAll('#lxfun button').forEach(function(x){x.classList.toggle('on',x===b)});LX.fun=b.dataset.f;LX.abierto='';lxPintar()}});
+document.querySelectorAll('#bseg button').forEach(function(b){b.onclick=function(){
+  document.querySelectorAll('#bseg button').forEach(function(x){x.classList.toggle('on',x===b)});
+  var li=b.dataset.v==='lista';$('bbuscar').classList.toggle('oculto',li);$('blista').classList.toggle('oculto',!li);if(li)lxCargar(false);
+}});
 
 /* ---------------- FICHA DEL PRODUCTO EN PANTALLA COMPLETA (desde el buscador o los rankings) ---------------- */
 var FICHA_Y=0;
