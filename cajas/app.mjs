@@ -7,7 +7,7 @@ import {automaticTurnMatch,declaredPaymentMethods} from './payment-reconciliatio
 import {reconcileTeam,pendingTeamExpenses,teamDeclarationTotals,replaceTeamInbox,visibleTeamDeclarations,misattributedSubmissions} from './team-domain.mjs';
 import {declaredCashWithdrawals,dailyTicketAverage} from './summary-metrics.mjs';
 import {sheetProjection} from './sheet-projection.mjs';
-import {compararExternos,cobrosEnTurno,respuestaAutomatica,correccionCupones,cruzarCobros,medioDeTicket} from './externos.mjs?v=322';
+import {compararExternos,cobrosEnTurno,respuestaAutomatica,correccionCupones,cruzarCobros,medioDeTicket} from './externos.mjs?v=328';
 import {parseReport,cents,difference,summarize,ticketKey} from './parser.mjs';
 import {declaracionesFaltantes,textoSinDeclaracion,envioCorregidoTexto,expenseReceiptRequired,isClosedDay,LOAD_ERROR,normalizeState,reportKey,roster,assign,allTurns,dailyCloses,dayStatus,daySales,cashierMetrics,controlStatus,ticketTotalsConfirmed,ticketRows,paymentRows,transactionRows,productLines,rankProducts,receiptKey,couponSignature,couponStatus,closingBalance,closingAlerts,cashierBalances,turnKey,turnCollection,alertKey,operationalAlerts,openingChecks,cashCarryovers,withinTolerance,remainingCash,correctionKey,effectiveTurn,addClosingCorrection,productExcluded,storeExpenses} from './domain.mjs';
 // Sasha v94: transporte a ECHU (Apps Script) en lugar del servidor de Cloudflare. Las rutas ./api/... se atienden acá.

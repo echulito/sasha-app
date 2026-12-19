@@ -165,3 +165,13 @@ test('v322: el cruce de cobros contra tickets también toma el cobro acreditado 
   const r = cruzarCobros([{hora: '15:36:07', importe: 26198.5}], [], pagos, '09:31', '15:35', [], []);
   assert.equal(r.sinEntrar.length, 0, 'el ticket sí entró'); assert.equal(r.sinTicket.length, 0);
 });
+
+// v328 (Eze, 19/12, REGLA GENERAL): el descuento del ticket va al producto que lo tuvo.
+import {asignarDescuentoTicket} from '../cajas/domain.mjs';
+test('v328: el descuento del ticket va al producto que lo tuvo (talco + Dermaglos: el 30% era del Dermaglos)', () => {
+  const r = m => m ? Object.fromEntries([...m].map(([k, v]) => [k, Math.round(v)])) : null;
+  assert.deepEqual(r(asignarDescuentoTicket([{k: 0, base: 320000}, {k: 1, base: 3285500}], 985636)), {0: 0, 1: 985636});
+  assert.equal(asignarDescuentoTicket([{k: 0, base: 100000}, {k: 1, base: 200000}], 20000), null, 'dos respuestas (20% de uno o 10% del otro): repartido');
+  assert.equal(asignarDescuentoTicket([{k: 0, base: 100000}, {k: 1, base: 200000}], 13700), null, 'no cuadra: repartido');
+  assert.equal(asignarDescuentoTicket([{k: 0, base: 100000}], 10000), null, 'un solo producto');
+});

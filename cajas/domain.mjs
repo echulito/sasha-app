@@ -52,7 +52,19 @@ function compute_paymentRows(s,date){const ticks=new Map(ticketRows(s,date).map(
 export function ticketTotalsConfirmed(s,date){const ts=ticketRows(s,date),cs=allTurns(s,date);return !dayStatus(s,date).complete||!cs.length||withinTolerance(ts.reduce((n,t)=>n+t.amount,0)-cs.reduce((n,c)=>n+c.sales,0));}
 export function transactionRows(s,date){const payments=paymentRows(s,date),dates=new Set(payments.map(r=>r.date+'|'+r.branch));return [...payments,...ticketRows(s,date).filter(r=>!dates.has(r.date+'|'+r.branch)&&ticketTotalsConfirmed(s,r.date))];}
 export const productExcluded=(s,code)=>(s.excludedProductCodes||[]).includes(String(code));
-function compute_productLines(s){return ticketRows(s).flatMap(t=>t.items.filter(item=>!productExcluded(s,item.code)).map((item,index)=>({...item,date:t.date,branch:t.branch,box:t.box,ticket:t.ticket,time:t.time,cashier:assign(s,t).name,cashierId:assign(s,t).id,basis:assign(s,t).basis,discountPercent:t.discountPercent,line:index+1,source:t.source})));}
+// v328 (Eze, 19/12, REGLA GENERAL): el descuento del ticket va al producto que lo tuvo, no repartido entre todos (Civil lo reparte).
+// Se busca el único producto (o grupo) cuyo precio por un % redondo da justo el descuento; si no hay una sola respuesta, queda repartido.
+const PCTS_DESC=[5,10,15,20,25,30,35,40,45,50,60,70];
+export function asignarDescuentoTicket(lineas,D){const ls=(lineas||[]).filter(l=>Number(l.base)>0);if(!(D>50)||ls.length<2||ls.length>10)return null;
+  const tol=Math.max(150,D*0.0015),cands=[];
+  for(let m=1;m<(1<<ls.length);m++){const sub=ls.filter((l,i)=>m&(1<<i));if(sub.length===ls.length)continue;const base=sub.reduce((a,l)=>a+Number(l.base),0);
+    for(const p of PCTS_DESC)if(Math.abs(base*p/100-D)<=tol)cands.push({sub,key:sub.map(l=>l.k).sort().join(','),n:sub.length});}
+  if(!cands.length)return null;cands.sort((a,b)=>a.n-b.n);const mejor=cands[0];if(cands.some(x=>x.key!==mejor.key))return null;
+  const base=mejor.sub.reduce((a,l)=>a+Number(l.base),0),out=new Map();ls.forEach(l=>out.set(l.k,0));mejor.sub.forEach(l=>out.set(l.k,D*Number(l.base)/base));return out;}
+function itemsConDescuentoAsignado(t){const d=Number(t.discountPercent)||0;if(!(d>0)||d>=100||(t.items||[]).length<2)return t.items;
+  const ls=t.items.map((it,i)=>({k:i,base:Number(it.net)/(1-d/100),net:Number(it.net)})),D=ls.reduce((a,l)=>a+l.base-l.net,0),as=asignarDescuentoTicket(ls,D);
+  if(!as)return t.items;return t.items.map((it,i)=>({...it,net:Math.round(ls[i].base-(as.get(i)||0)),ticketDiscountAssigned:Math.round(as.get(i)||0),lineDiscountPercent:Math.round((as.get(i)||0)/ls[i].base*10000)/100}));}
+function compute_productLines(s){return ticketRows(s).flatMap(t=>itemsConDescuentoAsignado(t).filter(item=>!productExcluded(s,item.code)).map((item,index)=>({...item,date:t.date,branch:t.branch,box:t.box,ticket:t.ticket,time:t.time,cashier:assign(s,t).name,cashierId:assign(s,t).id,basis:assign(s,t).basis,discountPercent:item.lineDiscountPercent!==undefined?item.lineDiscountPercent:t.discountPercent,ticketDiscountPercent:t.discountPercent,line:index+1,source:t.source})));}
 export function rankProducts(lines){const groups=new Map();for(const r of lines){if(!groups.has(r.code))groups.set(r.code,{code:r.code,name:r.name,units:0,gross:0,net:0,discount:0,receipts:new Set(),lowPriceUnits:0});const g=groups.get(r.code);g.units+=r.quantity;g.gross+=r.gross;g.net+=r.net;g.discount+=r.gross-r.net;g.receipts.add(receiptKey(r));if(r.quantity>0&&r.gross/r.quantity<=1)g.lowPriceUnits+=r.quantity;}return [...groups.values()].map(g=>({...g,tickets:g.receipts.size,averageUnit:g.units?Math.round(g.net/g.units):0,receipts:undefined}));}
 // v155: desde el 11/11/2026 todos los gastos (también los de caja 3) necesitan foto o factura para confirmar el día.
 export const expenseReceiptRequired=e=>e.box!=='0003'||e.date>='2026-11-11';
