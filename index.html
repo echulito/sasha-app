@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=324;
+var APP_V=325;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2607,6 +2607,7 @@ function vpMontar(){var c=$('vpcard');if(!c)return;
     if(VP.modo==='mes')h+='<div class="vpfil"><input type="month" id="vpmes" value="'+r[0].slice(0,7)+'"></div>';
     if(VP.modo==='rango')h+='<div class="vpfil"><input type="date" id="vpdesde" value="'+r[0]+'"><input type="date" id="vphasta" value="'+r[1]+'"></div>';
     h+='<div class="vpfil"><input id="vpq" placeholder="Buscar producto" autocomplete="off" value="'+esc(VP.q||'')+'"><select id="vpord"><option value="nombre">Alfabético</option><option value="margen">Menor margen</option><option value="u">Más vendidos</option></select></div>'+
+      '<div class="vpfil"><select id="vpdesc"><option value="">Sin descontinuados</option><option value="todos">Con descontinuados</option><option value="solo">Solo descontinuados</option></select></div>'+
       '<div id="vpnota" class="note"></div><div id="vplista" class="lista"></div><div class="btns"><button class="btn sec oculto" id="vpmas">Ver más</button></div>'}
   c.innerHTML=h;
   $('vpdesp').onclick=function(){VP.abierto=!VP.abierto;vpMontar()};
@@ -2615,6 +2616,7 @@ function vpMontar(){var c=$('vpcard');if(!c)return;
   var cambio=function(id,k){var e=$(id);if(e)e.onchange=function(){VP[k]=e.value;VP.ver=100;vpCargar()}};
   cambio('vpdia','dia');cambio('vpmes','mes');cambio('vpdesde','desde');cambio('vphasta','hasta');
   if(VP.ord)$('vpord').value=VP.ord;
+  $('vpdesc').value=VP.desc||'';$('vpdesc').onchange=function(){VP.desc=$('vpdesc').value;VP.ver=100;vpPintar()};   // v325: los descontinuados se liquidan: afuera del análisis
   $('vpord').onchange=function(){VP.ord=$('vpord').value;vpPintar()};
   (function(){var t=null;$('vpq').addEventListener('input',function(){clearTimeout(t);t=setTimeout(function(){VP.q=$('vpq').value;VP.ver=100;vpPintar()},250)})})();
   $('vpmas').onclick=function(){VP.ver+=100;vpPintar()};
@@ -2629,16 +2631,18 @@ function vpCargar(){var r=vpRango(),k=r.join('|');
 function vpMargen(x){return x[5]>0?(x[5]-x[4])/x[5]:null}
 function vpPintar(){var d=VP.d;if(!d||!$('vplista'))return;
   var q=String(VP.q||'').toLowerCase().trim().split(/\s+/).filter(Boolean),o=VP.ord||'nombre';
-  var l=(d.items||[]).filter(function(x){var t=(x[0]+' '+x[1]).toLowerCase();return q.every(function(w){return t.indexOf(w)>=0})});
+  var dsc=VP.desc||'',nDesc=(d.items||[]).filter(function(x){return x[6]}).length;
+  var l=(d.items||[]).filter(function(x){if(dsc===''&&x[6])return false;if(dsc==='solo'&&!x[6])return false;var t=(x[0]+' '+x[1]).toLowerCase();return q.every(function(w){return t.indexOf(w)>=0})});
   var nom=function(a,b){return String(a[1]).localeCompare(String(b[1]))};
   if(o==='margen')l.sort(function(a,b){var x=vpMargen(a),y=vpMargen(b);if(x===null&&y===null)return nom(a,b);if(x===null)return 1;if(y===null)return -1;return x-y||nom(a,b)});
   else if(o==='u')l.sort(function(a,b){return b[2]-a[2]||nom(a,b)});else l.sort(nom);
   var tu=0,tf=0,tc=0,tfc=0;l.forEach(function(x){tu+=x[2];tf+=x[3];tc+=x[4];tfc+=x[5]});
   var dd=function(k){return k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4)};
   $('vpnota').innerHTML=(d.desde===d.hasta?dd(d.desde):dd(d.desde)+' al '+dd(d.hasta))+': <b>'+$$(tu)+' unidades</b> de '+$$(l.length)+' productos · total <b>'+pesos(tf)+'</b>'+(tfc>0?' · margen <b>'+pct((tfc-tc)/tfc,1)+'</b>':'')+
+    (dsc===''&&nDesc?'<br><span class="rk">Sin '+nDesc+' descontinuados (se liquidan): no cuentan en el margen.</span>':'')+
     (!l.length&&d.ultimo&&d.hasta>d.ultimo?'<br>Las ventas se cargan con los PDF de las cajas: hay hasta el '+dd(d.ultimo)+'.':'');
   $('vplista').innerHTML=l.length?l.slice(0,VP.ver).map(function(x){var m=vpMargen(x),pr=x[2]>0?x[3]/x[2]:0;
-    return '<div class="vp" data-c="'+esc(x[0])+'"><div class="t">'+esc(x[1])+'</div><div class="p"><span class="rk">'+esc(x[0])+'</span><span>Precio <b>'+pesos(pr)+'</b></span>'+
+    return '<div class="vp" data-c="'+esc(x[0])+'"><div class="t">'+esc(x[1])+(x[6]?' <b class="neg" style="font-size:11px">DESCONTINUADO</b>':'')+'</div><div class="p"><span class="rk">'+esc(x[0])+'</span><span>Precio <b>'+pesos(pr)+'</b></span>'+
       '<span>Margen <b class="'+(m!==null&&m<0.3?'neg':'')+'">'+(m===null?'-':pct(m,0))+'</b></span><span><b>'+$$(x[2])+'</b> u.</span><span>Total <b>'+pesos(x[3])+'</b></span></div></div>'}).join(''):'<div class="note">No hay ventas'+(q.length?' de ese producto':'')+' en esas fechas.</div>';
   $('vpmas').classList.toggle('oculto',l.length<=VP.ver);
   $('vplista').querySelectorAll('.vp').forEach(function(el){el.onclick=function(){verProducto(el.dataset.c)}});

@@ -4254,7 +4254,7 @@ test('v324 (ECHU 9.02): Ventas › Productos vendidos por día, mes o desde / ha
   const pedidos = [];
   DATOS.ventas_productos = p => { pedidos.push([p.desde, p.hasta]);
     return {desde: p.desde, hasta: p.hasta, primero: '2026-11-01', ultimo: '2026-12-18', total: 0, unidades: 0, margen: null, items: p.desde === '2026-11-01' ? [] : [
-      ['100', 'SHAMPOO A', 2, 9000, 6000, 9000], ['200', 'CREMA B', 1, 2000, 0, 0], ['050', 'ACONDICIONADOR', 3, 3000, 2400, 3000]]}; };
+      ['100', 'SHAMPOO A', 2, 9000, 6000, 9000, 0], ['200', 'CREMA B', 1, 2000, 0, 0, 0], ['050', 'ACONDICIONADOR', 3, 3000, 2400, 3000, 0], ['900', 'BLEM CERA VIEJA', 4, 4000, 8000, 4000, 1]]}; };
   const {ctx, page, errores} = await abrir();
   try {
     await page.click('#bnav button[data-b="resumen"]');
@@ -4269,6 +4269,12 @@ test('v324 (ECHU 9.02): Ventas › Productos vendidos por día, mes o desde / ha
     assert.match(await page.locator('#vplista .vp[data-c="100"]').innerText(), /SHAMPOO A\s*100\s*Precio \$ 4\.500\s*Margen 33%\s*2 u\.\s*Total \$ 9\.000/);
     assert.match(await page.locator('#vplista .vp[data-c="200"]').innerText(), /Margen -/);
     assert.match(await page.locator('#vpnota').innerText(), /6 unidades de 3 productos · total \$ 14\.000 · margen 30,0%/);
+    assert.match(await page.locator('#vpnota').innerText(), /Sin 1 descontinuados/);
+    await page.selectOption('#vpdesc', 'todos'); assert.deepEqual(await cods(), ['050', '900', '200', '100']);
+    assert.match(await page.locator('#vplista .vp[data-c="900"]').innerText(), /DESCONTINUADO/);
+    assert.match(await page.locator('#vpnota').innerText(), /10 unidades de 4 productos · total \$ 18\.000/);
+    await page.selectOption('#vpdesc', 'solo'); assert.deepEqual(await cods(), ['900']);
+    await page.selectOption('#vpdesc', '');
     await page.selectOption('#vpord', 'margen'); assert.deepEqual(await cods(), ['050', '100', '200']);
     await page.selectOption('#vpord', 'u'); assert.deepEqual(await cods(), ['050', '100', '200']);
     await page.fill('#vpq', 'sham'); await page.waitForTimeout(400); assert.deepEqual(await cods(), ['100']);
