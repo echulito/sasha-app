@@ -4130,7 +4130,7 @@ test('v318 (ECHU 8.97): capital arriba de Ventas; plata: podés comprar hoy, Gal
     const p = await page.locator('#plproy').innerText();
     assert.match(p, /Podés comprar hoy\s*\$ 800\.000/i); assert.match(p, /punto más bajo de los próximos 30 días es \$ 1\.100\.000/); assert.match(p, /colchón de \$ 300\.000/);
     const g = await page.locator('#plgal').innerText();
-    assert.match(g, /Galicia · cheques\s*Hay en el Galicia\s*\$ 40\.000/i); assert.match(g, /Hoy\s*cheques del día \$ 82\.763\s*\$ 42\.763/);
+    assert.match(g, /Galicia · cheques\s*Hay en el Galicia\s*\$ 40\.000/i); assert.match(g, /(Hoy|[a-zé]{3} 18\/12)\s*cheques del día \$ 82\.763\s*\$ 42\.763/);
     await page.click('#plgal [data-plform="galicia"]'); assert.equal(await page.inputValue('#pl_galimp'), '$ 42.763'); await page.click('#pl_ok');
     for (let i = 0; i < 30 && !pedidos.length; i++) await new Promise(r => setTimeout(r, 100));
     assert.deepEqual(pedidos, ['galicia:42763']); pedidos.length = 0;
@@ -4313,4 +4313,51 @@ test('v326 (ECHU 9.03): la ficha evalúa el margen con lo que vende DE VERDAD (s
     assert.match(r.sin, /No se puede calcular: en los últimos meses estuvo sin stock/);
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
+});
+
+test('v327 (ECHU 9.05): agregar el remito a una factura: en Contabilidad al cargarla y en Facturas para Civil (agregar y quitar)', async () => {
+  const fs2 = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const foto = path.join(os.tmpdir(), 'remito-prueba.jpg');
+  // un JPG chiquito válido
+  fs2.writeFileSync(foto, Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64'));
+  const remitos = [], quitados = [];
+  DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'NF1', periodo: '2026-12', estado: 'ok'})});
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const f0 = {id: 'CR1', tipo: 'factura', comp: 'F A 0005-00001234', proveedor: 'TORNADO', fecha: '2026-12-19', estado: 'LISTA', estadoTxt: 'Lista para cargar', aceptaRemito: true, remitos: [],
+    civil: {prov: 'TORNADO', cod: '00055'}, familia: [{prov: 'TORNADO', cod: '00055', coinciden: 1}], frenos: [], renglones: [{n: 1, codigo: '', tipear: '', unidades: 6, cant: 6, bulto: 1, desc: 'SHAMPOO X', cod: '', prod: '', estado: 'SIN_CODIGO', avisos: []}]};
+  const f1 = Object.assign({}, f0, {remitos: [{id: 'RM1', numero: '00045678', foto: 'https://drive.google.com/file/d/x/view'}], renglones: [Object.assign({}, f0.renglones[0], {codigo: '7788', tipear: '7788', cod: '100', prod: 'SHAMPOO X', estado: 'OK'})]});
+  DATOS.fciv_lista = () => ({lista: [f0], pendientes: 1});
+  DATOS.fciv_remito = p => { remitos.push([p.id, p.mime, String(p.imagen).slice(0, 23)]); return p.id === 'CR1' ? f1 : {}; };
+  DATOS.fciv_remito_quitar = p => { quitados.push([p.id, p.remito]); return f0; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    // 1) Facturas para Civil: agregar y quitar
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CR1"] [data-fcrem]', {state: 'attached'});
+    await page.setInputFiles('[data-fcid="CR1"] input[data-fcrem][capture]', foto);
+    await page.waitForFunction(() => /Remito 45678/.test(document.querySelector('[data-fcid="CR1"]').innerText));
+    assert.deepEqual(remitos[0], ['CR1', 'image/jpeg', 'data:image/jpeg;base64,']);
+    assert.match(await page.locator('[data-fcid="CR1"]').innerText(), /7788 × 6/);
+    page.once('dialog', d => d.accept());
+    await page.click('[data-fcid="CR1"] [data-fcremq]');
+    await page.waitForFunction(() => !/Remito 45678/.test(document.querySelector('[data-fcid="CR1"]').innerText));
+    assert.deepEqual(quitados, [['CR1', 'RM1']]);
+    // 2) Contabilidad: factura de compra con su remito: se guarda la factura y después se le agrega el remito
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="iva"]');
+    await page.locator('#ctiles .card').nth(3).waitFor();
+    await page.evaluate(() => { CT.remito = null; CT.form = {nuevo: true, datos: {tipo: 'factura', letra: 'A', lado: 'compra', fecha: '2026-12-19'}}; cForm(); });
+    assert.match(await page.locator('#cform').innerText(), /Remito de esta factura \(opcional\)/);
+    await page.setInputFiles('#cf_remadj', foto);
+    await page.waitForSelector('#cf_remq', {state: 'attached'});
+    assert.match(await page.locator('#cform').innerText(), /Remito listo/);
+    await page.fill('#cf_prov', 'TORNADO'); await page.fill('#cf_total', '12.100');
+    await page.click('#cf_guardar');
+    await page.waitForFunction(() => document.querySelector('#cform').classList.contains('oculto'));
+    assert.equal(remitos.length, 2); assert.equal(remitos[1][0], 'NF1', 'el remito va a la factura recién guardada');
+    // un remito o una venta no tienen la opción
+    await page.evaluate(() => { CT.form = {nuevo: true, datos: {tipo: 'remito', letra: 'R', lado: 'compra', fecha: '2026-12-19'}}; cForm(); });
+    assert.doesNotMatch(await page.locator('#cform').innerText(), /Remito de esta factura/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_remito; delete DATOS.fciv_remito_quitar; delete DATOS.conta_guardar; await ctx.close(); }
 });

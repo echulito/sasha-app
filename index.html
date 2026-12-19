@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=326;
+var APP_V=327;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1111,6 +1111,11 @@ function fcTarjeta(f){
   if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">PDF de Civil</a>';
   if(f.resumenUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.resumenUrl)+'">Resumen para analizar</a>';
   if(f.control&&(f.control.diferencias||[]).length)h+='<div class="neg" style="margin-top:6px">'+f.control.diferencias.map(esc).join('<br>')+'</div>';
+  // v327 (ECHU 9.05): el remito de la factura (para los códigos y descripciones que en la factura faltan).
+  if((f.remitos||[]).length)h+='<div class="rk" style="margin-top:6px">📎 '+f.remitos.map(function(r){return 'Remito'+(r.numero?' '+esc(String(+r.numero||r.numero)):'')+(r.foto?' (<a href="'+esc(r.foto)+'" target="_blank" rel="noopener">ver</a>)':'')+
+    (f.aceptaRemito?' · <a href="#" data-fcremq="'+esc(r.id)+'">quitar</a>':'')}).join(' · ')+'</div>';
+  if(f.aceptaRemito&&f.tipo!=='remito')bt+='<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">📷 Agregar remito<input type="file" accept="image/*" capture="environment" class="oculto" data-fcrem></label>'+
+    '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">📎 Adjuntar remito<input type="file" accept="image/*,application/pdf" class="oculto" data-fcrem></label>';
   if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
   h+='<div class="oculto" data-fcagrbox style="margin-top:8px;padding:8px;border:1px solid #e3e7ec;border-radius:10px">'+
     '<div class="rk" data-fcmodo style="margin-bottom:6px">Agregar un producto a la factura</div>'+
@@ -1126,6 +1131,16 @@ function fcTarjeta(f){
 function fcBuscarAgregar(q){if(!IDX||!IDX.items)return null;var qq=String(q||'').trim();if(!qq)return [];
   var ex=IDX.items.filter(function(p){return p.codigo===qq||p.barras===qq||p.codProv===qq||String(p.codProv).replace(/^0+/,'')===qq.replace(/^0+/,'')});
   return (ex.length?ex:buscarLocal(qq).lista).slice(0,8)}
+// v327: foto (achicada a 1800 px, JPG) o PDF, listo para mandar a ECHU.
+function archivoParaSubir(f){
+  var pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+  if(f.size>9.5*1024*1024)return Promise.reject(new Error('El archivo es muy grande (hasta 9 MB).'));
+  if(pdf)return leerDataURL(f).then(function(u){return {data:u.replace(/^data:[^,]*,/,'data:application/pdf;base64,'),mime:'application/pdf'}});
+  return new Promise(function(ok,mal){var url=URL.createObjectURL(f),img=new Image();
+    img.onload=function(){var k=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);ok({data:cv.toDataURL('image/jpeg',0.82),mime:'image/jpeg'})};
+    img.onerror=function(){mal(new Error('No se pudo abrir la foto.'))};img.src=url});
+}
 function fcPintar(box){
   var hh=FC_HECHAS.length?'<button class="btn sec" style="margin-top:8px;padding:4px 10px;font-size:13px" data-fchechas>'+(FC_VERHECHAS?'Ocultar las ya cargadas ▴':'Ya cargadas ('+FC_HECHAS.length+') ▾')+'</button>'+
     (FC_VERHECHAS?'<div data-fchechasbox>'+FC_HECHAS.map(fcTarjeta).join('')+'</div>':''):'';
@@ -1139,6 +1154,11 @@ function fcPintar(box){
     if(q('[data-fcleer]'))q('[data-fcleer]').onclick=function(){fcLeer(box,id,'')};
     if(q('[data-fcprov]'))q('[data-fcprov]').onchange=function(){esperar('Volviendo a cruzar con '+this.value+'…');cPost('fciv_leer',{id:id,prov:this.value}).then(poner).catch(err)};
     if(q('[data-fcren]'))q('[data-fcren]').onclick=function(){FC_ABIERTAS[id]=!FC_ABIERTAS[id];fcPintar(box)};
+    row.querySelectorAll('[data-fcrem]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){var fl=inp.files&&inp.files[0];inp.value='';if(!fl)return;
+      esperar('Agregando el remito y volviendo a leer la factura con las dos fotos… (puede tardar 30 segundos)');
+      archivoParaSubir(fl).then(function(a){return cPost('fciv_remito',{id:id,imagen:a.data,mime:a.mime})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
+    row.querySelectorAll('[data-fcremq]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();if(!confirm('¿Quitar el remito de esta factura? Se vuelve a leer sin él.'))return;
+      esperar('Quitando el remito…');cPost('fciv_remito_quitar',{id:id,remito:a.dataset.fcremq}).then(poner).catch(err)}});
     var corN=0;   // v307: 0 = agregar; n = corregir ese renglón
     var abrirBuscador=function(n){var b=q('[data-fcagrbox]'),f=FC_LISTA.filter(function(x){return x.id===id})[0]||{},r=n?((f.renglones||[]).filter(function(x){return x.n===n})[0]||{}):{};
       corN=n;elegido=null;b.classList.remove('oculto');if(!IDX)cargarIndice();
@@ -5563,13 +5583,13 @@ function cLeerYa(){
 }
 function leerDataURL(f){return new Promise(function(ok,mal){var r=new FileReader();r.onload=function(){ok(String(r.result))};r.onerror=mal;r.readAsDataURL(f)})}
 function hashArchivo(f){return (window.crypto&&crypto.subtle?f.arrayBuffer().then(function(b){return crypto.subtle.digest('SHA-256',b)}).then(function(h){return Array.prototype.map.call(new Uint8Array(h),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}):Promise.resolve('')).catch(function(){return ''})}
-function cPreguntar(inp){CT.inp=inp;CT.hojas=[];CT.agregandoHoja=false;$('cque').classList.remove('oculto')}
+function cPreguntar(inp){CT.inp=inp;CT.hojas=[];CT.agregandoHoja=false;CT.remito=null;$('cque').classList.remove('oculto')}
 document.querySelectorAll('#cque [data-t]').forEach(function(b){b.onclick=function(){CT.tipoFoto=b.dataset.t;$('cque').classList.add('oculto');$(CT.inp||'cadj').click()}});
 $('ccam').addEventListener('change',function(){cArchivo(this)});
 $('cadj').addEventListener('change',function(){cArchivo(this)});
 function cPost(accion,obj){return lPost(accion,obj)}
-function cNuevoManual(){CT.provNuevo=false;CT.foto='';CT.hash='';CT.form={nuevo:true,datos:{tipo:'factura',letra:'A',lado:'compra',fecha:lHoy()}};cForm()}
-function cAbrir(id){CT.provNuevo=false;var o=(CT.mes.comps||[]).filter(function(x){return x.id===id})[0];if(!o)return;CT.foto='';CT.hash='';CT.form={nuevo:false,datos:JSON.parse(JSON.stringify(o))};cForm()}
+function cNuevoManual(){CT.provNuevo=false;CT.foto='';CT.hash='';CT.remito=null;CT.form={nuevo:true,datos:{tipo:'factura',letra:'A',lado:'compra',fecha:lHoy()}};cForm()}
+function cAbrir(id){CT.provNuevo=false;CT.remito=null;var o=(CT.mes.comps||[]).filter(function(x){return x.id===id})[0];if(!o)return;CT.foto='';CT.hash='';CT.form={nuevo:false,datos:JSON.parse(JSON.stringify(o))};cForm()}
 function cForm(){
   var box=$('cform'),F=CT.form,fab=document.querySelector('#a-conta .fab');
   if(fab)fab.classList.toggle('oculto',!!F);
@@ -5630,7 +5650,15 @@ function cForm(){
   }
   if(d.notas)h+='<div class="note">Nota: '+esc(d.notas)+'</div>';
   if(d.estado==='revisar')h+='<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:var(--txt)"><input type="checkbox" id="cf_ok" style="width:auto"> Lo revisé, está bien así</label>';
-  h+='<div class="btns"><button class="btn" id="cf_guardar">Guardar</button><button class="btn sec" onclick="CT.form=null;cForm()">Cancelar</button></div>'+
+  // v327 (ECHU 9.05): a la factura de compra se le puede agregar su remito (para los códigos y descripciones que faltan en la factura).
+  if(t==='factura'&&(d.lado||'compra')==='compra'){
+    h+='<div style="margin-top:10px;padding:8px 10px;border:1px solid #e3e7ec;border-radius:10px"><b style="font-size:14px">Remito de esta factura</b> <span class="rk">(opcional)</span>'+
+      (CT.remito?'<div class="rk" style="margin-top:4px">'+(CT.remito.mime==='application/pdf'?'📄 Remito en PDF listo':'<img src="'+CT.remito.data+'" alt="Remito" style="max-height:90px;border-radius:6px;vertical-align:middle"> Remito listo')+
+        ' · <a href="#" id="cf_remq">quitar</a></div><div class="note" style="margin-top:2px">Al guardar se agrega a la factura y se lee con ella: los precios salen de la factura y del remito los códigos y descripciones que falten.</div>':
+        '<div class="btns" style="margin-top:4px"><label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">📷 Agregar remito<input type="file" accept="image/*" capture="environment" class="oculto" id="cf_remcam"></label>'+
+        '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">📎 Adjuntar remito<input type="file" accept="image/*,application/pdf" class="oculto" id="cf_remadj"></label></div>')+'</div>';
+  }
+  h+='<div class="btns"><button class="btn" id="cf_guardar">Guardar</button><button class="btn sec" onclick="CT.form=null;CT.remito=null;cForm()">Cancelar</button></div>'+
     (!F.nuevo?'<div class="btns">'+(d.foto?'<a class="btn sec" style="text-align:center;text-decoration:none" href="'+esc(d.foto)+'" target="_blank" rel="noopener">Ver la foto</a>':'')+'<button class="btn sec" style="color:var(--rojo)" onclick="cBorrar(\''+d.id+'\')">Borrar</button></div>':'')+
     '<div class="note" id="cf_msg"></div>';
   box.innerHTML=h;
@@ -5652,6 +5680,9 @@ function cForm(){
     if($('cf_cuit'))$('cf_cuit').addEventListener('change',function(){var pr=cProvCuit(this.value);if(pr&&!$('cf_prov').value.trim())$('cf_prov').value=pr.nombre;provInfo()})}
   [['cf_n21','cf_i21',0.21],['cf_n105','cf_i105',0.105],['cf_n27','cf_i27',0.27]].forEach(function(x){var a=$(x[0]);if(a)a.addEventListener('change',function(){var b=$(x[1]);if(!parsePesos(b.value)&&parsePesos(a.value))b.value=cNum(parsePesos(a.value)*x[2])})});
   $('cf_guardar').onclick=cGuardar;
+  ['cf_remcam','cf_remadj'].forEach(function(k){var e=$(k);if(e)e.onchange=function(){var fl=e.files&&e.files[0];e.value='';if(!fl)return;
+    archivoParaSubir(fl).then(function(a){CT.form.datos=cLeerForm();CT.remito=a;CT.form.scroll=false;cForm()}).catch(function(er){alert(er.message)})}});
+  if($('cf_remq'))$('cf_remq').onclick=function(ev){ev.preventDefault();CT.form.datos=cLeerForm();CT.remito=null;CT.form.scroll=false;cForm()};
   if(F.nuevo||F.scroll!==false)box.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function cNormP(t){return String(t||'').toUpperCase().replace(/&/g,' Y ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/g,'')}
@@ -5695,8 +5726,15 @@ function cGuardar(){
     remitos:d.remitos,facturaMencionada:d.facturaMencionada,notas:d.notas,cae:d.cae,caeVto:d.caeVto,nc:d.nc,percepciones:d.percepciones,razonSocial:d.razonSocial,asociarCuit:!!(($('cf_razon')||d.tipo==='remito')&&$('cf_prov')&&d.cuit),vinculo:d.tipo==='remito'?d.vinculo:undefined,revisado:$('cf_ok')?$('cf_ok').checked:false,id:CT.form.nuevo?'':d.id,hash:CT.hash};
   if(d.lado==='venta'){envio.receptorCuit=d.cuit;envio.receptorNombre=d.nombre}else{envio.emisorCuit=d.cuit;envio.emisorNombre=d.nombre}
   b.disabled=true;b.textContent='Guardando…';
+  var rem=CT.remito;
   cPost('conta_guardar',{datos:JSON.stringify(envio),imagen:CT.form.nuevo?CT.foto:'',mime:CT.mime}).then(function(r){
-    var o=r.comprobante;CT.form=null;CT.foto='';CT.hash='';cForm();
+    var o=r.comprobante;
+    // v327: el remito se agrega a la factura recién guardada (y la factura se lee con los dos)
+    if(rem&&o&&o.id&&o.tipo==='factura'&&o.lado==='compra'&&!r.duplicado){b.textContent='Agregando el remito…';
+      return cPost('fciv_remito',{id:o.id,imagen:rem.data,mime:rem.mime}).then(function(){return r},function(e){alert('La factura se guardó, pero el remito no se pudo agregar: '+e.message+'. Agregalo desde Facturas para Civil.');return r})}
+    return r;
+  }).then(function(r){
+    var o=r.comprobante;CT.form=null;CT.foto='';CT.hash='';CT.remito=null;cForm();
     if(r.duplicado)alert('Esa foto ya estaba cargada ('+cTitulo(o)+').');
     if(o.periodo&&o.periodo!==CT.per)CT.per=o.periodo;
     CT.seg=o.estado==='revisar'?'revisar':o.tipo==='remito'?'remitos':o.lado==='venta'?'ventas':'compras';
