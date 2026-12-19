@@ -4404,3 +4404,25 @@ test('v329 (ECHU 9.07): REGLA GENERAL: la compra con factura figura en Compras a
   delete DATOS.producto;
   await ctx.close();
 });
+
+test('v330 (ECHU 9.11): cada renglón de la factura muestra el costo con el que se carga y si cambia el del sistema', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const ft = {id: 'CTR', comp: 'F A 00055-00087483', proveedor: 'TREOLAND S.A.', fecha: '2026-12-19', estado: 'LISTA', estadoTxt: 'Lista para cargar', civil: {prov: 'TREOLAND', cod: '00952'},
+    familia: [{prov: 'TREOLAND', cod: '00952', coinciden: 0}], porCodigo: 'Interno', frenos: [], subtotal: 37487.57, flete: 0, bonif: 4165.29, cambiar: 0,
+    renglones: [{n: 1, codigo: '77987983', tipear: '77987983', unidades: 24, cant: 24, bulto: 1, desc: 'REXONA CREMA ODORONO X 60 GR', cod: '40224', prod: 'REXONA CREMA ODORONO X 60 GR', provSis: 'TORNADO', estado: 'OK', avisos: [],
+      costoCarga: 1890, conBonif: true, costoSis: 1650},
+      {n: 2, codigo: '1', tipear: '1', unidades: 2, cant: 2, bulto: 1, desc: 'OTRO', cod: '9', prod: 'OTRO', estado: 'OK', avisos: [], costoCarga: 1000, conBonif: false, costoSis: 1000}]};
+  DATOS.fciv_lista = () => ({lista: [ft], hechas: [], pendientes: 1});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CTR"]');
+    if (await page.locator('[data-fcid="CTR"] [data-fcrenbox].oculto').count()) await page.click('[data-fcid="CTR"] [data-fcren]');
+    const c = await page.locator('[data-fcid="CTR"] .fccosto').allInnerTexts();
+    assert.equal(c.length, 2);
+    assert.match(c[0], /^Se carga a \$ 1\.890,00 c\/IVA \(con la bonificación\) · sistema \$ 1\.650,00: ECHULITO lo cambia en la próxima actualización$/);
+    assert.match(c[1], /^Se carga a \$ 1\.000,00 c\/IVA$/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
+});

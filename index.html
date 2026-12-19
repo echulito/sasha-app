@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=329;
+var APP_V=330;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1096,6 +1096,9 @@ function fcTarjeta(f){
         var auto=['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&f.cambiosN>0;
         return '<div class="rowb" style="display:block;padding:4px 0;border-bottom:1px solid #f0f2f4;font-size:13px">'+fcEstIcono(auto?'OK':r.estado)+' <b>'+esc(r.tipear||r.codigo)+'</b> × '+esc(String(r.unidades))+
         (r.bulto>1?' <span class="rk">('+esc(String(r.cant))+' × '+esc(String(r.bulto))+')</span>':'')+'<br><span class="rk">'+esc(r.desc)+'</span>'+(r.cod?'<br>→ '+esc(r.cod)+' '+esc(r.prod)+(r.provSis?' <span class="rk">('+esc(r.provSis)+')</span>':''):'')+
+        // v330 (ECHU 9.11): el costo con el que se carga (el real: con la bonificación de la factura) y si cambia el del sistema
+        (r.costoCarga>0?'<br><span class="fccosto">Se carga a <b>'+pesos2(r.costoCarga)+'</b> c/IVA'+(r.conBonif?' (con la bonificación)':'')+
+          (r.costoSis>0&&Math.abs(r.costoSis-r.costoCarga)>Math.max(1,r.costoCarga*0.005)?' <span class="rk" style="margin:0">· sistema '+pesos2(r.costoSis)+': ECHULITO lo cambia en la próxima actualización</span>':'')+'</span>':'')+
         (r.avisos&&r.avisos.length?'<br><span class="'+(r.estado==='OK'||auto?'rk':'warn')+'">'+r.avisos.map(esc).join(' ')+'</span>':'')+
         // v298: "corregir" es para un código o una cantidad mal leídos; el cambio de proveedor lo hace el agente
         // v307 (ECHU 8.71): corregir cualquier renglón (con el buscador) y quitar los leídos mal
