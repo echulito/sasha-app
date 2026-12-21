@@ -4451,3 +4451,27 @@ test('v331 (ECHU 9.12): renglón con costo muy distinto al del sistema: "El cost
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_corregir; await ctx.close(); }
 });
+
+test('v332 (ECHU 9.13): al corregir un renglón el costo de la factura ya viene cargado (no hay que tipearlo de nuevo)', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const ft = {id: 'CDS', comp: 'F A 00001-00000001', proveedor: 'DISMA GBA', fecha: '2026-12-21', estado: 'FRENADA', estadoTxt: 'Frenada', civil: {prov: 'DISMA GBA', cod: '1'},
+    familia: [{prov: 'DISMA GBA', cod: '1', coinciden: 0}], porCodigo: 'Interno', subtotal: 12000, flete: 0, bonif: 0, cambiar: 0, frenos: ['1 renglón(es) sin identificar'],
+    renglones: [{n: 1, codigo: '7790990002230', tipear: '7790990002230', unidades: 12, cant: 12, bulto: 1, desc: 'ZORRO POLVO REG', cod: '', prod: '', estado: 'SIN_IDENT', avisos: [], unitSin: 1000.5, unitCon: 1210.61},
+      {n: 2, codigo: '1', tipear: '1', unidades: 2, cant: 2, bulto: 1, desc: 'OTRO', cod: '', prod: '', estado: 'SIN_IDENT', avisos: [], unitSin: 0, unitCon: 1500}]};
+  DATOS.fciv_lista = () => ({lista: [ft], hechas: [], pendientes: 1});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CDS"]');
+    if (await page.locator('[data-fcid="CDS"] [data-fcrenbox].oculto').count()) await page.click('[data-fcid="CDS"] [data-fcren]');
+    await page.click('[data-fcid="CDS"] [data-fccor="1"]');
+    assert.equal(await page.locator('[data-fcid="CDS"] [data-fccosto]').inputValue(), '1000,5');
+    assert.equal(await page.locator('[data-fcid="CDS"] [data-fciva]').inputValue(), 'sin');
+    assert.equal(await page.locator('[data-fcid="CDS"] [data-fcu]').inputValue(), '12');
+    await page.click('[data-fcid="CDS"] [data-fccor="2"]');
+    assert.equal(await page.locator('[data-fcid="CDS"] [data-fccosto]').inputValue(), '1500');
+    assert.equal(await page.locator('[data-fcid="CDS"] [data-fciva]').inputValue(), 'con');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
+});
