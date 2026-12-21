@@ -4491,3 +4491,27 @@ test('v333 (ECHU 9.14): si sobraba plata en la factura, avisa que se repartió c
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
 });
+
+test('v334 (ECHU 9.16): aviso de códigos de barras para cambiar en Civil (cerrado; "Ya lo hice" lo saca)', async () => {
+  const antes = DATOS.inicio;
+  let pedido = null;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'barras', titulo: 'Códigos de barras para cambiar en Civil: 3', detalle: 'x',
+    lista: [{codigo: '40224', producto: 'REXONA CREMA', nuevo: '7790000000002', viejo: '7790000000001', agregar: true},
+      {codigo: '50870', producto: 'ZORRO POLVO', nuevo: '7790990002230', viejo: '7790990009999', agregar: false},
+      {codigo: '570', producto: 'J&J COLONIA', nuevo: '7790010002912', viejo: '', agregar: true}]}]});
+  DATOS.barras_hecho = p => { pedido = p; return {ok: true}; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('text=Códigos de barras para cambiar en Civil: 3').waitFor();
+    assert.equal(await page.locator('[data-barhecho]').first().isVisible(), false, 'la lista arranca cerrada');
+    const t = await page.locator('[data-lvrow="40224"]').evaluate(e => e.textContent);
+    assert.match(t, /sacar 7790000000001 · agregar 7790000000002/);
+    assert.match(await page.locator('[data-lvrow="50870"]').evaluate(e => e.textContent), /sacar 7790990009999 · queda 7790990002230 \(ya está en Civil\)/);
+    assert.match(await page.locator('[data-lvrow="570"]').evaluate(e => e.textContent), /agregar 7790010002912 \(convive con el código viejo hasta que se termine esa mercadería\)/);
+    await page.locator('[data-desp]').first().click();
+    await page.click('[data-barhecho="40224"]');
+    await page.waitForFunction(() => !document.querySelector('[data-lvrow="40224"]'));
+    assert.equal(pedido.codigo, '40224'); assert.equal(pedido.nuevo, '7790000000002'); assert.equal(pedido.viejo, '7790000000001');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.barras_hecho; await ctx.close(); }
+});

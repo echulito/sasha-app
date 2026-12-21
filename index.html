@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=333;
+var APP_V=334;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -961,6 +961,11 @@ function iniBoton(a){
       (a.aprobar?'<button class="btn sec" data-ofchacer="1">Sacar las '+a.aprobar+' sin stock</button>':''))+
     '<button class="btn sec" data-ofcpausa="'+(a.pausa?'':'1')+'">'+(a.pausa?'Que lo haga solo':'Pausar')+'</button></div><div class="note oculto" data-ofcmsg></div>';
   // v280 (ECHU 8.25): compras con oferta que llegaron y no están activadas en Civil.
+  // v334 (ECHU 9.16): un solo código de barras por producto: se terminó la mercadería con el viejo.
+  if(a.ir==='barras')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.codigo)+'" class="rowb" style="display:block"><b>'+esc(x.codigo)+'</b> · '+esc(x.producto)+
+    '<br><span class="rk" style="margin:0">'+(x.viejo?'sacar <b>'+esc(x.viejo)+'</b>':'')+(x.agregar?(x.viejo?' · ':'')+'agregar <b>'+esc(x.nuevo)+'</b>':(x.viejo?' · ':'')+'queda <b>'+esc(x.nuevo)+'</b> (ya está en Civil)')+
+      (!x.viejo?' (convive con el código viejo hasta que se termine esa mercadería)':'')+'</span>'+
+    '<br><button class="btn sec" style="margin:4px 0 0;padding:6px 12px;font-size:13px" data-barhecho="'+esc(x.codigo)+'" data-barnuevo="'+esc(x.nuevo)+'" data-barviejo="'+esc(x.viejo||'')+'">Ya lo hice</button></div>'}).join('');
   if(a.ir==='ofertasactivar')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.codigo)+'" class="rowb" style="display:block"><b>'+esc(x.codigo)+'</b> · '+esc(x.producto)+
     '<br><span class="rk">'+(x.motivo==='OTRO_PCT'?'<b class="neg">En el sistema está con '+String(x.enSistema).replace('.',',')+'%</b>: cambiala a ':'<b class="neg">Activar en el sistema</b>: ')+esc(x.oferta)+(x.llego?' · llegó el '+esc(String(x.llego).split('-').reverse().slice(0,2).join('/')):'')+'</span></div>'}).join('');
   if(a.ir==='listaspedidas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk" data-lvest>'+lvEstado(x)+'</span></span>'+
@@ -1018,6 +1023,8 @@ function pintarInicio(){
   el.querySelectorAll('[data-desp]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var box=b.nextElementSibling,n=box.children.length,ab=box.classList.toggle('oculto')===false;
     INI_ABIERTOS[b.dataset.desp]=ab;var cnt=box.querySelectorAll('[data-lvrow]').length||n;b.textContent=ab?'Ocultar ▴':'Ver '+(cnt===1?'el detalle':'los '+cnt)+' ▾'}});
   iniAgenteSeguir();
+  el.querySelectorAll('[data-barhecho]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();b.disabled=true;b.textContent='Guardando…';
+    cPost('barras_hecho',{codigo:b.dataset.barhecho,nuevo:b.dataset.barnuevo,viejo:b.dataset.barviejo||''}).then(function(){var r=b.closest('[data-lvrow]');if(r)r.remove()}).catch(function(e){b.disabled=false;b.textContent='Ya lo hice';alert(e.message||e)})}});
   el.querySelectorAll('[data-transf]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();
     if(!confirm('¿Ya hiciste en Civil la transferencia a las cajas (Envío Datos del Sistema)?'))return;
     var msg=b.parentNode.querySelector('[data-transfmsg]');b.disabled=true;b.textContent='Guardando…';
