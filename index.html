@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=332;
+var APP_V=333;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1081,7 +1081,9 @@ function fcTarjeta(f){
   if(e==='SIN_LEER'||e==='LEYENDO')return h+'<div class="btns" style="margin-top:6px"><button class="btn" data-fcleer>Leer los renglones</button></div><div class="note oculto" data-fcmsg></div></div>';
   if(f.civil&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0){
     h+='<div style="margin-top:6px"><span class="rk">En Civil va con</span> <select data-fcprov style="max-width:100%">'+(f.familia||[]).map(function(x){var v=x.prov;return '<option value="'+esc(v)+'"'+(f.civil.prov===v?' selected':'')+'>'+esc(v+(x.cod?' · '+x.cod:' · sin número de Civil')+(x.coinciden?' · '+x.coinciden+' precios iguales':''))+'</option>'}).join('')+'</select>'+
-      '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':f.cargaInterno?'barras / interno (Civil falló con el de proveedor)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span></div>';
+      '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':f.cargaInterno?'barras / interno (Civil falló con el de proveedor)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span>'+
+      // v333 (ECHU 9.14): lo que sobraba es un descuento de algún producto: se repartió en todos
+      (f.bonifExtra>0?'<br><span class="rk">Sobraban '+pesos2(f.bonifExtra)+' sin IVA: un descuento de algún producto, repartido en todos los renglones (baja el costo de todos).</span>':'')+'</div>';
   }
   if((f.frenos||[]).length)h+='<div class="neg" style="margin-top:6px">Frenada: '+f.frenos.map(esc).join(' · ')+'</div>';
   if(f.cambiar&&['LISTA','ERROR'].indexOf(e)>=0)h+='<div class="warn" style="margin-top:6px">'+f.cambiar+(f.cambiar===1?' producto está':' productos están')+' con otro proveedor o sin ese código en el sistema: Civil no los va a encontrar con el código de la factura.'+

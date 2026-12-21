@@ -4475,3 +4475,19 @@ test('v332 (ECHU 9.13): al corregir un renglón el costo de la factura ya viene 
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
 });
+
+test('v333 (ECHU 9.14): si sobraba plata en la factura, avisa que se repartió como descuento en todos los renglones', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const ft = {id: 'CTO', comp: 'F A 00055-00087484', proveedor: 'TORNADO', fecha: '2026-12-19', estado: 'LISTA', estadoTxt: 'Lista para cargar', civil: {prov: 'TORNADO', cod: '00952'},
+    familia: [{prov: 'TORNADO', cod: '00952', coinciden: 0}], porCodigo: 'Interno', subtotal: 217182.31, flete: 0, bonif: 30303.41, bonifExtra: 5505.39, cambiar: 0, frenos: [],
+    renglones: [{n: 1, codigo: '1', tipear: '1', unidades: 12, cant: 12, bulto: 1, desc: 'ZORRO', cod: '50870', prod: 'ZORRO', estado: 'OK', avisos: []}]};
+  DATOS.fciv_lista = () => ({lista: [ft], hechas: [], pendientes: 1});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CTO"]');
+    assert.match(await page.locator('[data-fcid="CTO"]').innerText(), /Sobraban \$ 5\.505,39 sin IVA: un descuento de algún producto, repartido en todos los renglones/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
+});
