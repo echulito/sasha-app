@@ -4515,3 +4515,22 @@ test('v334 (ECHU 9.16): aviso de códigos de barras para cambiar en Civil (cerra
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.barras_hecho; await ctx.close(); }
 });
+
+test('v335 (ECHU 9.19): capital con ▲ / ▼ contra el día anterior (en negrita, con %); sin ayer no muestra nada', async () => {
+  const antes = DATOS.capital;
+  DATOS.capital = {venta: 83561450, costo: 52393690, ventaUsd: 50490, costoUsd: 31658, dolar: 1655, productos: 2457, unidades: 11867, sinPrecio: 0, fecha: '2026-12-21', meses: [],
+    ayer: {fecha: '2026-12-20', venta: 83149150, costo: 52522590, ventaUsd: 50241, costoUsd: 31736, productos: 2460, unidades: 12081}};
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#capcard').waitFor();
+    assert.match(await page.locator('#capvv').innerText(), /a precio de venta · ▲ \$ 412\.300 \(0,5%\) vs ayer/);
+    assert.match(await page.locator('#capvvu').innerText(), /▲ US\$ 249/);
+    assert.match(await page.locator('#capvc').innerText(), /a costo · ▼ \$ 128\.900 \(0,2%\) vs ayer/);
+    assert.match(await page.locator('#capvn').innerText(), /2\.457 productos con stock ▼ 3 · 11\.867 unidades ▼ 214/);
+    const col = await page.locator('#capvv .capvar').evaluate(e => [getComputedStyle(e).color, getComputedStyle(e).fontWeight]);
+    assert.equal(col[0], 'rgb(27, 127, 59)'); assert.ok(+col[1] >= 700);
+    assert.equal(await page.locator('#capvc .capvar').evaluate(e => getComputedStyle(e).color), 'rgb(192, 38, 45)');
+    assert.deepEqual(errores, []);
+  } finally { DATOS.capital = antes; await ctx.close(); }
+});

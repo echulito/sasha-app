@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=334;
+var APP_V=335;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2251,15 +2251,21 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch
    y a costo (más chico), en pesos y en dólares oficiales; y con cuánto cerró cada mes. */
 var CAP=null,CAP_T=0;
 function usd(n){return n===null||n===undefined||isNaN(n)?'-':'US$ '+Math.round(n).toLocaleString('es-AR')}
+// v335 (ECHU 9.19): ▲ / ▼ contra el día anterior (modelo A, en negrita, con %). Verde sube, rojo baja.
+function capVar(hoy,ant,tipo){if(ant===null||ant===undefined||hoy===null||hoy===undefined)return '';var d=Math.round(hoy-ant);if(!d)return '<b class="rk" style="margin:0">= igual que ayer</b>';
+  var up=d>0,col=up?'#1b7f3b':'#c0262d',a=Math.abs(d),txt=tipo==='usd'?'US$ '+a.toLocaleString('es-AR'):tipo==='n'?a.toLocaleString('es-AR'):pesos(a);
+  var pc=tipo!=='n'&&ant>0?' ('+(Math.round(a/ant*1000)/10).toLocaleString('es-AR')+'%)':'';
+  return '<b class="capvar" style="color:'+col+'">'+(up?'▲ ':'▼ ')+txt+pc+(tipo==='usd'||tipo==='n'?'':' vs ayer')+'</b>'}
 function capHtml(c){
   if(!c)return '<div class="card"><h2>Capital en mercadería</h2><div class="note" style="margin-top:0">Calculando…</div></div>';
   if(c.error)return '<div class="card"><h2>Capital en mercadería</h2><div class="note neg" style="margin-top:0">'+esc(c.error)+'</div></div>';
+  var A=c.ayer&&c.ayer.venta>0?c.ayer:null;
   var h='<div class="card" id="capcard"><h2>Capital en mercadería · hoy</h2>'+
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><div class="big">'+pesos(c.venta)+'</div><b class="rk" style="font-size:15px">'+usd(c.ventaUsd)+'</b></div>'+
-    '<div class="rk" style="margin-top:-2px">a precio de venta</div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:-2px"><span class="rk" id="capvv">a precio de venta'+(A?' · '+capVar(c.venta,A.venta):'')+'</span>'+(A?'<span id="capvvu">'+capVar(c.ventaUsd,A.ventaUsd,'usd')+'</span>':'')+'</div>'+
     '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:8px"><b style="font-size:17px">'+pesos(c.costo)+'</b><span class="rk">'+usd(c.costoUsd)+'</span></div>'+
-    '<div class="rk">a costo</div>'+
-    '<div class="note">'+(c.productos||0).toLocaleString('es-AR')+' productos con stock · '+Math.round(c.unidades||0).toLocaleString('es-AR')+' unidades'+(c.dolar?' · dólar oficial '+pesos(c.dolar):'')+'.'+(c.sinPrecio?' '+c.sinPrecio+' con stock y sin precio no cuentan.':'')+'</div>';
+    '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span class="rk" id="capvc">a costo'+(A?' · '+capVar(c.costo,A.costo):'')+'</span>'+(A?'<span>'+capVar(c.costoUsd,A.costoUsd,'usd')+'</span>':'')+'</div>'+
+    '<div class="note" id="capvn">'+(c.productos||0).toLocaleString('es-AR')+' productos con stock'+(A?' '+capVar(c.productos,A.productos,'n'):'')+' · '+Math.round(c.unidades||0).toLocaleString('es-AR')+' unidades'+(A?' '+capVar(Math.round(c.unidades||0),Math.round(A.unidades||0),'n'):'')+(c.dolar?' · dólar oficial '+pesos(c.dolar):'')+'.'+(c.sinPrecio?' '+c.sinPrecio+' con stock y sin precio no cuentan.':'')+'</div>';
   if(c.activos&&c.descontinuados){var ad=!!INI_ABIERTOS.capdesc,fila=function(n,g){return '<div class="capg"><div class="rk">'+n+' · '+(g.productos||0).toLocaleString('es-AR')+' productos</div>'+   // v321: como el capital de arriba (en el celu la tabla partía los importes)
       '<div class="capl"><b style="font-size:17px">'+pesos(g.venta)+'</b><b class="rk">'+usd(g.ventaUsd)+'</b></div>'+
       '<div class="capl"><span><b>'+pesos(g.costo)+'</b> <span class="rk">a costo</span></span><b class="rk">'+usd(g.costoUsd)+'</b></div></div>'};   // v319 (ECHU 9.00)
