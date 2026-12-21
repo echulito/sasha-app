@@ -4534,3 +4534,20 @@ test('v335 (ECHU 9.19): capital con ▲ / ▼ contra el día anterior (en negrit
     assert.deepEqual(errores, []);
   } finally { DATOS.capital = antes; await ctx.close(); }
 });
+
+test('v337 (ECHU 9.21): lista que falló al bajar: se puede buscar de nuevo o cortar la búsqueda', async () => {
+  const L = [{id: 'W1', proveedor: 'JESELS', estado: 'ERROR', falloBajada: true, creado: '2026-12-16 17:00:00', detalle: 'No se pudo bajar la lista del WhatsApp: x'},
+    {id: 'W2', proveedor: 'FEMA', estado: 'ENVIADO', creado: '2026-12-16 17:00:00'}];
+  const viejo = DATOS.inicio;
+  DATOS.inicio = {...viejo, avisos: [{nivel: 'amarillo', ir: 'listaspedidas', titulo: 'Listas pedidas por WhatsApp: 1 esperando respuesta, 1 con error', detalle: '…', lista: L}]};
+  let ctx;
+  try {
+    const a = await abrir(); ctx = a.ctx; const page = a.page;
+    await page.click('[data-desp="listaspedidas"]');
+    await page.locator('[data-lvbus="buscar"][data-id="W1"]').waitFor();
+    assert.equal(await page.locator('[data-lvbus="cortar"]').count(), 2);
+    assert.equal(await page.locator('[data-lvrow="JESELS"] [data-lvpedir]').count(), 0);
+    assert.match(await page.locator('[data-lvrow="JESELS"] [data-lvest]').textContent(), /No se busca más/);
+    assert.deepEqual(a.errores, []);
+  } finally { DATOS.inicio = viejo; if (ctx) await ctx.close(); }
+});

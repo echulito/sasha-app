@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=336;
+var APP_V=337;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -969,7 +969,7 @@ function iniBoton(a){
   if(a.ir==='ofertasactivar')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.codigo)+'" class="rowb" style="display:block"><b>'+esc(x.codigo)+'</b> · '+esc(x.producto)+
     '<br><span class="rk">'+(x.motivo==='OTRO_PCT'?'<b class="neg">En el sistema está con '+String(x.enSistema).replace('.',',')+'%</b>: cambiala a ':'<b class="neg">Activar en el sistema</b>: ')+esc(x.oferta)+(x.llego?' · llegó el '+esc(String(x.llego).split('-').reverse().slice(0,2).join('/')):'')+'</span></div>'}).join('');
   if(a.ir==='listaspedidas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk" data-lvest>'+lvEstado(x)+'</span></span>'+
-    (x.estado==='ERROR'?'<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="1">Pedir de nuevo</button>':'')+'</div></div>'}).join('');
+    lvBotones(x)+'</div></div>'}).join('');
   if(a.ir==='listasviejas')return (a.lista||[]).map(function(x){return '<div data-lvrow="'+esc(x.proveedor)+'"><div class="rowb" style="align-items:center"><span><b>'+esc(x.proveedor)+'</b><br><span class="rk">venció el '+esc(x.vencio||'')+' · '+esc(String(x.vigencia||'').toLowerCase())+'</span>'+
     '<br><span class="rk" data-lvest>'+lvEstado(x.pedido)+'</span></span>'+
     '<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="'+esc(x.whatsapp||'')+'">'+(x.pedido&&x.pedido.estado!=='ERROR'?'Pedir de nuevo':'Pedir lista')+'</button>'+
@@ -1058,6 +1058,8 @@ function pintarInicio(){
     (hacer?api('ofertas_civil_hacer',{bajas:b.dataset.ofchacer||''}):api('ofertas_civil_pausa',{pausa:b.dataset.ofcpausa||''})).then(function(){cargarInicio()})
       .catch(function(e){b.disabled=false;b.textContent=t;if(msg){msg.textContent=e.message;msg.classList.remove('oculto')}});
   }});
+  el.querySelectorAll('[data-lvbus]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var t=b.textContent;b.disabled=true;b.textContent='…';
+    cPost('lista_busqueda',{datos:JSON.stringify({id:b.dataset.id,hacer:b.dataset.lvbus})}).then(function(){cargarInicio()}).catch(function(e){b.disabled=false;b.textContent=t;alert(e.message||e)})}});
   el.querySelectorAll('[data-lvpedir]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var row=b.closest('[data-lvrow]'),box=row.querySelector('[data-lvwsp]');
     if(!b.dataset.lvtel){box.classList.remove('oculto');var i=box.querySelector('[data-lvtelin]');if(i)i.focus();return}
     lvPedir(row,b.dataset.lvpedir,'',false)}});
@@ -1252,6 +1254,12 @@ function ffCargar(inp){
 }
 // v275 (ECHU 8.21): estado del pedido de lista por WhatsApp.
 function lvFecha(t){var m=/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(t||''));return m?m[3]+'/'+m[2]+' '+m[4]+':'+m[5]:''}
+// v337 (ECHU 9.21): si falló la bajada no se sigue buscando: "Buscar de nuevo" o "Cortar búsqueda" (también mientras espera).
+function lvBotones(x){var st='style="margin:0;padding:6px 12px;font-size:13px"',
+  cortar=x.id?'<button class="btn sec" '+st+' data-lvbus="cortar" data-id="'+esc(x.id)+'">Cortar búsqueda</button>':'';
+  var h=x.estado==='ERROR'?(x.falloBajada?'<button class="btn sec" '+st+' data-lvbus="buscar" data-id="'+esc(x.id)+'">Buscar de nuevo</button>'+cortar
+    :'<button class="btn sec" '+st+' data-lvpedir="'+esc(x.proveedor)+'" data-lvtel="1">Pedir de nuevo</button>'):(x.estado==='ENVIADO'||x.estado==='SIN_CONFIRMAR'?cortar:'');
+  return h?'<span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+h+'</span>':''}
 function lvEstado(o){if(!o)return '';var cap=o.captura?' · <a href="'+esc(o.captura)+'" target="_blank" rel="noopener">ver captura</a>':'';
   if(o.estado==='PENDIENTE'||o.estado==='TOMADO')return '<span class="warn">Pedida el '+esc(lvFecha(o.creado))+' · la manda el Agente Echulito por WhatsApp</span>';
   // v276 (ECHU 8.22): mandada → esperando respuesta del vendedor → recibida.
@@ -1259,6 +1267,8 @@ function lvEstado(o){if(!o)return '';var cap=o.captura?' · <a href="'+esc(o.cap
   if(o.estado==='RECIBIDA')return '<span class="pos">✓ Recibida el '+esc(lvFecha(o.fin))+(o.detalle?': '+esc(String(o.detalle).replace(/^Llegó /,'')):'')+'</span> · entra en la próxima actualización';
   if(o.estado==='ENVIADO')return '<span class="pos">✓ Mandada el '+esc(lvFecha(o.fin||o.creado))+'</span> · <span class="warn">esperando respuesta del vendedor</span>'+cap+det;
   if(o.estado==='SIN_CONFIRMAR')return '<span class="warn">Mandada el '+esc(lvFecha(o.fin||o.creado))+' (sin poder confirmarlo en pantalla) · esperando respuesta del vendedor</span>'+cap+det;
+  if(o.falloBajada)return '<span class="neg">'+esc(o.detalle)+'</span><br><span class="rk">No se busca más.</span>'+cap;
+  if(o.estado==='CORTADA')return '<span class="rk">Búsqueda cortada</span>';
   return '<span class="neg">No se pudo mandar'+(o.detalle?': '+esc(o.detalle):'')+'</span>'+cap}
 function lvPedir(row,prov,tel,forzar){
   var b=row.querySelector('[data-lvpedir]'),est=row.querySelector('[data-lvest]'),box=row.querySelector('[data-lvwsp]'),ok=row.querySelector('[data-lvwspok]');
