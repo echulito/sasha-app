@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=330;
+var APP_V=331;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1103,7 +1103,9 @@ function fcTarjeta(f){
         // v298: "corregir" es para un código o una cantidad mal leídos; el cambio de proveedor lo hace el agente
         // v307 (ECHU 8.71): corregir cualquier renglón (con el buscador) y quitar los leídos mal
         (!(['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&f.cambiosN)&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+
-        (['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' · <a href="#" data-fcquitar="'+r.n+'">quitar</a>':'')+'</div>'}).join('')+'</div>'}
+        (['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' · <a href="#" data-fcquitar="'+r.n+'">quitar</a>':'')+
+        // v331 (ECHU 9.12): costo de carga muy distinto al del sistema: se frena hasta confirmarlo
+        (r.costoRaro&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' · <a href="#" data-fccostook="'+r.n+'">El costo está bien</a>':'')+'</div>'}).join('')+'</div>'}
   var bt='';
   if(['LISTA','ERROR'].indexOf(e)>=0){
     if(f.cambiar&&!f.cambiosN)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
@@ -1171,6 +1173,9 @@ function fcPintar(box){
       q('[data-fccod]').value=n?(r.codigo||''):'';q('[data-fcu]').value=n?String(r.unidades||''):'';q('[data-fccosto]').value=n&&r.unitSin>0?String(r.unitSin).replace('.',','):'';q('[data-fciva]').value='sin';
       var qi=q('[data-fcq]');qi.value=n?(r.desc||''):'';if(n)qi.oninput();qi.focus()};
     row.querySelectorAll('[data-fccor]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();abrirBuscador(+a.dataset.fccor)}});
+    row.querySelectorAll('[data-fccostook]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fccostook;
+      if(!confirm('¿El costo del renglón '+n+' está bien? Se carga en Civil con ese costo y queda como costo real.'))return;
+      esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:n,costoOk:true}]})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
     row.querySelectorAll('[data-fcquitar]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fcquitar,r=((FC_LISTA.filter(function(x){return x.id===id})[0]||{}).renglones||[]).filter(function(x){return x.n===n})[0]||{};
       if(!confirm('¿Quitar el renglón '+n+' ('+(r.desc||r.codigo||'')+') de la factura?'))return;
       esperar('Quitando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:n,quitar:true}]})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});

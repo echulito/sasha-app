@@ -4426,3 +4426,28 @@ test('v330 (ECHU 9.11): cada renglón de la factura muestra el costo con el que 
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
 });
+
+test('v331 (ECHU 9.12): renglón con costo muy distinto al del sistema: "El costo está bien" lo confirma', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const ft = {id: 'CTR', comp: 'F A 00055-00087483', proveedor: 'TREOLAND S.A.', fecha: '2026-12-19', estado: 'FRENADA', estadoTxt: 'Frenada', civil: {prov: 'TREOLAND', cod: '00952'},
+    familia: [{prov: 'TREOLAND', cod: '00952', coinciden: 0}], porCodigo: 'Interno', subtotal: 37487.57, flete: 0, bonif: 4165.29, cambiar: 0,
+    frenos: ['renglón 1 (REXONA CREMA ODORONO X 60 GR): se carga a $945,00 c/IVA y en el sistema está a $1.650,00 (-43%): revisá la cantidad y el costo; si está bien, tocá "El costo está bien"'],
+    renglones: [{n: 1, codigo: '77987983', tipear: '77987983', unidades: 48, cant: 48, bulto: 1, desc: 'REXONA', cod: '40224', prod: 'REXONA CREMA ODORONO X 60 GR', provSis: 'TORNADO', estado: 'OK', avisos: [],
+      costoCarga: 945, conBonif: true, costoSis: 1650, costoRaro: true}]};
+  let pedido = null;
+  DATOS.fciv_lista = () => ({lista: [ft], hechas: [], pendientes: 1});
+  DATOS.fciv_corregir = p => { pedido = JSON.parse(p.datos); return Object.assign({}, ft, {estado: 'LISTA', estadoTxt: 'Lista para cargar', frenos: [], renglones: [Object.assign({}, ft.renglones[0], {costoRaro: false})]}); };
+  const {ctx, page, errores} = await abrir();
+  try {
+    page.on('dialog', d => d.accept());
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="CTR"]');
+    if (await page.locator('[data-fcid="CTR"] [data-fcrenbox].oculto').count()) await page.click('[data-fcid="CTR"] [data-fcren]');
+    assert.match(await page.locator('[data-fcid="CTR"]').innerText(), /se carga a \$945,00 c\/IVA y en el sistema está a \$1\.650,00/);
+    await page.click('[data-fcid="CTR"] [data-fccostook="1"]');
+    await page.waitForFunction(() => !document.querySelector('[data-fccostook]'));
+    assert.deepEqual(pedido, {id: 'CTR', renglones: [{n: 1, costoOk: true}]});
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_corregir; await ctx.close(); }
+});
