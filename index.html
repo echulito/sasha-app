@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=346;
+var APP_V=347;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1197,7 +1197,7 @@ function fcPintar(box){
       q('[data-fcmodo]').textContent=n?'Corregir el renglón '+n+': '+(r.desc||r.codigo||''):'Agregar un producto a la factura';
       q('[data-fcagrok]').textContent=n?'Guardar el renglón '+n:'Agregar a la factura';
       q('[data-fcsel]').classList.toggle('oculto',!n);q('[data-fcselnom]').textContent=n?(r.cod?'Ahora: '+r.cod+' '+(r.prod||''):'Elegí el producto (o cambiá solo el código y la cantidad)'):'';
-      q('[data-fccod]').value=n?(r.codigo||''):'';q('[data-fcu]').value=n?String(r.unidades||''):'';q('[data-fccosto]').value=n&&r.unitSin>0?String(r.unitSin).replace('.',','):(n&&r.unitCon>0?String(r.unitCon).replace('.',','):'');q('[data-fciva]').value=n&&!(r.unitSin>0)&&r.unitCon>0?'con':'sin';   // v332: el costo de la factura ya viene cargado
+      q('[data-fccod]').value=n?(r.codigo||''):'';q('[data-fcu]').value=n?String(r.unidades||''):'';var rem=f.tipo==='remito',cv=!n?0:(rem&&r.unitCon>0?r.unitCon:r.unitSin>0?r.unitSin:r.unitCon>0?r.unitCon:0);q('[data-fccosto]').value=cv>0?String(cv).replace('.',','):'';q('[data-fciva]').value=n&&(rem||!(r.unitSin>0))&&r.unitCon>0?'con':'sin';   // v332: el costo de la factura ya viene cargado
       var qi=q('[data-fcq]');qi.value=n?(r.desc||''):'';if(n)qi.oninput();qi.focus()};
     row.querySelectorAll('[data-fccor]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();abrirBuscador(+a.dataset.fccor)}});
     row.querySelectorAll('[data-fccostook]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fccostook;
