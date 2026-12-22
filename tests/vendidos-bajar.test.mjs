@@ -25,3 +25,26 @@ test('PDF y Excel de productos vendidos respetan búsqueda y descontinuados, con
     assert.deepEqual(errores, []);
   } finally { await b.close(); web.cerrar(); }
 });
+
+test('Excel de Buscar › Lista: respeta los filtros; las cajeras no reciben el margen', async () => {
+  const b = await chromium.launch(), web = await servir();
+  try {
+    const page = await (await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'})).newPage();
+    const errores = []; page.on('pageerror', e => errores.push(e.message));
+    await page.goto(web.url + 'index.html');
+    const r = await page.evaluate(() => {
+      LX.items = [['1', 'JABON', '779', 3, 0, 1000, 600, 1200, {acc: 'subir', precio: 1100}, 0], ['2', 'CREMA', '', 0, 1, 500, 400, 0, 0, 0], ['3', 'ALGODON', '', 5, 0, 800, 700, 700, 0, 0]];
+      $('lxstock').value = 'con';
+      const d = lxExcelDatos(), xml = new TextDecoder().decode(excelAzul(d));
+      CFG.modo = 'consulta';
+      const c = lxExcelDatos();
+      return {nombres: d.filas.map(f => f[1]), cols: d.cols.map(x => x.t), consulta: c.cols.map(x => x.t), largo: c.filas[0].length, xml};
+    });
+    assert.deepEqual(r.nombres, ['ALGODON', 'JABON']);
+    assert.ok(r.cols.includes('Costo') && r.cols.includes('Margen') && r.cols.includes('Cambio pedido'));
+    assert.ok(!r.consulta.includes('Margen') && !r.consulta.includes('Costo'));
+    assert.equal(r.largo, r.consulta.length);
+    assert.ok(r.xml.includes('A1:K1') && r.xml.includes('TOTAL: 2 productos') && r.xml.includes('Sube a '));
+    assert.deepEqual(errores, []);
+  } finally { await b.close(); web.cerrar(); }
+});
