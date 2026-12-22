@@ -4122,7 +4122,7 @@ test('v318 (ECHU 8.97): capital arriba de Ventas; plata: podés comprar hoy, Gal
     await page.click('#bnav button[data-b="resumen"]');
     await page.locator('#capcard').waitFor();
     const v = await page.locator('#capcard').innerText();
-    assert.match(v, /Capital en mercadería · hoy\s*\$ 85\.960\.087\s*US\$ 59\.283\s*a precio de venta\s*\$ 55\.108\.892\s*US\$ 38\.006\s*a costo/i);
+    assert.match(v, /Capital en mercadería · hoy\s*Ayer\s*7 días\s*1 mes\s*📅 Fecha\s*\$ 85\.960\.087\s*US\$ 59\.283\s*a precio de venta\s*\$ 55\.108\.892\s*US\$ 38\.006\s*a costo/i);
     assert.ok(await page.evaluate(() => document.querySelector('#resumen').firstElementChild.id === 'vcap'), 'el capital va arriba de todo');
     await page.click('[data-capt="capmeses"]'); assert.match(await page.locator('#capmeses').innerText(), /nov 26\s*\$ 85\.960\.087/);
     await page.click('#bnav button[data-b="caja"]'); await page.click('#cajsec button[data-s="plata"]');
@@ -4187,7 +4187,7 @@ test('v320: los desplegables del capital son filas sutiles (texto azul, flechita
     assert.ok(f.every(x => x.h <= 44), 'chicos: ' + f.map(x => x.h));
     assert.ok(f.every(x => x.color === 'rgb(26, 115, 232)' && x.bg === 'rgba(0, 0, 0, 0)' && Number(x.fw) >= 700), 'azul, en negrita, sin fondo');
     assert.deepEqual(f.map(x => x.txt), ['Activos y descontinuados ▾', 'Cierre de cada mes ▾']);
-    assert.equal(await page.locator('#capcard button').count(), 0, 'sin botones grandes');
+    assert.equal(await page.locator('#capcard button:not(#capfil button)').count(), 0, 'sin botones grandes');
     await page.screenshot({path: 'test-results/v320-capital.png', clip: await page.locator('#capcard').boundingBox()});
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
@@ -4533,6 +4533,32 @@ test('v335 (ECHU 9.19): capital con ▲ / ▼ contra el día anterior (en negrit
     assert.equal(await page.locator('#capvc .capvar').evaluate(e => getComputedStyle(e).color), 'rgb(192, 38, 45)');
     assert.deepEqual(errores, []);
   } finally { DATOS.capital = antes; await ctx.close(); }
+});
+
+test('v338 (ECHU 9.22): capital: comparar con la fecha elegida y volver a ayer', async () => {
+  const antes = DATOS.capital, antesF = DATOS.capital_fecha;
+  DATOS.capital = {venta: 1000, costo: 600, ventaUsd: 10, costoUsd: 6, dolar: 100, productos: 5, unidades: 9, sinPrecio: 0, fecha: '2026-12-21', meses: [],
+    ayer: {fecha: '2026-12-20', venta: 900, costo: 500, ventaUsd: 9, costoUsd: 5, productos: 5, unidades: 9}};
+  DATOS.capital_fecha = p => ({pedida: p.fecha, fecha: '2026-12-01', venta: 500, costo: 300, ventaUsd: 5, costoUsd: 3, productos: 4, unidades: 8});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="resumen"]');
+    await page.locator('#capfil').waitFor();
+    assert.equal(await page.locator('[data-capop="ayer"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#capfecha').getAttribute('max'), '2026-12-20');
+    await page.locator('#capfecha').fill('2026-12-02');
+    await page.locator('#capvv .capvar').filter({hasText: 'vs 01/12'}).waitFor();
+    assert.match(await page.locator('#capvv').innerText(), /▲ \$ 500 \(100%\) vs 01\/12/);
+    assert.match(await page.locator('#vcap').innerText(), /No hay datos del 02\/12: se compara con el 01\/12/);
+    await page.click('[data-capop="d7"]');
+    await page.locator('[data-capop="d7"][aria-pressed="true"]').waitFor();
+    assert.equal(await page.locator('[data-capop="d7"]').getAttribute('data-capf'), '2026-12-14');
+    assert.equal(await page.locator('[data-capop="m1"]').getAttribute('data-capf'), '2026-11-21');
+    await page.click('[data-capop="ayer"]');
+    await page.screenshot({path: 'test-results/v338-capital.png', clip: await page.locator('#capcard').boundingBox()});
+    assert.match(await page.locator('#capvv').innerText(), /▲ \$ 100 \(11,1%\) vs ayer/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.capital = antes; DATOS.capital_fecha = antesF; await ctx.close(); }
 });
 
 test('v337 (ECHU 9.21): lista que falló al bajar: se puede buscar de nuevo o cortar la búsqueda', async () => {
