@@ -4602,3 +4602,21 @@ test('v339 (ECHU 9.27): factura con cambios: "ya los cambié a mano" manda solo 
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_cargar; await ctx.close(); }
 });
+
+test('v340 (ECHU 9.28): ficha: los códigos de proveedor que tuvo, en una lista cerrada que se abre', async () => {
+  const antes = DATOS.producto;
+  DATOS.producto = Object.assign({}, typeof antes === 'function' ? antes({}) : antes, {codigosProveedor: [
+    {proveedor: 'EMYFA', codigo: '851', desde: '2026-12-21', ultima: '2026-12-21', actual: true},
+    {proveedor: 'TORNADO', codigo: '77123', desde: '2026-11-01', ultima: '2026-12-02', actual: false}]});
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => verProducto('1'));
+    await page.waitForSelector('#fcodesp', {state: 'attached'});
+    assert.match(await page.locator('#fcolista').getAttribute('class'), /oculto/);
+    await page.evaluate(() => document.getElementById('fcodesp').click());
+    const t = await page.locator('#fcolista').textContent();
+    assert.match(t, /EMYFA actual851/);
+    assert.match(t, /TORNADO hasta 02\/12\/2677123/);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.producto = antes; await ctx.close(); }
+});

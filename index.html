@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=339;
+var APP_V=340;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1145,7 +1145,7 @@ function fcTarjeta(f){
   return h+'<div class="note oculto" data-fcmsg></div></div>'}
 // v306: el buscador del producto a agregar (el mismo índice del buscador de la app).
 function fcBuscarAgregar(q){if(!IDX||!IDX.items)return null;var qq=String(q||'').trim();if(!qq)return [];
-  var ex=IDX.items.filter(function(p){return p.codigo===qq||p.barras===qq||p.codProv===qq||String(p.codProv).replace(/^0+/,'')===qq.replace(/^0+/,'')});
+  var ex=IDX.items.filter(function(p){var z=function(c){return String(c).replace(/^0+/,'')};return p.codigo===qq||p.barras===qq||p.codProv===qq||z(p.codProv)===z(qq)||(p.viejos||[]).some(function(c){return z(c)===z(qq)})});
   return (ex.length?ex:buscarLocal(qq).lista).slice(0,8)}
 // v327: foto (achicada a 1800 px, JPG) o PDF, listo para mandar a ECHU.
 function archivoParaSubir(f){
@@ -2597,8 +2597,8 @@ function prepararIndice(d){
   if(!d||!d.p||d.formato!==2)return null;
   return {version:d.version||'',items:d.p.map(function(r){
     var prov=d.provs[r[2]]||'', rubro=(d.rubros||[])[r[8]]||'', cat=(d.cats||[])[r[9]]||'';
-    return {codigo:r[0],producto:r[1],proveedor:prov,barras:r[3],codProv:r[4],descontinuado:!!r[5],precio:r[6],u:r[7],rubro:rubro,cat:cat,cab:r[10]||'',
-      nom:' '+normBus(r[1])+' ',rub:' '+normBus(rubro+' '+cat)+' ',otros:' '+normBus([r[0],prov,r[3],r[4]].join(' '))+' '};
+    return {codigo:r[0],producto:r[1],proveedor:prov,barras:r[3],codProv:r[4],descontinuado:!!r[5],precio:r[6],u:r[7],rubro:rubro,cat:cat,cab:r[10]||'',viejos:String(r[11]||'').split(' ').filter(Boolean),
+      nom:' '+normBus(r[1])+' ',rub:' '+normBus(rubro+' '+cat)+' ',otros:' '+normBus([r[0],prov,r[3],r[4],r[11]||''].join(' '))+' '};
   })};
 }
 function cargarIndice(version){
@@ -2629,7 +2629,7 @@ function buscarLocal(q){
       return;
     }
     var nivel;
-    if(p.codigo===qq||p.barras===qq||p.codProv===qq)nivel=0;                 // código exacto
+    if(p.codigo===qq||p.barras===qq||p.codProv===qq||(p.viejos||[]).indexOf(qq)>=0)nivel=0;   // código exacto (también uno viejo)
     else if(p.nom.indexOf(' '+frase)===0)nivel=1;                             // la descripción empieza con lo escrito
     else if(enDesc>0)nivel=2;                                                 // coincide en la descripción
     else nivel=3;                                                             // solo por rubro, proveedor o código
@@ -3080,6 +3080,7 @@ function verProducto(c){
     h+='<div class="card"><h2>Proveedor y costo</h2>'+
       '<div class="row"><span>Proveedor actual</span><span><b>'+esc(p.proveedor||'-')+'</b></span></div>'+
       '<div class="row"><span>Código en '+esc(p.proveedor||'el proveedor')+'</span><span>'+esc(p.codigoProveedorVer||p.codigoProveedor||'-')+'</span></div>'+
+      fichaCodigos(p.codigosProveedor)+
       // v224: el costo actual es el del SISTEMA (con lo que se compró); el de la lista del proveedor va abajo, aparte.
       '<div class="row"><span>Costo actual <span class="rk">(en el sistema)</span></span><span><b>'+((p.costoSistema||p.costo)?pesos2(p.costoSistema||p.costo):'sin costo')+'</b> c/u</span></div>'+
       (function(){var vistos={},bs=(p.bultos||[]).filter(function(x){return x.costo>0&&x.proveedor}).slice().sort(function(a,b){return (b.actual?1:0)-(a.actual?1:0)||(a.vencida?1:0)-(b.vencida?1:0)||a.costo-b.costo})
@@ -3129,6 +3130,11 @@ function fichaQuiebres(f){if(!f||!f.quiebres)return '';var l=f.quiebresLista||[]
   if(!l.length)return h+'<div class="row"><span>Veces que se agotó</span><span>'+f.quiebres+'</span></div>';
   return h+'<div class="desp" role="button" id="fqdesp" onclick="var d=this.nextElementSibling;d.classList.toggle(\'oculto\');this.lastChild.textContent=d.classList.contains(\'oculto\')?\'▾\':\'▴\'"><span>Veces que se agotó: '+f.quiebres+'</span><span>▾</span></div>'+
     '<div class="oculto" id="fqlista">'+l.map(function(q,i){return '<div class="row"><span>'+(l.length-i)+'ª vez</span><span>'+quiebreTxt(q)+'</span></div>'}).join('')+'</div>'}
+// v340 (ECHU 9.24): los códigos que tuvo en cada proveedor, cerrados (modelo A elegido por Eze).
+function fichaCodigos(l){if(!l||!l.length)return '';
+  var dm=function(f){var x=String(f||'').split('-');return x.length===3?x[2]+'/'+x[1]+'/'+x[0].slice(2):String(f||'')};
+  return '<div class="desp" role="button" id="fcodesp" onclick="var d=this.nextElementSibling;d.classList.toggle(\'oculto\');this.lastChild.textContent=d.classList.contains(\'oculto\')?\'▾\':\'▴\'"><span>Códigos de proveedor que tuvo: '+l.length+'</span><span>▾</span></div>'+
+    '<div class="oculto" id="fcolista">'+l.map(function(x){return '<div class="row"><span>'+esc(x.proveedor)+' <span class="rk">'+(x.actual?'actual':'hasta '+esc(dm(x.ultima)))+'</span></span><span><b>'+esc(x.codigo)+'</b></span></div>'}).join('')+'</div>'}
 function fichaCompras(cs){
   if(!cs||!cs.length)return '';
   // v312 (ECHU 8.89): el costo de cada compra (el real: el de la factura o, si no hay, el que tenía al entrar).
