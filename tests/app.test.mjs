@@ -4639,3 +4639,16 @@ test('v341 (ECHU 9.30): con el agente ocupado se puede pedir igual; la cola se v
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
+
+test('v342 (ECHU 9.31): una factura cargada que no se imprimió se avisa debajo', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    const t = await page.evaluate(() => { agPintar({tieneClave: true, agente: {disponible: true}, activa: null, cola: [], historial: [], prog: {}, costos: {prog: {}, pendientes: 0, revisar: 0, tildados: 0},
+      facturas: {listas: 0, prog: {}, activa: null, ultimo: {id: 'x', estado: 'COMPLETADO', archivo: 'F A 4 de EMYFA', fin: '2026-12-22 13:11:00',
+        detalle: 'Cargada en Civil: movimiento 6213 ⚠ No se imprimio: No entro nada a la cola de impresion.', error: ''}}});
+      return document.getElementById('agfacorden').textContent; });
+    assert.match(t, /F A 4 de EMYFA cargada/);
+    assert.match(t, /⚠ No se imprimio: No entro nada/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});

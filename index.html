@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=341;
+var APP_V=342;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -2089,7 +2089,7 @@ function agFacPintar(d){
   if(o)h='<div class="eval ok" style="margin-top:10px"><b>Cargando '+esc(o.archivo||'la factura')+'</b>'+(o.estado==='PENDIENTE'?'<br>Esperando a la computadora del local':o.pasos&&o.pasos.actual&&o.pasos.actual.d?'<br><small>'+esc(o.pasos.actual.d)+'</small>':'')+
     '<br><small>Pedida '+agFecha(o.pedida)+(o.origen==='PROGRAMADA'?' · automática':'')+(f.seguir&&f.listas>0?' · después sigue con '+(f.listas===1?'la otra lista':'las '+f.listas+' listas'):'')+'</small></div>';
   else if(f.ultimo){var u=f.ultimo;
-    h=(u.estado==='COMPLETADO'?'<div class="eval bien" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+' cargada</b>':'<div class="eval mal" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+(u.estado==='CANCELADA'?' cancelada':' no se pudo cargar')+'</b><br>'+esc(agCorto(u.error||u.detalle)))+
+    h=(u.estado==='COMPLETADO'?'<div class="eval bien" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+' cargada</b>'+(String(u.detalle||'').indexOf('⚠')>=0?'<br><span class="neg">⚠ '+esc(String(u.detalle).split('⚠')[1].trim())+'</span>':''):'<div class="eval mal" style="margin-top:10px"><b>Última: '+esc(u.archivo||'factura')+(u.estado==='CANCELADA'?' cancelada':' no se pudo cargar')+'</b><br>'+esc(agCorto(u.error||u.detalle)))+
       '<br><small>'+agFecha(u.fin)+'</small></div>'}
   $('agfacorden').innerHTML=h;
   // v297: si la lista de facturas está abierta y cambió algo (empezó o terminó una carga), se vuelve a traer.
