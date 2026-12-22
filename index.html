@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=338;
+var APP_V=339;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1193,10 +1193,11 @@ function fcPintar(box){
     if(q('[data-fccambiar]'))q('[data-fccambiar]').onclick=function(){esperar('Armando los cambios de proveedor…');
       cPost('fciv_cambiar',{id:id}).then(function(d){poner(d.factura);alert(d.cambios+' cambio(s) de proveedor en TAREAS AGENTE ECHULITO: el agente los hace al cargar la factura, antes de cargarla.')}).catch(err)};
     if(q('[data-fccargar]'))q('[data-fccargar]').onclick=function(){var f=FC_LISTA.filter(function(x){return x.id===id})[0];
-      if(f.cambiar&&f.cambiosN&&!confirm('El Agente Echulito primero va a pasar '+(f.cambiar===1?'ese producto':'esos '+f.cambiar+' productos')+' a '+f.civil.prov+' en Civil y después va a cargar la '+f.comp+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
+      var aMano=!!(f.cambiar&&f.cambiosN)&&confirm('¿Ya cambiaste VOS en Civil esos '+f.cambiar+' producto(s)?\n\nAceptar: el agente solo carga la factura.\nCancelar: los cambia el agente.');
+      if(!aMano&&f.cambiar&&f.cambiosN&&!confirm('El Agente Echulito primero va a pasar '+(f.cambiar===1?'ese producto':'esos '+f.cambiar+' productos')+' a '+f.civil.prov+' en Civil y después va a cargar la '+f.comp+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
       if(f.cambiar&&!f.cambiosN&&!confirm('¿Ya pasaste esos '+f.cambiar+' productos a '+f.civil.prov+' en Civil? Si no, Civil no los va a encontrar y el agente va a frenar.'))return;
       if(!f.cambiar&&!confirm('El Agente Echulito va a cargar en Civil la '+f.comp+' de '+f.civil.prov+' ('+(f.renglones||[]).length+' renglones), guardar el PDF y imprimirlo. ¿Dale?'))return;
-      esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:f.cambiar?'1':''}).then(function(x){poner(x);
+      esperar('Mandando al agente…');cPost('fciv_cargar',{id:id,forzar:aMano?'mano':f.cambiar?'1':''}).then(function(x){poner(x);
         api('agente_inicio').then(function(d){if(!INI)return;INI.agente=d;var c=$('iag');if(c)c.innerHTML=iniAgente(d);iniAgenteSeguir()}).catch(function(){})}).catch(err)};
     var elegido=null;
     if(q('[data-fcagr]'))q('[data-fcagr]').onclick=function(){var b=q('[data-fcagrbox]');if(!b.classList.contains('oculto')&&!corN){b.classList.add('oculto');return}abrirBuscador(0)};

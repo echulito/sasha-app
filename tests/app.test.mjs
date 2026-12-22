@@ -4577,3 +4577,28 @@ test('v337 (ECHU 9.21): lista que falló al bajar: se puede buscar de nuevo o co
     assert.deepEqual(a.errores, []);
   } finally { DATOS.inicio = viejo; if (ctx) await ctx.close(); }
 });
+
+test('v339 (ECHU 9.27): factura con cambios: "ya los cambié a mano" manda solo la carga; si no, los hace el agente', async () => {
+  const antes = DATOS.inicio;
+  DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+  const f = {id: 'C70', comp: 'F A 0004-00000070', proveedor: 'EMYFA', fecha: '2026-12-21', estado: 'ERROR', estadoTxt: 'No se pudo cargar', cambiar: 2, cambiosN: 2,
+    civil: {prov: 'EMYFA', cod: '00968'}, familia: [], frenos: [], renglones: []};
+  const mandadas = [];
+  DATOS.fciv_lista = () => ({lista: [f], hechas: [], pendientes: 1});
+  DATOS.fciv_cargar = p => { mandadas.push(p.forzar); return f; };
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.click('[data-fciv]');
+    await page.waitForSelector('[data-fcid="C70"] [data-fccargar]');
+    page.once('dialog', d => d.accept());
+    await page.click('[data-fcid="C70"] [data-fccargar]');
+    await page.waitForTimeout(500);
+    let n = 0;
+    const d2 = d => { n++ === 0 ? d.dismiss() : d.accept(); };
+    page.on('dialog', d2);
+    await page.click('[data-fcid="C70"] [data-fccargar]');
+    await page.waitForTimeout(500);
+    assert.deepEqual(mandadas, ['mano', '1']);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_cargar; await ctx.close(); }
+});
