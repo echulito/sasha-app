@@ -1517,11 +1517,11 @@ test('agentes automáticos v164: reportes de un día con la lista que se tilda e
   assert.equal(await tildados(), 5);
   assert.match(await lista(), /MOVIMIENTOS: no hubo movimientos ese día/);
   assert.doesNotMatch(await page.locator('#agorden').innerText(), /actualizado correctamente/);
-  // mientras ECHU actualiza no se puede cancelar
+  // v348: mientras ECHU actualiza también se puede cancelar
   orden.estado = 'ACTUALIZANDO_ECHU';
   await page.evaluate(() => agCargar());
   await page.locator('#agorden', {hasText: 'ECHU está actualizando'}).waitFor();
-  assert.equal(await page.locator('#agcancelar').count(), 0);
+  assert.equal((await page.locator('#agcancelar').innerText()).trim(), 'Cancelar actualización');
   Object.assign(orden, {estado: 'COMPLETADO', fin: '2026-11-17 00:21:00'}); orden.pasos.echu = {e: 'OK', h: '00:21:05'}; base.activa = null; base.ultima = orden;
   await page.evaluate(() => agCargar());
   await page.locator('#agorden', {hasText: 'actualizado correctamente'}).waitFor();
