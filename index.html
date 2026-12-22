@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=342;
+var APP_V=343;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -650,7 +650,7 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
       <div class="card oculto" id="cform" style="margin-top:8px"></div>
       <div class="seg seg4c" id="cseg"><button class="on" data-s="compras">Facturas</button><button data-s="ventas">Ventas Z</button><button data-s="remitos">Remitos</button><button data-s="revisar">Revisar</button></div>
       <div id="clista"><div class="cargando">Cargando…</div></div>
-      <input id="ccam" type="file" accept="image/*" capture="environment" class="oculto"><input id="cadj" type="file" accept="image/*,application/pdf" class="oculto">
+      <input id="ccam" type="file" accept="image/*" capture="environment" class="oculto"><input id="cadj" type="file" accept="image/*,application/pdf" multiple class="oculto">
       <div class="fab"><div class="card oculto" id="cque" style="margin-bottom:6px;padding:10px 12px"><div style="font-weight:700;margin-bottom:6px">¿Qué es?</div><div class="ph2" style="flex-wrap:wrap">
         <button class="btn" data-t="factura">Factura / nota de crédito</button><button class="btn" data-t="remito">Remito</button><button class="btn" data-t="cierre_z">Cierre Z</button></div>
         <div class="btns" style="margin-top:4px"><button class="lnk" onclick="$('cque').classList.add('oculto')">Cancelar</button></div></div>
@@ -5429,14 +5429,14 @@ function cPintar(){
   var aFavor=m.saldoSiguiente>0;
   // v108: Compras = facturas (las notas de crédito restan) + remitos que todavía no tienen factura (para no contarlos dos veces).
   var cs=m.comps||[],sg=function(o){return (o.tipo==='nota_credito'?-1:1)*(Number(o.total)||0)};
-  var cFac=cs.filter(function(x){return x.lado==='compra'&&x.tipo!=='remito'}),cRem=cs.filter(function(x){return x.tipo==='remito'});
+  var cFac=cs.filter(function(x){return x.lado==='compra'&&x.tipo!=='remito'}),cRem=cs.filter(function(x){return x.tipo==='remito'&&x.total>0});
   var totFac=cFac.reduce(function(a,o){return a+sg(o)},0),totRem=cRem.reduce(function(a,o){return a+(Number(o.total)||0)},0),totRemSin=cRem.filter(function(o){return !o.vinculo}).reduce(function(a,o){return a+(Number(o.total)||0)},0);
   CT.tot={fac:totFac,nFac:cFac.length,rem:totRem,remSin:totRemSin,nRem:cRem.length};
   $('ctiles').innerHTML='<div class="card" onclick="cDetalle()"><span class="rk">IVA ventas</span><b>'+pesos(m.debito)+'</b></div><div class="card" onclick="cDetalle()"><span class="rk">IVA compras</span><b class="pos">'+pesos(m.credito)+'</b></div>'+
     '<div class="card" onclick="cDetalle()"><span class="rk">'+(aFavor?'Saldo a favor':'A pagar')+'</span><b class="'+(aFavor?'pos':'neg')+'">'+pesos(aFavor?m.saldoSiguiente:m.aPagar)+'</b></div>'+
     '<div class="card" onclick="CT.seg=\'compras\';cPintar()"><span class="rk">Compras</span><b>'+pesos(totFac+totRemSin)+'</b><span class="rk">facturas + remitos</span></div>';
   if(!$('cdet').classList.contains('oculto'))cDetalle(true);
-  var c=m.comps||[],grupos={compras:c.filter(function(x){return x.lado==='compra'&&x.tipo!=='remito'}),ventas:c.filter(function(x){return x.lado==='venta'}),remitos:c.filter(function(x){return x.tipo==='remito'}),revisar:c.filter(function(x){return x.estado==='revisar'})};
+  var c=m.comps||[],grupos={compras:c.filter(function(x){return x.lado==='compra'&&x.tipo!=='remito'}),ventas:c.filter(function(x){return x.lado==='venta'}),remitos:c.filter(function(x){return x.tipo==='remito'&&x.total>0}),revisar:c.filter(function(x){return x.estado==='revisar'})};
   var nom={compras:'Facturas',ventas:'Ventas Z',remitos:'Remitos',revisar:'Revisar'};
   document.querySelectorAll('#cseg button').forEach(function(b){b.classList.toggle('on',b.dataset.s===CT.seg);b.textContent=nom[b.dataset.s]+' · '+grupos[b.dataset.s].length;b.onclick=function(){CT.seg=b.dataset.s;cPintar()}});
   var lista=grupos[CT.seg];
@@ -5529,7 +5529,13 @@ function cDetalle(refrescar){
 /* v88: ESCÁNER (como CamScanner): detecta el papel, podés mover las 4 esquinas, lo endereza y lo pasa a blanco y negro.
    La foto queda más liviana y prolija: se lee más rápido y mejor. */
 function cArchivo(input){
-  var f=input.files&&input.files[0];input.value='';if(!f)return;
+  var fs=Array.prototype.slice.call(input.files||[]);input.value='';if(!fs.length)return;
+  // v343 (Eze, 22/12): se pueden elegir de una las fotos de todas las hojas: se escanean una atrás de otra y se leen juntas.
+  if(fs.length>1&&fs.some(function(x){return x.type==='application/pdf'||/\.pdf$/i.test(x.name)})){CT.agregandoHoja=false;alert('Elegí las fotos de las hojas, o un solo PDF (los PDF ya traen todas sus hojas).');return}
+  CT.porEscanear=fs.slice(1,HOJAS_MAX-(CT.agregandoHoja?(CT.hojas||[]).length:0));
+  cUnaHoja(fs[0]);
+}
+function cUnaHoja(f){
   // v312 (Eze, 18/12): una factura o remito puede tener varias hojas: si se está agregando una hoja, no se empieza de nuevo.
   var agrega=!!CT.agregandoHoja;CT.agregandoHoja=false;
   if(!agrega){CT.hojas=[];CT.provNuevo=false;CT.hash=''}
@@ -5644,6 +5650,7 @@ function scanUsar(entera,otra){
   setTimeout(function(){
     var hoja;try{hoja=scanResultado(entera)}catch(e){alert('No se pudo escanear: '+e.message);return}
     CT.hojas=(CT.hojas||[]).concat([hoja]);CT.mime='image/jpeg';CT.scan=null;
+    if((CT.porEscanear||[]).length){CT.agregandoHoja=true;cUnaHoja(CT.porEscanear.shift());return}
     // v312: "Escanear y agregar otra hoja": queda guardada y se saca la foto de la que sigue.
     if(otra){CT.form={nuevo:true,hojasListas:true};cForm();return}
     hojasJuntas(CT.hojas).then(function(u){CT.foto=u;cLeerYa()}).catch(function(e){alert('No se pudieron juntar las hojas: '+e.message)});
@@ -5698,8 +5705,8 @@ function cForm(){
     $('choj_leer').onclick=hojasLeer;box.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(F.escaneando){box.innerHTML='<h2>Escanear'+(nH?' la hoja '+(nH+1):'')+'</h2><div class="note" style="margin-top:0">Mové los 4 puntos azules a las esquinas del papel. Se endereza y se pasa a blanco y negro: se lee más rápido y mejor.</div>'+
       '<div style="text-align:center;margin-top:6px"><canvas id="cscan" style="touch-action:none;border-radius:8px;max-width:100%"></canvas></div>'+
-      '<div class="btns"><button class="btn" id="cscan_ok">Escanear y leer'+(nH?' ('+(nH+1)+' hojas)':'')+'</button><button class="btn sec" onclick="scanUsar(true)">Usar la foto entera</button></div>'+
-      (nH<HOJAS_MAX-1?'<div class="btns"><button class="btn sec" id="cscan_otra">+ Escanear y agregar otra hoja</button></div><div class="note" style="margin-top:0">¿La factura o el remito tiene más de una hoja? Escaneá esta y seguí con la próxima: se leen todas juntas.</div>':'')+
+      '<div class="btns"><button class="btn" id="cscan_ok">'+((CT.porEscanear||[]).length?'Escanear y seguir con la hoja '+(nH+2):'Escanear y leer'+(nH?' ('+(nH+1)+' hojas)':''))+'</button><button class="btn sec" onclick="scanUsar(true)">Usar la foto entera</button></div>'+
+      (nH<HOJAS_MAX-1&&!(CT.porEscanear||[]).length?'<div class="btns"><button class="btn sec" id="cscan_otra">+ Escanear y agregar otra hoja</button></div><div class="note" style="margin-top:0">¿La factura o el remito tiene más de una hoja? Escaneá esta y seguí con la próxima: se leen todas juntas.</div>':'')+
       '<div class="btns" style="justify-content:center"><button class="lnk" onclick="CT.scan=null;CT.form=null;cForm()">Cancelar</button></div>';
     scanPintar();scanEventos();$('cscan_ok').onclick=function(){scanUsar(false)};if($('cscan_otra'))$('cscan_otra').onclick=function(){scanUsar(false,true)};box.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(F.leyendo&&!F.datos){box.innerHTML='<h2>Nuevo comprobante</h2>'+fotoH+'<div class="note">'+(CT.tipoFoto==='remito'?'Leyendo el remito con Google Drive…':'Leyendo la foto…')+' <b id="cf_seg">0 s</b> (suele tardar entre 5 y 20 segundos)</div>';box.scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -5709,6 +5716,7 @@ function cForm(){
   var inp=function(id,lab,val,extra){return '<div><label>'+lab+'</label><input id="'+id+'" value="'+esc(val==null?'':val)+'"'+(extra||' inputmode="decimal"')+'></div>'};
   var sel=function(id,lab,ops,val){return '<div><label>'+lab+'</label><select id="'+id+'">'+ops.map(function(o){return '<option value="'+o[0]+'"'+(o[0]===val?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'};
   var h='<h2>'+(F.nuevo?'Nuevo comprobante':'Comprobante')+'</h2>'+fotoH+
+    (F.nuevo&&nH&&nH<HOJAS_MAX&&CT.foto&&CT.mime!=='application/pdf'?'<div class="btns" style="margin-top:4px"><button class="btn sec" onclick="hojaOtra()">📷 Falta una hoja: sacar foto</button><button class="btn sec" onclick="hojaOtra(true)">Adjuntarla</button></div>':'')+
     (F.aviso?'<div class="note warn" style="font-weight:600;margin-top:0">'+esc(F.aviso)+'</div>':'')+
     (d.estado==='revisar'&&d.motivos&&d.motivos.length?'<div class="note neg" style="font-weight:600;margin-top:0">Para revisar: '+esc(d.motivos.join('; '))+'</div>':'')+
     '<div class="g2">'+sel('cf_tipo','Comprobante',Object.keys(CTIPOS).map(function(k){return [k,CTIPOS[k]]}),t)+

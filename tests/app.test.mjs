@@ -4652,3 +4652,37 @@ test('v342 (ECHU 9.31): una factura cargada que no se imprimió se avisa debajo'
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
+
+test('v343: en IVA se pueden elegir las fotos de 2 hojas juntas, y agregar una hoja después de leída', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => { window.__leidas = []; cPost = (a, o) => { window.__leidas.push(o.imagen); return Promise.resolve({ok: true, tipo: 'factura', letra: 'A', lado: 'compra', fecha: '2026-12-22'}); };
+      irA('admin'); CT.tipoFoto = 'factura'; CT.hojas = []; });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+    await page.setInputFiles('#cadj', [{name: 'h1.png', mimeType: 'image/png', buffer: png}, {name: 'h2.png', mimeType: 'image/png', buffer: png}]);
+    await page.waitForFunction(() => /seguir con la hoja 2/.test((document.getElementById('cscan_ok') || {}).textContent || ''));
+    await page.evaluate(() => scanUsar(true));
+    await page.waitForFunction(() => /2 hojas/.test((document.getElementById('cscan_ok') || {}).textContent || ''));
+    await page.evaluate(() => scanUsar(true));
+    await page.waitForFunction(() => window.__leidas.length === 1);
+    assert.equal(await page.evaluate(() => CT.hojas.length), 2);
+    await page.waitForFunction(() => /Falta una hoja/.test(document.getElementById('cform').textContent));
+    await page.evaluate(() => { CT.agregandoHoja = true; });
+    await page.setInputFiles('#cadj', [{name: 'h3.png', mimeType: 'image/png', buffer: png}]);
+    await page.waitForFunction(() => /3 hojas/.test((document.getElementById('cscan_ok') || {}).textContent || ''));
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v343: un remito sin importe (complemento de la factura) no aparece ni se cuenta en Remitos', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    const t = await page.evaluate(() => { irA('admin'); CT.seg = 'remitos';
+      const r = (id, total, numero) => ({id, tipo: 'remito', lado: 'compra', total, numero, pv: '1', fecha: '2026-12-19', nombre: 'UPA', vinculo: total ? '' : 'f'});
+      CT.mes = {periodo: '2026-12', config: {cuit: '1'}, comps: [r('a', 1000, '495'), r('b', 0, '12420')], debito: 0, credito: 0, aPagar: 0, saldoSiguiente: 0}; cPintar();
+      return {seg: document.querySelector('#cseg [data-s="remitos"]').textContent, lista: document.getElementById('clista').textContent}; });
+    assert.equal(t.seg, 'Remitos · 1');
+    assert.doesNotMatch(t.lista, /00012420/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
