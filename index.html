@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=340;
+var APP_V=341;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -911,7 +911,22 @@ function iniAgente(a){
     h+='<div class="iags" style="margin-top:6px">'+(u?'Última orden: '+esc(u.titulo)+' '+esc(u.fin)+(u.hechos!=null?' · '+u.hechos+(u.hechos===1?' hecho':' hechos'):'')+(u.estado==='ERROR'?' · <span class="neg">con error</span>':u.estado==='CANCELADA'?' · cancelada':''):'Sin órdenes todavía.')+
       (a.estado==='NO DISPONIBLE'?'<br>La computadora del local no está avisando: fijate que esté prendida.':'')+'</div>';
   }
-  return h+'</div>';
+  return h+agColaHtml(a.cola)+'</div>';
+}
+// v341 (ECHU 9.30): lo que el agente va a hacer después, cerrado; con quitar en la pantalla del agente.
+function agColaHtml(l,quitar){
+  if(!l||!l.length)return '';
+  var abierta=AG.cola?'':' oculto';
+  return '<div class="desp" role="button" data-cola="1" onclick="event.stopPropagation();AG.cola=!AG.cola;this.nextElementSibling.classList.toggle(\'oculto\',!AG.cola);this.lastChild.textContent=AG.cola?\'▴\':\'▾\'"><span>Después: '+l.length+(l.length===1?' tarea':' tareas')+' en cola</span><span>'+(AG.cola?'▴':'▾')+'</span></div>'+
+    '<div class="agcolal'+abierta+'" onclick="event.stopPropagation()">'+l.map(function(x,i){return '<div class="row"><span>'+(i+1)+'. '+esc(x.titulo)+' <span class="rk">'+(x.detalle?esc(x.detalle)+' · ':'')+'pedida '+esc(agFecha(x.pedida))+(x.quien?' · '+esc(x.quien):'')+'</span></span>'+
+      (quitar?'<span><a href="#" data-quitar="'+esc(x.id)+'">quitar</a></span>':'')+'</div>'}).join('')+'</div>';
+}
+function agColaPintar(d){
+  var c=$('agcola');
+  if(!c){c=document.createElement('div');c.id='agcola';$('agestado').parentNode.insertBefore(c,$('agestado').nextSibling)}
+  c.innerHTML=agColaHtml(d.cola,true);
+  c.querySelectorAll('[data-quitar]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();ev.stopPropagation();a.textContent='quitando…';
+    api('agente_cancelar',{id:a.dataset.quitar}).then(function(x){agPintar(x)}).catch(function(e){a.textContent='quitar';alert(e.message)})}});
 }
 function iniAgenteSeguir(){
   clearTimeout(IAG_T);var a=INI&&INI.agente;
@@ -1976,10 +1991,11 @@ function agPintar(d){
   if(!$('agfecha').value&&d.ayer)$('agfecha').value=d.ayer;
   if(d.ahora)$('agfecha').max=String(d.ahora).slice(0,10);
   var oc=o&&o.tipo==='COSTOS',of=o&&o.tipo==='FACTURA';   // v296: la factura se ve en su tarjeta
-  $('agrep').disabled=!!o||!d.tieneClave;$('agrep').textContent=oc?'Ocupado cambiando precios…':of?'Ocupado cargando una factura…':o?'Descarga en marcha…':document.querySelectorAll('#agque input:checked').length===5?'Descargar reportes, PDF de cajas y ofertas':'Descargar lo elegido';
+  agColaPintar(d);
+  $('agrep').disabled=!d.tieneClave;$('agrep').textContent=o?'Descargar después (queda en cola)':document.querySelectorAll('#agque input:checked').length===5?'Descargar reportes, PDF de cajas y ofertas':'Descargar lo elegido';
   var h='';
-  if(oc)h='<div class="note">La computadora está cambiando precios en Civil (abajo). Para descargar, esperá a que termine.</div>';
-  else if(of)h='<div class="note">La computadora está cargando una factura en Civil (abajo). Para descargar, esperá a que termine.</div>';
+  if(oc)h='<div class="note">La computadora está cambiando precios en Civil (abajo). Si pedís la descarga ahora, queda en cola.</div>';
+  else if(of)h='<div class="note">La computadora está cargando una factura en Civil (abajo). Si pedís la descarga ahora, queda en cola.</div>';
   else if(o)h=agOrdenHtml(o,true);
   else{var x=(d.historial||[]).filter(function(y){return y.tipo!=='COSTOS'&&y.tipo!=='FACTURA'})[0];if(x&&x===(d.historial||[])[0]&&(x.estado==='COMPLETADO'||x.estado==='ERROR'||x.estado==='CANCELADA'))h=agOrdenHtml(x,false);}
   $('agorden').innerHTML=h;
@@ -2044,7 +2060,7 @@ function agProgramar(activo){
 $('agprog').onclick=function(){agProgramar(!$('agprog').dataset.on)};
 // v174: elegir qué reportes bajar
 document.querySelectorAll('#agque input').forEach(function(x){x.onchange=function(){x.parentNode.classList.toggle('on',x.checked);
-  var n=document.querySelectorAll('#agque input:checked').length,b=$('agrep');if(!b.disabled)b.textContent=n===5?'Descargar reportes, PDF de cajas y ofertas':'Descargar lo elegido'}});
+  var n=document.querySelectorAll('#agque input:checked').length,b=$('agrep');if(!b.disabled)b.textContent=n===5?'Descargar reportes, PDF de cajas y ofertas':'Descargar lo elegido';if(AG.d&&AG.d.activa)b.textContent='Descargar después (queda en cola)'}});
 /* v170: CAMBIAR PRECIOS EN CIVIL. El agente carga en Civil el costo y el precio nuevos de la solapa CAMBIOS COSTOS de ECHU
    (los de REVISAR A MANO no), tilda cada uno en vivo, transfiere a las cajas y manda el PDF por WhatsApp. */
 // v171: motivo corto para el historial (sin los datos técnicos entre llaves ni el detalle largo).
@@ -2067,8 +2083,8 @@ function agFacPintar(d){
   if(f.revisar)l.push('<span class="neg">'+p(f.revisar,'para revisar','para revisar')+'</span> (error del agente o diferencias): no se carga'+(f.revisar===1?'':'n')+' sola'+(f.revisar===1?'':'s')+'.');
   if(f.hoy)l.push('Hoy se '+(f.hoy===1?'cargó ':'cargaron ')+p(f.hoy,'factura','facturas')+'.');
   $('agfacest').innerHTML=l.join('<br>');
-  var b=$('agfacya');b.disabled=!!d.activa||!f.listas||!d.tieneClave;
-  b.textContent=o?'Cargando factura…':otra?'Esperando a que el agente termine…':f.seguir?'Cargando las listas…':'Cargar las listas ahora';
+  var b=$('agfacya');b.disabled=!!o||!f.listas||!d.tieneClave||(!!otra&&f.seguir);
+  b.textContent=o?'Cargando factura…':otra?(f.seguir?'Se cargan cuando termine':'Cargar las listas después'):f.seguir?'Cargando las listas…':'Cargar las listas ahora';
   var h='';
   if(o)h='<div class="eval ok" style="margin-top:10px"><b>Cargando '+esc(o.archivo||'la factura')+'</b>'+(o.estado==='PENDIENTE'?'<br>Esperando a la computadora del local':o.pasos&&o.pasos.actual&&o.pasos.actual.d?'<br><small>'+esc(o.pasos.actual.d)+'</small>':'')+
     '<br><small>Pedida '+agFecha(o.pedida)+(o.origen==='PROGRAMADA'?' · automática':'')+(f.seguir&&f.listas>0?' · después sigue con '+(f.listas===1?'la otra lista':'las '+f.listas+' listas'):'')+'</small></div>';
@@ -2158,8 +2174,8 @@ function agCosPintar(d){
   }
   $('agcosest').innerHTML=(c.soloPrecio&&!(pt&&'SOLO PRECIO' in pt)?'<b>'+c.soloPrecio+'</b> '+(c.soloPrecio===1?'cambio':'cambios')+' de solo precio (el costo ya está bien): por ahora a mano.<br>':'')+(c.conStock?'<b>'+c.conStock+'</b> '+(c.conStock===1?'cambio espera':'cambios esperan')+': tienen stock (no se cambia precio ni costo hasta que se agoten o estén por agotarse).<br>':'')+(c.pendientes?'Para cambiar: <b>'+c.pendientes+'</b> '+(c.pendientes===1?'producto':'productos')+(c.revisar?' · '+c.revisar+' para revisar a mano (el agente no los toca)':'')
     :'No hay cambios de costos pendientes'+(c.revisar?' (quedan '+c.revisar+' para revisar a mano)':'')+'.');
-  var b=$('agcosya');b.disabled=!!d.activa||!c.pendientes||!d.tieneClave;
-  b.textContent=o?'Cambiando precios…':otra?'Esperando a que termine la descarga…':'Cambiar costos ahora';
+  var b=$('agcosya');b.disabled=!c.pendientes||!d.tieneClave;
+  b.textContent=d.activa?'Cambiar costos después (queda en cola)':'Cambiar costos ahora';
   var h='';
   if(o){
     var p=o.pasos||{},tot=Number(p.total)||0,ok=Number(p.ok)||0,salt=Number(p.salt)||0,err=Number(p.err)||0,hecho=ok+salt+err,act=(p.actual||{}).d||'',pa=p.pantalla||{};

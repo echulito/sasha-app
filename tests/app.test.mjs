@@ -1494,7 +1494,7 @@ test('agentes automáticos v164: reportes de un día con la lista que se tilda e
   await page.click('#agrep');
   await page.locator('#agorden', {hasText: 'Reportes del 14/11/2026'}).waitFor();
   assert.deepEqual(pedidas, ['REPORTES 2026-11-14']);
-  assert.equal(await page.locator('#agrep').isDisabled(), true, 'con una descarga en marcha no se puede pedir otra');
+    assert.equal(await page.locator('#agrep').isDisabled(), false, 'con una descarga en marcha se puede pedir otra: queda en cola (v341)');
   assert.equal(await page.locator('#agcancelar').isVisible(), true, 'se puede cancelar desde que se pide');
   const lista = async () => (await page.locator('#agorden .agl').innerText()).replace(/\s+/g, ' ');
   const tildados = () => page.locator('#agorden .agp.ok').count();
@@ -1602,7 +1602,7 @@ test('agentes v168: la lista muestra los PDF de cajas (y si fallan, ECHU igual a
   await page.click('#mas [data-ir="agentes"]');
   await page.locator('#agorden', {hasText: 'Civil está generando PDF DE CAJAS'}).waitFor();
   assert.match(await page.locator('#agorden').innerText(), /Cierre caja 0001 vuelco 2515/);
-  assert.equal(await page.locator('#agrep').innerText(), 'Descarga en marcha…');
+  assert.equal(await page.locator('#agrep').innerText(), 'Descargar después (queda en cola)');
   Object.assign(orden.pasos.cajas, {e: 'COPIADO', d: '6 PDF: tickets, ventas y 4 cierres', h: '23:09:00', drive: '23:09:40'});
   orden.estado = 'ESPERANDO_HORARIO';
   await page.evaluate(() => agCargar());
@@ -1647,9 +1647,9 @@ test('v170: Cambiar precios en Civil: desde Inicio, en vivo con Detener, el PDF 
     await page.click('#agcosya');
     await page.locator('#agcosorden', {hasText: 'Esperando a la computadora del local'}).waitFor();
     assert.deepEqual(pedidos, ['COSTOS']);
-    assert.equal(await page.locator('#agcosya').isDisabled(), true);
-    assert.equal(await page.locator('#agrep').isDisabled(), true, 'mientras cambia precios no se puede descargar');
-    assert.equal(await page.locator('#agrep').innerText(), 'Ocupado cambiando precios…');
+    assert.equal(await page.locator('#agcosya').isDisabled(), false);
+    assert.equal(await page.locator('#agrep').isDisabled(), false, 'mientras cambia precios se puede pedir: queda en cola');
+    assert.equal(await page.locator('#agrep').innerText(), 'Descargar después (queda en cola)');
     // en vivo
     Object.assign(orden, {estado: 'EJECUTANDO', inicio: '2026-11-17 14:01:20'});
     Object.assign(orden.pasos, {ok: 1, salt: 1, pantalla: {e: 'OK'}, actual: {e: 'EN_CURSO', d: '3/3 56081 PANTENE AC KERATINA X 300'}});
@@ -3631,7 +3631,7 @@ test('v296 (ECHU 8.43): Agentes automáticos: Cargar facturas en Civil (las list
     assert.equal(ahora, 1);
     assert.match(await page.locator('#agfacorden').innerText(), /Cargando F A 0022-00016465 de COMPRA BEAUTY \(DAI NIPPON\)[\s\S]*automática · después sigue con la otra lista/);
     assert.equal(await page.locator('#agfacya').isDisabled(), true);
-    assert.equal(await page.locator('#agrep').innerText(), 'Ocupado cargando una factura…');
+    assert.equal(await page.locator('#agrep').innerText(), 'Descargar después (queda en cola)');
     assert.match(await page.locator('#agorden').innerText(), /cargando una factura en Civil/);
     assert.match(await page.locator('#aghist').innerText(), /Factura · automática[\s\S]*F A 0022-00016465/);
     // horario
@@ -4619,4 +4619,23 @@ test('v340 (ECHU 9.28): ficha: los códigos de proveedor que tuvo, en una lista 
     assert.match(t, /TORNADO hasta 02\/12\/2677123/);
     assert.deepEqual(errores, []);
   } finally { DATOS.producto = antes; await ctx.close(); }
+});
+
+test('v341 (ECHU 9.30): con el agente ocupado se puede pedir igual; la cola se ve cerrada, se abre y se puede quitar', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.evaluate(() => agPintar({tieneClave: true, agente: {disponible: true}, activa: {id: 'a', tipo: 'COSTOS', estado: 'EJECUTANDO', pasos: {}, pedida: '2026-12-22 13:00:00'},
+      cola: [{id: 'b', tipo: 'FACTURA', titulo: 'Cargar F A 1 de EMYFA', pedida: '2026-12-22 13:01:00', quien: '', detalle: ''}], historial: [], prog: {},
+      costos: {prog: {}, pendientes: 3, revisar: 0, tildados: 0}}));
+    assert.equal(await page.evaluate(() => document.getElementById('agrep').disabled), false);
+    assert.equal(await page.evaluate(() => document.getElementById('agcosya').disabled), false);
+    assert.match(await page.evaluate(() => document.getElementById('agcosya').textContent), /queda en cola/);
+    assert.match(await page.evaluate(() => document.querySelector('#agcola .agcolal').className), /oculto/);
+    await page.evaluate(() => document.querySelector('#agcola .desp').click());
+    const t = await page.evaluate(() => document.querySelector('#agcola .agcolal').textContent);
+    assert.match(t, /1\. Cargar F A 1 de EMYFA/);
+    assert.match(t, /quitar/);
+    assert.match(await page.evaluate(() => iniAgente({estado: 'TRABAJANDO', cola: [{id: 'b', titulo: 'Bajar el stock', pedida: ''}]})), /Después: 1 tarea en cola/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
 });
