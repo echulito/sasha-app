@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=350;
+var APP_V=351;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1301,7 +1301,7 @@ function ffCargar(inp){
     msg.innerHTML='Guardando…';
     var d=r,envio={tipo:d.tipo||'factura',letra:d.letra||'A',pv:d.pv||'',numero:d.numero||'',fecha:d.fecha||'',periodo:String(d.fecha||'').slice(0,7),lado:'compra',
       neto:d.neto,iva:d.iva,noGravado:d.noGravado,percIVA:d.percIVA,percIIBB:d.percIIBB,otros:d.otros,total:d.total,remitos:d.remitos,facturaMencionada:d.facturaMencionada,
-      notas:d.notas,cae:d.cae,caeVto:d.caeVto,percepciones:d.percepciones,razonSocial:d.razonSocial,emisorCuit:d.cuit||'',emisorNombre:d.nombre||prov,revisado:false,ajena:!!d.ajena,leido:d};
+      notas:d.notas,cae:d.cae,caeVto:d.caeVto,percepciones:d.percepciones,razonSocial:d.razonSocial,emisorCuit:d.cuit||'',emisorNombre:d.nombre||prov,revisado:false,ajena:false,leido:d};
     if(!envio.fecha)throw new Error('No se leyó la fecha de la factura. Cargala desde Contabilidad.');
     return cPost('conta_guardar',{datos:JSON.stringify(envio),imagen:im.foto,mime:im.mime}).then(function(g){return {g:g,d:d}});
   }).then(function(x){fin();var o=(x.g&&x.g.comprobante)||{},d=x.d;
@@ -5865,6 +5865,7 @@ function cLeerYa(){
     cPost('conta_leer',{imagen:CT.foto,mime:CT.mime,tipo:CT.tipoFoto||''}).then(function(r){
       var seg=Math.round((Date.now()-CT.t0)/1000);
       if(!r.ok){CT.form={nuevo:true,datos:{tipo:CT.tipoFoto||'factura',letra:CT.tipoFoto==='remito'?'R':'A',lado:CT.tipoFoto==='cierre_z'?'venta':'compra',fecha:lHoy(),periodo:CT.per},aviso:r.mensaje};cForm();return}
+      r.ajena=false;   // v351 (Eze, 23/12): la casilla nunca viene tildada: la mayoría es mercadería o gasto
       CT.form={nuevo:true,datos:r,leido:r,aviso:(r.dudas&&r.dudas.length?'No se leyó bien: '+r.dudas.join(', ')+'. Revisalo. ':'')+'(leído en '+seg+' s'+(r.aprendido?', con lo aprendido de tus correcciones':'')+')'};cForm();
     }).catch(function(e){CT.form={nuevo:true,datos:{tipo:CT.tipoFoto||'factura',letra:CT.tipoFoto==='remito'?'R':'A',lado:CT.tipoFoto==='cierre_z'?'venta':'compra',fecha:lHoy()},aviso:e.message+' Cargalo a mano.'};cForm()});
 }

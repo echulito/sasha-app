@@ -4744,7 +4744,7 @@ test('v349 (ECHU 9.39): volver a subir la factura: se eligen todas las hojas, re
 
 test('v350 (ECHU 9.41): "No es mercadería ni gasto": va a la contadora, no suma en compras, y al corregir se aprende', async () => {
   let aprendio = null;
-  DATOS.conta_leer = () => ({ok: true, tipo: 'factura', letra: 'A', pv: '0002', numero: '00000555', fecha: '2026-11-10', cuit: '30111111118', nombre: 'ACME SA', razonSocial: 'ACME SA', neto: {'21': 1000}, iva: {'21': 210}, total: 1210});
+  DATOS.conta_leer = () => ({ok: true, tipo: 'factura', letra: 'A', pv: '0002', numero: '00000555', fecha: '2026-11-10', cuit: '30111111118', nombre: 'ACME SA', razonSocial: 'ACME SA', neto: {'21': 1000}, iva: {'21': 210}, total: 1210, ajena: true});
   DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'AJ1', periodo: '2026-11', estado: 'ok', nombre: 'ACME SA'}), aprender: true});
   DATOS.conta_aprender = p => { aprendio = p.id; return {aprendido: 1}; };
   const {ctx, page, errores, echu} = await abrir();
@@ -4754,7 +4754,7 @@ test('v350 (ECHU 9.41): "No es mercadería ni gasto": va a la contadora, no suma
     await page.waitForTimeout(800);
     await page.evaluate(() => { CT.foto = 'data:image/jpeg;base64,AAAA'; CT.mime = 'image/jpeg'; CT.hojas = []; cLeerYa(); });
     await page.locator('#cf_ajena').waitFor();
-    assert.equal(await page.isChecked('#cf_ajena'), false);
+    assert.equal(await page.isChecked('#cf_ajena'), false, 'v351: nunca viene tildada, aunque ECHU la sugiera');
     assert.equal(await page.locator('#cf_prov').count(), 1);
     await page.check('#cf_ajena');
     assert.match(await page.locator('#cform').innerText(), /Va a la contadora y suma IVA a favor\. No cuenta como compra\./);
