@@ -4741,3 +4741,45 @@ test('v349 (ECHU 9.39): volver a subir la factura: se eligen todas las hojas, re
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_foto; await ctx.close(); }
 });
+
+test('v350 (ECHU 9.41): "No es mercadería ni gasto": va a la contadora, no suma en compras, y al corregir se aprende', async () => {
+  let aprendio = null;
+  DATOS.conta_leer = () => ({ok: true, tipo: 'factura', letra: 'A', pv: '0002', numero: '00000555', fecha: '2026-11-10', cuit: '30111111118', nombre: 'ACME SA', razonSocial: 'ACME SA', neto: {'21': 1000}, iva: {'21': 210}, total: 1210});
+  DATOS.conta_guardar = p => ({comprobante: Object.assign(JSON.parse(p.datos), {id: 'AJ1', periodo: '2026-11', estado: 'ok', nombre: 'ACME SA'}), aprender: true});
+  DATOS.conta_aprender = p => { aprendio = p.id; return {aprendido: 1}; };
+  const {ctx, page, errores, echu} = await abrir();
+  try {
+    await page.click('#bnav button[data-b="mas"]'); await page.click('#mas [data-ir="conta"]'); await page.click('#csub button[data-s="iva"]');
+    await page.locator('#ctiles .card').nth(3).waitFor();
+    await page.waitForTimeout(800);
+    await page.evaluate(() => { CT.foto = 'data:image/jpeg;base64,AAAA'; CT.mime = 'image/jpeg'; CT.hojas = []; cLeerYa(); });
+    await page.locator('#cf_ajena').waitFor();
+    assert.equal(await page.isChecked('#cf_ajena'), false);
+    assert.equal(await page.locator('#cf_prov').count(), 1);
+    await page.check('#cf_ajena');
+    assert.match(await page.locator('#cform').innerText(), /Va a la contadora y suma IVA a favor\. No cuenta como compra\./);
+    assert.equal(await page.locator('#cf_prov').count(), 0, 'no pide proveedor de ECHU');
+    assert.equal(await page.locator('#cf_remcam').count(), 0, 'no pide remito');
+    await page.click('#cf_guardar'); await page.waitForTimeout(900);
+    const q = echu.pedidos.filter(x => /conta_guardar/.test(x.cuerpo || '')).pop(), d = JSON.parse(JSON.parse(q.cuerpo).datos);
+    assert.deepEqual([d.ajena, d.emisorNombre, d.emisorCuit.replace(/\D/g, ''), d.total, d.neto['21']], [true, 'ACME SA', '30111111118', 1210, 1000]);
+    assert.equal(d.leido.total, 1210, 'viaja lo que se había leído, para aprender');
+    assert.equal(aprendio, 'AJ1');
+    // totales y listas: no suma como compra ni se cuenta; queda aparte y cerrada
+    await page.evaluate(() => { CT.seg = 'compras'; CT.verAjenas = false; CT.form = null; cForm();
+      CT.mes.comps = [{id: 'F1', tipo: 'factura', letra: 'A', lado: 'compra', numero: '1', nombre: 'EMYFA', fecha: '2026-11-05', total: 1000, ivaMes: 100, estado: 'ok'},
+        {id: 'AJ1', tipo: 'factura', letra: 'A', lado: 'compra', numero: '555', nombre: 'ACME SA', fecha: '2026-11-10', total: 7777, ivaMes: 1350, estado: 'ok', ajena: true}]; cPintar(); });
+    assert.equal(await page.evaluate(() => CT.tot.fac), 1000);
+    assert.equal(await page.evaluate(() => CT.tot.nFac), 1);
+    assert.match(await page.locator('#cseg button[data-s="compras"]').innerText(), /· 1$/);
+    let t = await page.locator('#clista').innerText();
+    assert.match(t, /Solo para la contadora · 1/); assert.doesNotMatch(t, /ACME SA ·/);
+    assert.match(t, /Aprendí de tu corrección/);
+    await page.click('#cajenas');
+    assert.match(await page.locator('#clista').innerText(), /ACME SA/);
+    // en una factura de venta la casilla no aparece
+    await page.evaluate(() => { CT.form = {nuevo: true, datos: {tipo: 'factura', letra: 'A', lado: 'venta', fecha: '2026-11-10'}}; cForm(); });
+    assert.equal(await page.locator('#cf_ajena').count(), 0);
+    assert.deepEqual(errores, []);
+  } finally { delete DATOS.conta_leer; delete DATOS.conta_guardar; delete DATOS.conta_aprender; await ctx.close(); }
+});
