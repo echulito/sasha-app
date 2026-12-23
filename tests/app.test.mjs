@@ -4702,6 +4702,14 @@ test('v349 (ECHU 9.39): volver a subir la factura: se eligen todas las hojas, re
     DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
     const f0 = {id: 'CF1', tipo: 'factura', comp: 'F A 0009-00000001', proveedor: 'DOAN MAYORISTA', fecha: '2026-12-17', estado: 'FRENADA', estadoTxt: 'Frenada', aceptaRemito: true, aceptaFoto: true, foto: 'https://drive.google.com/file/d/vieja/view', remitos: [],
       civil: {prov: 'DOAN MAYORISTA', cod: '00961'}, familia: [{prov: 'DOAN MAYORISTA', cod: '00961'}], frenos: ['no cierra'], renglones: [{n: 1, codigo: '1', tipear: '1', unidades: 1, cant: 1, bulto: 1, desc: 'MAL LEIDO', cod: '', prod: '', estado: 'DUDOSO', avisos: []}]};
+    // cuando Civil da error al cargarla, los botones están abajo de la misma tarjeta
+    const conError = Object.assign({}, f0, {estado: 'ERROR', estadoTxt: 'Error del agente', motivo: 'Civil no encontró el producto del renglón 1.', frenos: []});
+    DATOS.fciv_lista = () => ({lista: [conError], pendientes: 1});
+    await page.reload();
+    await page.click('[data-fciv]');
+    await page.locator('[data-fcid="CF1"] input[data-fcfoto][multiple]').waitFor({state: 'attached'});
+    assert.match(await page.locator('[data-fcid="CF1"]').innerText(), /Error del agente[\s\S]*Volver a adjuntar factura/);
+    if (process.env.FOTO) await page.locator('[data-fcid="CF1"]').screenshot({path: process.env.FOTO});
     DATOS.fciv_lista = () => ({lista: [f0], pendientes: 1});
     DATOS.fciv_foto = p => { subidas.push(p); return Object.assign({}, f0, {estado: 'LISTA', estadoTxt: 'Lista para cargar', frenos: [], renglones: [Object.assign({}, f0.renglones[0], {desc: 'BIEN LEIDO', estado: 'OK'})]}); };
     await page.reload();
