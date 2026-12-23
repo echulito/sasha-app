@@ -4686,3 +4686,50 @@ test('v343: un remito sin importe (complemento de la factura) no aparece ni se c
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
+
+test('v349 (ECHU 9.39): volver a subir la factura: se eligen todas las hojas, reemplazan la foto y se lee de nuevo', async () => {
+  const fs2 = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const {ctx, page, errores} = await abrir();
+  const antes = DATOS.inicio;
+  try {
+    // dos "hojas" de verdad, hechas en el navegador
+    const hojas = [];
+    for (const [i, color] of ['#fff', '#ddd'].entries()) {
+      const u = await page.evaluate(([c, n]) => { const cv = document.createElement('canvas'); cv.width = 2400; cv.height = 3200; const x = cv.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 2400, 3200); x.fillStyle = '#000'; x.font = '80px sans-serif'; x.fillText('Hoja ' + n, 100, 200); return cv.toDataURL('image/jpeg', 0.8); }, [color, i + 1]);
+      const p = path.join(os.tmpdir(), 'hoja' + (i + 1) + '.jpg'); fs2.writeFileSync(p, Buffer.from(u.split(',')[1], 'base64')); hojas.push(p);
+    }
+    const subidas = [];
+    DATOS.inicio = Object.assign({}, antes, {avisos: [{nivel: 'azul', ir: 'fciv', titulo: 'Facturas para cargar en Civil: 1 para cargar', detalle: 'x', lista: []}]});
+    const f0 = {id: 'CF1', tipo: 'factura', comp: 'F A 0009-00000001', proveedor: 'DOAN MAYORISTA', fecha: '2026-12-17', estado: 'FRENADA', estadoTxt: 'Frenada', aceptaRemito: true, aceptaFoto: true, foto: 'https://drive.google.com/file/d/vieja/view', remitos: [],
+      civil: {prov: 'DOAN MAYORISTA', cod: '00961'}, familia: [{prov: 'DOAN MAYORISTA', cod: '00961'}], frenos: ['no cierra'], renglones: [{n: 1, codigo: '1', tipear: '1', unidades: 1, cant: 1, bulto: 1, desc: 'MAL LEIDO', cod: '', prod: '', estado: 'DUDOSO', avisos: []}]};
+    DATOS.fciv_lista = () => ({lista: [f0], pendientes: 1});
+    DATOS.fciv_foto = p => { subidas.push(p); return Object.assign({}, f0, {estado: 'LISTA', estadoTxt: 'Lista para cargar', frenos: [], renglones: [Object.assign({}, f0.renglones[0], {desc: 'BIEN LEIDO', estado: 'OK'})]}); };
+    await page.reload();
+    await page.click('[data-fciv]');
+    const card = page.locator('[data-fcid="CF1"]');
+    await card.locator('input[data-fcfoto][multiple]').waitFor({state: 'attached'});
+    assert.match(await card.innerText(), /Volver a sacar foto/);
+    assert.match(await card.innerText(), /Volver a adjuntar factura/);
+    // de a una (cámara) se van juntando; cancelar las descarta
+    await card.locator('input[data-fcfoto][capture]').setInputFiles(hojas[0]);
+    await card.locator('[data-fchojas]').waitFor();
+    assert.match(await card.innerText(), /Foto nueva: 1 hoja/);
+    await card.locator('[data-fcfotono]').click();
+    assert.equal(await card.locator('[data-fchojas]').count(), 0);
+    // las dos juntas
+    await card.locator('input[data-fcfoto][multiple]').setInputFiles(hojas);
+    await card.locator('[data-fchojas]').waitFor();
+    assert.equal(await card.locator('[data-fchojas] img').count(), 2);
+    assert.equal(subidas.length, 0, 'no manda nada hasta tocar Leer');
+    page.once('dialog', d => d.accept());
+    await card.locator('[data-fcfotook]').click();
+    await page.waitForFunction(() => /BIEN LEIDO/.test(document.querySelector('[data-fcid="CF1"]').innerText));
+    assert.equal(subidas.length, 1);
+    assert.equal(subidas[0].id, 'CF1'); assert.equal(subidas[0].mime, 'image/jpeg');
+    const med = await page.evaluate(u => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.src = u; }), subidas[0].imagen);
+    assert.equal(med[0], 1400, 'ancho que se puede leer');
+    assert.ok(med[1] > 3700, 'las dos hojas, una abajo de la otra: ' + med[1]);
+    assert.equal(await card.locator('[data-fchojas]').count(), 0);
+    assert.deepEqual(errores, []);
+  } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; delete DATOS.fciv_foto; await ctx.close(); }
+});

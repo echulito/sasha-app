@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=348;
+var APP_V=349;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1097,13 +1097,36 @@ function fcAbrir(b){var box=b.parentNode.querySelector('[data-fcivbox]');
   b.dataset.ab='1';b.textContent='Ocultar facturas';box.innerHTML='<div class="cargando">Buscando las facturas…</div>';
   cPost('fciv_lista',{}).then(function(d){FC_LISTA=fcUnicas(d.lista).filter(function(f){return FC_PEND.indexOf(f.estado)>=0});FC_HECHAS=fcUnicas(d.hechas);FC_VERHECHAS=false;fcPintar(box);var sl=FC_LISTA.filter(function(f){return f.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
     .catch(function(e){box.innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})}
+// v349 (ECHU 9.39): volver a subir la factura (todas las hojas) para que se lea de nuevo: la foto nueva reemplaza a la anterior.
+var FC_HOJAS={};
+function fcFotoBotones(f,hay){
+  var lab=function(t,extra){return '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">'+t+'<input type="file" '+extra+' class="oculto" data-fcfoto></label>'};
+  return lab('📷 '+(hay?'Foto de otra hoja':'Volver a sacar foto'),'accept="image/*" capture="environment"')+
+    lab('📎 '+(hay?'Adjuntar otra hoja':'Volver a adjuntar '+(f.tipo==='remito'?'remito':'factura')),'accept="image/*'+(hay?'':',application/pdf')+'" multiple');
+}
+// las hojas elegidas, antes de mandarlas
+function fcFotoHojas(f){
+  var hs=FC_HOJAS[f.id]||[];if(!f.aceptaFoto||!hs.length)return '';
+  return '<div data-fchojas style="margin-top:8px;padding:8px 10px;border:1px solid #e3e7ec;border-radius:10px"><b style="font-size:14px">Foto nueva: '+hs.length+(hs.length===1?' hoja':' hojas')+'</b>'+
+    '<div class="rk" style="margin:0">Reemplaza a la anterior: tienen que estar todas las hojas, en orden.</div>'+
+    '<div class="hojasmin">'+hs.map(function(u,i){return '<img src="'+u+'" alt="Hoja '+(i+1)+'">'}).join('')+'</div>'+
+    '<div class="btns" style="flex-wrap:wrap;gap:6px"><button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fcfotook>Leer '+(hs.length===1?'1 hoja':'las '+hs.length+' hojas')+'</button>'+
+    fcFotoBotones(f,true)+'<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcfotono>Cancelar</button></div></div>';
+}
+// una foto de hoja, achicada por el ancho (no por el alto, para que la letra se siga leyendo)
+function fcHoja(f){
+  return new Promise(function(ok,mal){var url=URL.createObjectURL(f),img=new Image();
+    img.onload=function(){var k=Math.min(1,1600/img.naturalWidth,2800/img.naturalHeight),cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);ok(cv.toDataURL('image/jpeg',0.82))};
+    img.onerror=function(){mal(new Error('No se pudo abrir la foto.'))};img.src=url});
+}
 function fcEstIcono(e){return {OK:'<b class="pos">✓</b>',OTRO_PROV:'<b class="warn">⚠</b>',SIN_CODIGO:'<b class="warn">⚠</b>',SIN_IDENT:'<b class="neg">✗</b>',DUDOSO:'<b class="neg">?</b>'}[e]||''}
 function fcTarjeta(f){
   var fe=f.fecha?String(f.fecha).slice(8,10)+'/'+String(f.fecha).slice(5,7):'',e=f.estado,h='';
   var col={LISTA:'pos',CONTROLADA:'pos',YA_CARGADA:'pos',CARGADA:'pos',FRENADA:'neg',ERROR:'neg',DIFERENCIA:'neg'}[e]||'warn';
   h+='<div data-lvrow="'+esc(f.id)+'" data-fcid="'+esc(f.id)+'" style="padding:10px 0;border-bottom:1px dashed #e3e6ea"><b>'+esc(f.proveedor)+'</b> · '+esc(f.comp)+(fe?' · '+fe:'')+
     '<br><span class="'+col+'" style="font-weight:600">'+esc(f.estadoTxt)+'</span>'+(f.mov?' · movimiento '+esc(String(+f.mov)):'')+(f.motivo?'<br><span class="rk">'+esc(f.motivo)+'</span>':'');
-  if(e==='SIN_LEER'||e==='LEYENDO')return h+'<div class="btns" style="margin-top:6px"><button class="btn" data-fcleer>Leer los renglones</button></div><div class="note oculto" data-fcmsg></div></div>';
+  if(e==='SIN_LEER'||e==='LEYENDO')return h+'<div class="btns" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn" data-fcleer>Leer los renglones</button>'+(f.aceptaFoto&&!(FC_HOJAS[f.id]||[]).length?fcFotoBotones(f):'')+'</div>'+fcFotoHojas(f)+'<div class="note oculto" data-fcmsg></div></div>';
   if(f.civil&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0){
     h+='<div style="margin-top:6px"><span class="rk">En Civil va con</span> <select data-fcprov style="max-width:100%">'+(f.familia||[]).map(function(x){var v=x.prov;return '<option value="'+esc(v)+'"'+(f.civil.prov===v?' selected':'')+'>'+esc(v+(x.cod?' · '+x.cod:' · sin número de Civil')+(x.coinciden?' · '+x.coinciden+' precios iguales':''))+'</option>'}).join('')+'</select>'+
       '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':f.cargaInterno?'barras / interno (Civil falló con el de proveedor)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span>'+
@@ -1148,7 +1171,10 @@ function fcTarjeta(f){
     (f.aceptaRemito?' · <a href="#" data-fcremq="'+esc(r.id)+'">quitar</a>':'')}).join(' · ')+'</div>';
   if(f.aceptaRemito&&f.tipo!=='remito')bt+='<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">📷 Agregar remito<input type="file" accept="image/*" capture="environment" class="oculto" data-fcrem></label>'+
     '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">📎 Adjuntar remito<input type="file" accept="image/*,application/pdf" class="oculto" data-fcrem></label>';
+  if(f.aceptaFoto&&!(FC_HOJAS[f.id]||[]).length)bt+=fcFotoBotones(f);
+  if(f.aceptaFoto&&f.foto)h+='<div class="rk" style="margin-top:6px">📄 Foto cargada (<a href="'+esc(f.foto)+'" target="_blank" rel="noopener">ver</a>)</div>';
   if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
+  h+=fcFotoHojas(f);
   h+='<div class="oculto" data-fcagrbox style="margin-top:8px;padding:8px;border:1px solid #e3e7ec;border-radius:10px">'+
     '<div class="rk" data-fcmodo style="margin-bottom:6px">Agregar un producto a la factura</div>'+
     '<input data-fcq placeholder="Código interno, de proveedor, de barras o descripción" style="width:100%;box-sizing:border-box">'+'<div data-fcres style="margin-top:6px"></div><div class="oculto" data-fcsel style="margin-top:6px">'+
@@ -1189,6 +1215,21 @@ function fcPintar(box){
     row.querySelectorAll('[data-fcrem]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){var fl=inp.files&&inp.files[0];inp.value='';if(!fl)return;
       esperar('Agregando el remito y volviendo a leer la factura con las dos fotos… (puede tardar 30 segundos)');
       archivoParaSubir(fl).then(function(a){return cPost('fciv_remito',{id:id,imagen:a.data,mime:a.mime})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
+    row.querySelectorAll('[data-fcfoto]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){var fs=Array.prototype.slice.call(inp.files||[]);inp.value='';if(!fs.length)return;
+      var hs=FC_HOJAS[id]||[],esPdf=function(x){return x.type==='application/pdf'||/\.pdf$/i.test(x.name)};
+      if(fs.some(esPdf)){
+        if(fs.length>1||hs.length)return err(new Error('Elegí las fotos de las hojas, o un solo PDF (los PDF ya traen todas sus hojas).'));
+        if(!confirm('¿Reemplazar la foto por este PDF y leer de nuevo?'))return;
+        esperar('Subiendo el PDF y leyendo de nuevo… (puede tardar 30 segundos)');
+        archivoParaSubir(fs[0]).then(function(a){return cPost('fciv_foto',{id:id,imagen:a.data,mime:a.mime})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err);return}
+      if(hs.length+fs.length>HOJAS_MAX)return err(new Error('Hasta '+HOJAS_MAX+' hojas.'));
+      esperar('Preparando las hojas…');
+      Promise.all(fs.map(fcHoja)).then(function(us){FC_HOJAS[id]=(FC_HOJAS[id]||[]).concat(us);fcPintar(box)}).catch(err)}});
+    if(q('[data-fcfotono]'))q('[data-fcfotono]').onclick=function(){delete FC_HOJAS[id];fcPintar(box)};
+    if(q('[data-fcfotook]'))q('[data-fcfotook]').onclick=function(){var f=FC_LISTA.filter(function(x){return x.id===id})[0]||{},hs=FC_HOJAS[id]||[];
+      if((f.renglones||[]).length&&!confirm('Se reemplaza la foto anterior y se lee de nuevo. Lo que corregiste a mano en los renglones se pierde. ¿Dale?'))return;
+      esperar('Subiendo '+(hs.length===1?'la hoja':'las '+hs.length+' hojas')+' y leyendo de nuevo… (puede tardar un minuto)');
+      hojasJuntas(hs).then(function(u){return cPost('fciv_foto',{id:id,imagen:u,mime:'image/jpeg'})}).then(function(f){delete FC_HOJAS[id];FC_ABIERTAS[id]=true;poner(f)}).catch(err)};
     row.querySelectorAll('[data-fcremq]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();if(!confirm('¿Quitar el remito de esta factura? Se vuelve a leer sin él.'))return;
       esperar('Quitando el remito…');cPost('fciv_remito_quitar',{id:id,remito:a.dataset.fcremq}).then(poner).catch(err)}});
     var corN=0;   // v307: 0 = agregar; n = corregir ese renglón
