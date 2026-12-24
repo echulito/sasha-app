@@ -2597,6 +2597,41 @@ test('v294 (modelo B): Inicio: Ganancia del mes con el promedio por día contra 
   } finally { await ctx.close(); }
 });
 
+test('v352 (modelo C): Ganancia del mes: sin las comisiones, con devoluciones restadas y desglose cerrado', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.setViewportSize({width: 360, height: 1800});
+    await page.locator('#inicio-c').waitFor();
+    await page.evaluate(() => {
+      const hoy = new Date(), k = n => hoy.getFullYear() + '-' + ('0' + (hoy.getMonth() + 1)).slice(-2) + '-0' + n;
+      const viejo = D;
+      INI_ABIERTOS.gan = false;
+      // las cajas marcan 2.000.000 (hubo una devolución de 100.000 que las ventas por producto no restaban)
+      D = {mes: {fact: 2000000, proyeccion: 27100000, objetivo: 26000000, diasConVenta: 2, abiertos: 4}, margenMes: {margen: 0.40},
+        dias: [{dia: k(1), ventas: 1000000, tickets: 200, mf: 1100000, mc: 660000}, {dia: k(2), ventas: 1000000, tickets: 205, mf: 1000000, mc: 600000}],
+        neta: {mp: {cobrado: 600000, descontado: 18000, quedo: 582000}, dni: {cobrado: 200000, descontado: 2000, quedo: 198000, estimado: true}, comisiones: 20000, fijos: 1600000, duenos: 600000}};
+      const div = document.createElement('div'); div.id = 'pru'; div.innerHTML = iniKpis(); D = viejo;
+      document.body.innerHTML = ''; document.body.appendChild(div);
+      div.querySelectorAll('[data-gandes]').forEach(b => iniGanBoton(b));
+      window.__nav = 0; div.querySelectorAll('[data-ir]').forEach(x => { x.onclick = () => { window.__nav++; }; });
+    });
+    const card = page.locator('#pru .card', {hasText: 'Ganancia del mes'});
+    assert.match(await card.innerText(), /Ganancia del mes\s*\$ 780\.000\s*\$ 390\.000 por día\s*Ver desglose/);
+    assert.equal(await card.locator('.gdes').isVisible(), false, 'cerrado por defecto');
+    await card.locator('[data-gandes]').click();
+    const t = (await card.locator('.gdes').innerText()).replace(/\s+/g, ' ');
+    for (const r of [/Vendido \$ 2\.000\.000/, /Costo de la mercadería − \$ 1\.200\.000/, /Ganancia de la mercadería \$ 800\.000/, /Comisiones \(MP y Cuenta DNI\) − \$ 20\.000/,
+      /Después de comisiones \$ 780\.000/, /Gastos del local − \$ 500\.000/, /Le queda al local \$ 280\.000/, /Sueldos de ustedes − \$ 300\.000/, /Falta − \$ 20\.000/,
+      /Mercado Pago Entró \$ 600\.000 Descontaron − \$ 18\.000 Quedó \$ 582\.000/, /Cuenta DNI Entró \$ 200\.000/, /Estimado/]) assert.match(t, r);
+    await card.locator('.gdes').click();
+    assert.equal(await page.evaluate(() => window.__nav), 0, 'abrir o tocar el desglose no cambia de pantalla');
+    const sobra = await card.evaluate(e => Math.max(...[...e.querySelectorAll('.gf')].map(f => f.getBoundingClientRect().right)) - e.getBoundingClientRect().right);
+    assert.ok(sobra <= 0, 'entra en 360 px');
+    await card.screenshot({path: '/tmp/ganancia-desglose.png'});
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
 test('v251: app de consultas › Facturas: facturas y remitos con número, proveedor e importe; filtra fechas y baja el Excel', async () => {
   const pedidos = [];
   DATOS.compras_lista = p => { pedidos.push(['lista', p.desde, p.hasta]);

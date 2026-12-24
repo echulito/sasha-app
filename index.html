@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=351;
+var APP_V=352;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -178,7 +178,7 @@ html.cajfija,html.cajfija body{overflow:hidden;overscroll-behavior:none}
 body.consulta #bnav .solo-completo{display:none}
 /* v195: con el PIN de consulta, de Administración se ve solo Gastos (sin cambiar nada) */
 body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #ccpanel{display:none!important}
-.ikp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}.ikp .card{padding:12px;cursor:pointer}.ikp .card:last-child:nth-child(odd){grid-column:1/-1}.ikp .lbl{font-size:12px;color:var(--gris)}.ikp .big{font-size:22px;margin-top:2px}.ikp .chico{font-size:11px;color:var(--gris);margin-top:2px}
+.ikp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}.ikp .card{padding:12px;cursor:pointer}.ikp .card:last-child:nth-child(odd),.ikp .card.ancha{grid-column:1/-1}.ikp .gbtn{margin-top:8px;padding:6px 8px;font-size:12px;min-height:0;width:100%}.gdes{margin-top:8px;cursor:default}.gf{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0}.gf span:last-child{white-space:nowrap}.gf.sub{font-weight:700;border-top:1px solid var(--borde,#d9e2ec)}.gf.fin{font-size:15px}.gm{margin-top:10px;font-size:13px}.gm b{color:var(--azul,#1f3a5f)}.ikp .lbl{font-size:12px;color:var(--gris)}.ikp .big{font-size:22px;margin-top:2px}.ikp .chico{font-size:11px;color:var(--gris);margin-top:2px}
 .btn.chico{padding:4px 10px;font-size:12px;min-height:0;width:auto;margin-left:6px;flex:none}
 .itit{font-size:13px;color:var(--gris);text-transform:uppercase;letter-spacing:.04em;margin:16px 0 8px;font-weight:600}
 .iav{display:flex;gap:10px;margin-bottom:8px}.iav .ic{width:30px;height:30px;border-radius:50%;flex:0 0 30px;display:flex;align-items:center;justify-content:center;font-weight:700}
@@ -1036,6 +1036,7 @@ function pintarInicio(){
   }
   el.innerHTML=h;
   el.querySelectorAll('[data-ir]').forEach(function(x){x.onclick=function(ev){ev.stopPropagation();iniIr(x.dataset.ir,x)}});
+  el.querySelectorAll('[data-gandes]').forEach(function(b){iniGanBoton(b)});
   el.querySelectorAll('[data-desp]').forEach(function(b){b.onclick=function(ev){ev.stopPropagation();var box=b.nextElementSibling,n=box.children.length,ab=box.classList.toggle('oculto')===false;
     INI_ABIERTOS[b.dataset.desp]=ab;var cnt=box.querySelectorAll('[data-lvrow]').length||n;b.textContent=ab?'Ocultar ▴':'Ver '+(cnt===1?'el detalle':'los '+cnt)+' ▾'}});
   iniAgenteSeguir();
@@ -1517,7 +1518,34 @@ function pdPintar(box){
       .catch(function(e){b.disabled=false;b.textContent='Guardar y seguir';var m=$('pdmsg');m.classList.remove('oculto');m.className='note neg';m.textContent=e.message});
   };
 }
+// v352: ganancia de un día = lo que marcan las cajas × el margen de lo vendido ese día.
+function ganDiaR(d){var f=Number(d.mf)||0,c=Number(d.mc)||0,v=Number(d.ventas)||0;return f>0?(v>0?v*(f-c)/f:f-c):0}
+function pesosNeg(v){return (v<0?'− ':'')+pesos(Math.abs(Math.round(v)))}
+// v352 (modelo C): el desglose de la ganancia del mes. n = D.neta (ECHU 9.42); sin eso queda la ganancia de la mercadería.
+// queda = qué parte de la ganancia queda después de las comisiones (para comparar con el mes pasado a la misma tasa).
+function iniGanancia(act,bruta,M,n){
+  if(!n||n.error||!n.mp)return {total:bruta,queda:1,html:n&&n.error?'<div class="chico neg">'+esc(n.error)+' Se muestra sin descontar comisiones.</div>':''};
+  var vend=act.reduce(function(a,d){return a+(Number(d.ventas)||Number(d.mf)||0)},0);
+  var com=Number(n.comisiones)||0,despues=bruta-com,abiertos=Number(M.abiertos)||26,dias=Math.min(Number(M.diasConVenta)||act.length,abiertos),parte=dias/abiertos;
+  var local=((Number(n.fijos)||0)-(Number(n.duenos)||0))*parte,suel=(Number(n.duenos)||0)*parte,qLocal=despues-local,fin=qLocal-suel;
+  var f=function(t,v,c){return '<div class="gf'+(c?' '+c:'')+'"><span>'+t+'</span><span>'+v+'</span></div>'};
+  var medio=function(t,m,nota){return m&&m.cobrado>0?'<div class="gm"><b>'+t+'</b>'+f('Entró',pesosNeg(m.cobrado))+f('Descontaron',pesosNeg(-m.descontado))+f('Quedó',pesosNeg(m.quedo))+(nota?'<div class="chico">'+nota+'</div>':'')+'</div>':''};
+  var h='<button class="btn sec gbtn" data-gandes="1">'+(INI_ABIERTOS.gan?'Ocultar desglose ▴':'Ver desglose ▾')+'</button><div class="gdes'+(INI_ABIERTOS.gan?'':' oculto')+'">'+
+    f('Vendido',pesosNeg(vend))+f('Costo de la mercadería',pesosNeg(bruta-vend))+f('Ganancia de la mercadería',pesosNeg(bruta),'sub')+
+    f('Comisiones (MP y Cuenta DNI)',pesosNeg(-com))+f('Después de comisiones',pesosNeg(despues),'sub')+
+    (n.fijos>0?f('Gastos del local',pesosNeg(-local))+f('Le queda al local',pesosNeg(qLocal),'sub')+
+      (suel>0?f('Sueldos de ustedes',pesosNeg(-suel)):'')+f(fin<0?'Falta':'Te queda',pesosNeg(fin),'sub fin '+(fin<0?'neg':'pos'))+
+      '<div class="chico">Gastos y sueldos: la parte de '+dias+' de '+abiertos+' días del mes.</div>':'')+
+    medio('Mercado Pago',n.mp)+medio('Cuenta DNI',n.dni,n.dni&&n.dni.estimado?'Estimado con lo que declararon las cajeras (no llegan los mails de Cuenta DNI).':'')+
+    '<div class="chico">El efectivo no paga comisión.</div></div>';
+  return {total:despues,queda:bruta>0?despues/bruta:1,html:h};
+}
 // v250 (punto 8, modelo A): cómo viene el mes, cada número contra el mes pasado (importe y %).
+function iniGanBoton(b){
+  b.onclick=function(ev){ev.stopPropagation();var box=b.nextElementSibling,ab=!box.classList.toggle('oculto');INI_ABIERTOS.gan=ab;
+    b.textContent=ab?'Ocultar desglose ▴':'Ver desglose ▾';b.parentNode.classList.toggle('ancha',ab);box.onclick=function(e){e.stopPropagation()}};
+  b.nextElementSibling.onclick=function(e){e.stopPropagation()};
+}
 function iniKpis(){
   if(!D||!D.mes)return '';
   var M=D.mes,mm=D.margenMes||{},dias=D.dias||[],hoy=new Date(),k=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)};
@@ -1538,12 +1566,14 @@ function iniKpis(){
   var rr=retornoTxt(INI&&INI.retornoCompras);
   if(rr)h+=tile('Capital recuperado',rr.big,rr.sub,'pedido');
   h+=tile('Ticket promedio',tA>0?pesos(vA/tA):'-',(tP>0?'mes pasado '+pesos(vP/tP)+flecha(vA/tA,vP/tP):'')+(tA>0?(tP>0?'<br>':'')+$$(tA)+' tickets'+(tP>0?' (antes '+$$(tP)+')'+flecha(tA,tP):''):''));
-  // v294: la ganancia en plata del mes (lo cobrado menos lo que costaba cada producto) y el promedio por día, contra el
-  // promedio por día de los mismos días de venta del mes pasado.
+  // v294: la ganancia en plata del mes y el promedio por día, contra los mismos días de venta del mes pasado.
+  // v352 (ECHU 9.42): sobre lo que marcan las cajas (las devoluciones ya restadas) y sin las comisiones de cobro electrónico;
+  // cerrado por defecto, "Ver desglose" muestra también gastos del local y sueldos de los dueños.
   var gAct=act.filter(function(d){return d.mf>0}),gAnt=ant.filter(function(d){return d.mf>0});
-  var ganS=function(l){return l.reduce(function(a,d){return a+(Number(d.mf)||0)-(Number(d.mc)||0)},0)};
-  if(gAct.length){var gT=ganS(gAct),gD=gT/gAct.length,gP=gAnt.length?ganS(gAnt)/gAnt.length:null;
-    h+=tile('Ganancia del mes',pesos(Math.round(gT)),pesos(Math.round(gD))+' por día'+(gP!=null?'<br>mes pasado '+pesos(Math.round(gP))+' x día'+flecha(gD,gP):''))}
+  var ganS=function(l){return l.reduce(function(a,d){return a+ganDiaR(d)},0)};
+  if(gAct.length){var gr=iniGanancia(gAct,ganS(gAct),M,D.neta),gT=gr.total,gD=gT/gAct.length,gP=gAnt.length?ganS(gAnt)*gr.queda/gAnt.length:null;
+    h+='<div class="card'+(INI_ABIERTOS.gan?' ancha':'')+'" data-ir="ventas"><div class="lbl">Ganancia del mes</div><div class="big'+(gT<0?' neg':'')+'">'+pesosNeg(gT)+'</div><div class="chico">'+
+      pesos(Math.round(gD))+' por día'+(gP!=null?'<br>mes pasado '+pesos(Math.round(gP))+' x día'+flecha(gD,gP):'')+'</div>'+gr.html+'</div>'}
   // v286: la mercadería (comprada contra vendida) va al final; si queda sola en la fila, ocupa todo el ancho (sin hueco).
   var mt=mercaderiaTxt(INI&&INI.retornoCompras);
   if(mt)h+=tile('Mercadería: repusiste',mt.big,mt.sub,'pedido');
@@ -2601,19 +2631,19 @@ function ddMesesElegidos(meses){   // meses: de más nuevo a más viejo
   var a=DD.desde||meses[meses.length-1],b=DD.hasta||meses[0];if(a>b){var t=a;a=b;b=t}
   return meses.filter(function(k){return k>=a&&k<=b});
 }
-function ddTotal(ds){var t={v:0,tk:0,mf:0,mc:0,n:ds.length,nMg:0};ds.forEach(function(x){t.v+=x.ventas||0;t.tk+=x.tickets||0;t.mf+=x.mf||0;t.mc+=x.mc||0;if(x.mf>0)t.nMg++});t.mg=t.mf>0?1-t.mc/t.mf:null;return t}
+function ddTotal(ds){var t={v:0,tk:0,mf:0,mc:0,g:0,n:ds.length,nMg:0};ds.forEach(function(x){t.v+=x.ventas||0;t.tk+=x.tickets||0;t.mf+=x.mf||0;t.mc+=x.mc||0;t.g+=ganDiaR(x);if(x.mf>0)t.nMg++});t.mg=t.mf>0?1-t.mc/t.mf:null;return t}
 function ddTabla(k,ds,d,conMg){
   var todos=DD.todos[k],ver=todos?ds:ds.slice(0,10),t=ddTotal(ds);
   // v293: los tickets abajo del día y la ganancia en plata (lo cobrado menos lo que costaba cada producto ese día) abajo del
   // margen; los números enteros en un renglón (sin el $ arriba).
   var tk=function(n){return '<small class="dd-sub">'+$$(n||0)+(n===1?' ticket':' tickets')+'</small>'};
-  var gan=function(mf,mc,mg){return mg!=null&&mf>0?'<small class="dd-sub">'+pesos(Math.round(mf-mc))+'</small>':''};
+  var gan=function(g,mg){return mg!=null&&g?'<small class="dd-sub">'+pesosNeg(g)+'</small>':''};
   // v294 (modelo B): el ticket promedio abajo de las ventas; en el total, la ganancia promedio por día.
   var tp=function(v,n){return n>0?'<small class="dd-sub">ticket '+pesos(Math.round(v/n))+'</small>':''};
-  var ganDia=t.mg!=null&&t.nMg>0?'<small class="dd-sub">'+pesos(Math.round((t.mf-t.mc)/t.nMg))+' x día</small>':'';
+  var ganDia=t.mg!=null&&t.nMg>0?'<small class="dd-sub">'+pesosNeg(t.g/t.nMg)+' x día</small>':'';
   var h='<table class="dd-tab"><tr><th>Día</th><th>Ventas</th>'+(conMg?'<th>Margen</th>':'')+'<th>vs sem. ant.</th></tr>';
-  ver.forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+tk(x.tickets)+'</td><td>'+pesos(x.ventas)+tp(x.ventas,x.tickets)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+gan(x.mf,x.mc,x.margen)+'</td>':'')+'<td>'+(x.semanaAnterior!==null&&x.semanaAnterior!==undefined?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
-  h+='<tr class="dd-tot"><td>Total · '+t.n+(t.n===1?' día':' días')+tk(t.tk)+'</td><td>'+pesos(t.v)+tp(t.v,t.tk)+'</td>'+(conMg?'<td>'+(t.mg!=null?margenDia(t.mg,d.margenMes):'-')+gan(t.mf,t.mc,t.mg)+ganDia+'</td>':'')+'<td></td></tr></table>';
+  ver.forEach(function(x){h+='<tr><td>'+esc(x.etiqueta)+tk(x.tickets)+'</td><td>'+pesos(x.ventas)+tp(x.ventas,x.tickets)+'</td>'+(conMg?'<td>'+margenDia(x.margen,d.margenMes)+gan(ganDiaR(x),x.margen)+'</td>':'')+'<td>'+(x.semanaAnterior!==null&&x.semanaAnterior!==undefined?variacion(x.ventas,x.semanaAnterior):'-')+'</td></tr>'});
+  h+='<tr class="dd-tot"><td>Total · '+t.n+(t.n===1?' día':' días')+tk(t.tk)+'</td><td>'+pesos(t.v)+tp(t.v,t.tk)+'</td>'+(conMg?'<td>'+(t.mg!=null?margenDia(t.mg,d.margenMes):'-')+gan(t.g,t.mg)+ganDia+'</td>':'')+'<td></td></tr></table>';
   if(ds.length>10)h+='<button class="dd-mas" data-ddmas="'+k+'">'+(todos?'Ver menos ▴':'Ver los '+(ds.length-10)+' días que faltan ▾')+'</button>';
   return h;
 }
