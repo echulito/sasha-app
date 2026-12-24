@@ -45,6 +45,17 @@ function label(collection,item){
  const f=item&&typeof item==='object'?fecha(item.date):fecha(item);
  return (LABELS[collection]||collection)+(f?' '+f:'')+(item&&typeof item==='object'&&item.name?' '+item.name:'');
 }
+// v353: un informe importado (un PDF de cajas) solo se va si alguien lo eliminó a propósito (queda anotado en
+// removedReports). Si a un dispositivo le falta uno porque tiene una copia vieja, no se borra de Google.
+const clave=r=>{try{return reportKey(r);}catch{return null;}};
+const quitados=(...estados)=>new Set(estados.flatMap(s=>s?.removedReports||[]));
+/** Agrega a `local` los informes que Google tiene y a `local` le faltan (salvo los eliminados a propósito). Devuelve cuántos. */
+export function conservarInformes(local,remote){
+ if(!local||!Array.isArray(remote?.reports))return 0;
+ local.reports??=[];const tengo=new Set(local.reports.map(clave)),no=quitados(local,remote);let n=0;
+ for(const r of remote.reports){const k=clave(r);if(k===null||tengo.has(k)||no.has(k))continue;local.reports.push(structuredClone(r));tengo.add(k);n++;}
+ return n;
+}
 /**
  * local: lo de este dispositivo (con cambios sin subir). remote: lo que hay en Google. base: huellas del último estado
  * sincronizado en este dispositivo (digestState) o null si no se conoce.
@@ -53,7 +64,7 @@ function label(collection,item){
  * Devuelve {state, conflicts:[texto], changed} (changed: hay algo para subir a Google).
  */
 export function mergeStates(local,remote,base){
- const state={},conflicts=[];let changed=false;
+ const state={},conflicts=[];let changed=false;const eliminados=quitados(local,remote);
  for(const collection of new Set([...Object.keys(remote||{}),...Object.keys(local||{})])){
   const model=remote?.[collection]!==undefined?remote[collection]:local[collection];
   const L=toMap(collection,local?.[collection]),R=toMap(collection,remote?.[collection]),B=base?base[collection]||{}:null;
@@ -61,6 +72,7 @@ export function mergeStates(local,remote,base){
   for(const key of new Set([...R.keys(),...L.keys(),...Object.keys(B||{})])){
    const l=L.get(key),r=R.get(key),inL=L.has(key),inR=R.has(key),hl=inL?hashOf(l):null,hr=inR?hashOf(r):null;
    if(hl===hr)continue;
+   if(collection==='reports'&&!inL&&inR&&!eliminados.has(clave(r)))continue;   // v353
    const useLocal=()=>{inL?result.set(key,l):result.delete(key);changed=true;};
    if(B){
     const hb=B[key]??null;

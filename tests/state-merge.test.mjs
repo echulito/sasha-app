@@ -6,6 +6,7 @@ import {servir} from './servidor-estatico.mjs';
 import {crearECHU, URL_ECHU, TOKEN, DATOS} from './echu-falso.mjs';
 import {normalizeState} from '../cajas/domain.mjs';
 import {mergeStates, digestState} from '../cajas/state-merge.mjs';
+import {reportKey} from '../cajas/domain.mjs';
 
 const cierre = (date, batch, sales) => ({type: 'turnClose', date, branch: '01', rows: [{date, branch: '01', box: '0001', batch, cashier: 'Cajera A', opening: 0, cash: 0, remainder: 0, sales, digital: 0, withdrawals: 0, closingWithdrawal: 0, openTime: '09:00', closeTime: '15:00'}]});
 const base = () => normalizeState({manual: [], reports: [cierre('2026-11-10', '100', 1000), cierre('2026-11-11', '101', 2000)], completedDays: ['2026-11-10'],
@@ -146,4 +147,16 @@ test('v163: si ECHU contesta sin datos (el envío no le llegó), lo dice claro y
     assert.deepEqual(servidor.state.excludedProductCodes, ['888']);
     assert.deepEqual(errores, []);
   } finally { await cerrar(); }
+});
+
+test('v353: una copia vieja no borra informes ya cargados; lo eliminado a propósito sí se va', async () => {
+  const {conservarInformes} = await import('../cajas/state-merge.mjs');
+  const remoto = base(); remoto.reports.push(cierre('2026-11-12', '102', 3000));
+  const vieja = base();                                   // no tiene el del 12
+  const huellas = digestState(remoto);                    // la marca de "ya sincronizado" sí lo incluye (copia local desactualizada)
+  assert.equal(mergeStates(vieja, remoto, huellas).state.reports.length, 3, 'el día no se borra');
+  const copia = base(); assert.equal(conservarInformes(copia, remoto), 1); assert.equal(copia.reports.length, 3);
+  const borrado = base(); borrado.removedReports = [reportKey(remoto.reports[2])];
+  assert.equal(mergeStates(borrado, remoto, huellas).state.reports.length, 2, 'eliminado a propósito');
+  assert.equal(conservarInformes(structuredClone(borrado), remoto), 0);
 });

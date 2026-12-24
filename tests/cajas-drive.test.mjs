@@ -261,3 +261,60 @@ test('v241 (ECHU 7.51): los PDF de Drive los lee ECHU; la app no los baja ni los
     DATOS.cajas_estado = antes.e; for (const [k, v] of [['cajas_pdf_nuevos', antes.n], ['cajas_pdf_bajar', antes.b], ['cajas_pdf_importar', antes.i]]) { if (v === undefined) delete DATOS[k]; else DATOS[k] = v; }
   }
 });
+
+test('v353: un día que estaba cargado y se perdió vuelve solo desde los PDF de Drive (los demás no se bajan)', async () => {
+  const cierre = await pdfDeLineas(['*** C I E R R E D E C A J A ***', 'Vuelco: 2399 - Miercoles', 'Sucursal: GON-1970 Caja: 0003', 'Cajero/a: FERNANDA',
+    'Fecha Cierre: 25/11/2026 19:34', 'Apertura: 25/11/2026 15:33', 'Tickets: 00094568 al 00094579', 'Cantidad de Operaciones: 12',
+    'Saldo Inicial Efectivo $ 50950.00', 'Saldo Inicial [TC=1.00] 50950.00', 'Ing. x Venta Efectivo $ 114467.00', 'Ing. x Venta [TC=1.00] 114467.00',
+    'Movimientos Efectivo $ 0.00', 'Saldo Final Efectivo $ 165417.00', 'Saldo Final [TC=1.00] 165417.00', 'TOTAL Declarado Efectivo $ 165500.00',
+    'T0TAL Declarado [TC=1.00] 165500.00', 'Diferencia Efectivo $ -83.00', 'Diferencia [TC=1.00] -83.00', 'RETIRO EFECTIVO X CIERRE -120000.00', 'Resto en Caja Efectivo $ 45500.00']);
+  const antes = {e: DATOS.cajas_estado, n: DATOS.cajas_pdf_nuevos, b: DATOS.cajas_pdf_bajar, h: DATOS.cajas_pdf_hechos, i: DATOS.cajas_pdf_importar};
+  const bajados = [];
+  const otroDia = {type: 'turnClose', date: '2026-11-24', branch: '01', filename: 'otro nombre.pdf', rows: [{date: '2026-11-24', branch: '01', box: '0001', batch: '1', cashier: 'V', scope: 'Turno PDF', openTime: '09:00', closeTime: '15:00', opening: 0, sales: 100, grossSales: 100, credits: 0, cash: 100, digital: 0, withdrawals: 0, remainder: 100}]};
+  DATOS.cajas_estado = {state: {reports: [otroDia], manual: []}, revision: 1, sheetUrl: ''};
+  DATOS.cajas_pdf_importar = {leidos: 0, nuevos: 0, errores: 0, resultados: []};
+  DATOS.cajas_pdf_nuevos = {archivos: [{id: 'PDF_DIA_OK', nombre: 'tickets 24.11.26.pdf', fecha: '2026-11-24', tam: 9000, hecho: 1},
+    {id: 'PDF_PERDIDO', nombre: 'cierre caja 0003 vuelco 2399 25.11.26.pdf', fecha: '2026-11-25', tam: 3136, hecho: 1}]};
+  DATOS.cajas_pdf_bajar = p => { bajados.push(p.id); return {id: p.id, nombre: 'x.pdf', data: cierre}; };
+  DATOS.cajas_pdf_hechos = () => ({hechos: 0});
+  const b = await chromium.launch(), web = await servir();
+  try {
+    const ctx = await b.newContext({serviceWorkers: 'block', timezoneId: 'America/Argentina/Buenos_Aires'});
+    const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+    await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+    const page = await ctx.newPage(); const errores = []; page.on('pageerror', e => errores.push(e.message));
+    await page.goto(web.url + 'cajas/index.html');
+    const guardado = () => echu.pedidos.filter(p => /"accion":"cajas_guardar"/.test(p.cuerpo || '')).map(p => JSON.parse(JSON.parse(p.cuerpo).datos))
+      .some(g => g.state.reports.length === 2 && g.state.reports.some(r => r.date === '2026-11-25'));
+    for (let i = 0; i < 200 && !guardado(); i++) await page.waitForTimeout(100);
+    assert.ok(guardado(), 'el día perdido volvió y se guardó');
+    assert.deepEqual(bajados, ['PDF_PERDIDO']);
+    assert.deepEqual(errores, []);
+  } finally {
+    await b.close(); web.cerrar();
+    for (const [k, v] of [['cajas_estado', antes.e], ['cajas_pdf_nuevos', antes.n], ['cajas_pdf_bajar', antes.b], ['cajas_pdf_hechos', antes.h], ['cajas_pdf_importar', antes.i]]) { if (v === undefined) delete DATOS[k]; else DATOS[k] = v; }
+  }
+});
+
+test('v353: con el celular sin lugar, una copia vieja guardada no pisa lo que hay en Google', async () => {
+  const antes = DATOS.cajas_estado, antesI = DATOS.cajas_pdf_importar;
+  const c = (date, batch) => ({type: 'turnClose', date, branch: '01', filename: batch + '.pdf', rows: [{date, branch: '01', box: '0001', batch, cashier: 'V', scope: 'Turno PDF', openTime: '09:00', closeTime: '15:00', opening: 0, sales: 100, grossSales: 100, credits: 0, cash: 100, digital: 0, withdrawals: 0, remainder: 100}]});
+  DATOS.cajas_estado = {state: {reports: [c('2026-11-24', '1'), c('2026-11-25', '2')], manual: []}, revision: 'r2', sheetUrl: ''};
+  DATOS.cajas_pdf_importar = {leidos: 0, nuevos: 0, errores: 0, resultados: []};
+  const b = await chromium.launch(), web = await servir();
+  try {
+    const ctx = await b.newContext({serviceWorkers: 'block'});
+    const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+    await ctx.addInitScript(([u, t, vieja]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t);
+      localStorage.setItem('sashaControlCajasV1', vieja); localStorage.setItem('cajasPending', 'true'); localStorage.setItem('cajasRevision', 'r2'); },
+    [URL_ECHU, TOKEN, JSON.stringify({reports: [c('2026-11-24', '1')], manual: []})]);
+    const page = await ctx.newPage();
+    await page.goto(web.url + 'cajas/index.html');
+    const guardados = () => echu.pedidos.filter(p => /"accion":"cajas_guardar"/.test(p.cuerpo || '')).map(p => JSON.parse(JSON.parse(p.cuerpo).datos));
+    for (let i = 0; i < 100 && !guardados().length; i++) await page.waitForTimeout(100);
+    assert.ok(guardados().length, 'sincronizó lo pendiente');
+    assert.ok(guardados().every(g => g.state.reports.length === 2), 'con los dos días');
+  } finally {
+    await b.close(); web.cerrar(); DATOS.cajas_estado = antes; if (antesI === undefined) delete DATOS.cajas_pdf_importar; else DATOS.cajas_pdf_importar = antesI;
+  }
+});
