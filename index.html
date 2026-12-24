@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=354;
+var APP_V=355;
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1343,7 +1343,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=354&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=355&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -3265,9 +3265,9 @@ function verProducto(c){
     var dias=p.diasStock, colorD=dias===null?'':(dias<7?'neg':(dias<20?'warn':'pos'));
     h+='<div class="card"><h2>Stock</h2>'+
       '<div class="row"><span>Stock actual</span><span class="'+(p.stock<=0?'neg':'')+'">'+$$(p.stock)+' u.</span></div>'+
-      '<div class="row"><span>Vendés por mes'+(p.esProy?' <span class="rk">(con stock todo el mes)</span>':(p.mesesPromedio?' <span class="rk">(promedio de '+p.mesesPromedio+(p.mesesPromedio===1?' mes':' meses')+')</span>':''))+'</span><span>'+(p.ventaMensual?(p.ventaMensual).toFixed(1).replace('.',','):'0')+' u.</span></div>'+
+      '<div class="row"><span>Vendés por mes'+(p.esProy?' <span class="rk">(con stock todo el mes)</span>':(p.mesesPromedio?' <span class="rk">(promedio de '+p.mesesPromedio+(p.mesesPromedio===1?' mes':' meses')+(p.ventaMedida===false?', sin medir: no tuvo 2 meses seguidos con stock':'')+')</span>':''))+'</span><span>'+(p.ventaMensual?(p.ventaMensual).toFixed(1).replace('.',','):'0')+' u.</span></div>'+
       (p.esProy?(p.ventaPromedio>0&&Math.abs(p.ventaPromedio-(p.ventaMensual||0))>=0.5?'<div class="row"><span>Promedio de sus meses'+(p.mesesPromedio?' <span class="rk">('+p.mesesPromedio+(p.mesesPromedio===1?' mes':' meses')+')</span>':'')+'</span><span>'+(p.ventaPromedio).toFixed(1).replace('.',',')+' u.</span></div>':''):
-      (p.ventaProyeccion!=null&&Math.abs(p.ventaProyeccion-(p.ventaMensual||0))>=0.5?'<div class="row"><span>Si tuviera stock todo el mes <span class="rk">(proyección)</span></span><span>'+(p.ventaProyeccion).toFixed(1).replace('.',',')+' u.</span></div>':''))+
+      '')+
       '<div class="row"><span>Te alcanza para</span><span class="'+colorD+'">'+(dias===null?'sin ventas':(p.stock<=0?'SIN STOCK':Math.floor(dias)+' días'))+'</span></div>'+
       (f.sinStockDesde?'<div class="row"><span>Sin stock desde</span><span class="neg">'+esc(f.sinStockDesde)+'</span></div>':'')+
       (f.ultimaCompra?'<div class="row"><span>Última compra</span><span>'+esc(f.ultimaCompra)+'</span></div>':'')+
@@ -3529,7 +3529,7 @@ function pintarSprod(){
     fila('Precio de venta','<b>'+pesos(bh.precio)+'</b>')+
     fila('Margen hoy',mHoy===null?'-':'<b>'+pct(mHoy)+'</b>')+
     fila('Stock',$$(p.stock)+' u.')+
-    fila('Vende por mes'+(p.esProy?' (con stock todo el mes)':(p.mesesPromedio?' (promedio '+p.mesesPromedio+' meses)':'')),(p.ventaMensual||0).toFixed(1).replace('.',',')+' u.'+(p.esProy?(p.ventaPromedio>0&&Math.abs(p.ventaPromedio-(p.ventaMensual||0))>=0.5?' · promedio de sus meses ~'+(p.ventaPromedio).toFixed(1).replace('.',','):''):(p.ventaProyeccion!=null&&Math.abs(p.ventaProyeccion-(p.ventaMensual||0))>=0.5?' · con stock todo el mes ~'+(p.ventaProyeccion).toFixed(1).replace('.',','):'')))+
+    fila('Vende por mes'+(p.esProy?' (con stock todo el mes)':(p.mesesPromedio?' (promedio '+p.mesesPromedio+' meses'+(p.ventaMedida===false?', sin medir':'')+')':'')),(p.ventaMensual||0).toFixed(1).replace('.',',')+' u.'+(p.esProy?(p.ventaPromedio>0&&Math.abs(p.ventaPromedio-(p.ventaMensual||0))>=0.5?' · promedio de sus meses ~'+(p.ventaPromedio).toFixed(1).replace('.',','):''):''))+
     '<div id="scomp"></div></div>'+
     // v85: producto de una gama: ¿solo este o toda la gama junta?
     (p.cabecera&&p.cabecera.ventas&&p.cabecera.ventas.length>1?(p.__gama==='solo'?
@@ -4540,7 +4540,7 @@ function pintarQuiebres(){
   $('qbnota').textContent=QB.tab==='rapido'?'Los que menos días tardan en agotarse después de comprarlos (y los que más veces se agotaron). Conviene comprar más de estos.':'Los que más días estuvieron sin stock en los últimos 90 días: tardan en volver a entrar (pedirlos antes o buscar otro proveedor).';
   if(!l.length){$('qblista').innerHTML='<div class="note">Sin datos.</div>';$('qbmas').classList.add('oculto');return}
   $('qblista').innerHTML=l.slice(0,QB.ver).map(function(x,i){
-    var dato=QB.tab==='rapido'?(x.diasEntreCompraYQuiebre?'<b>se agota en '+x.diasEntreCompraYQuiebre+' días</b> · ':'')+'se agotó '+x.veces+(x.veces===1?' vez':' veces')+' · vende '+u(x.ventaMes)+' u./mes'
+    var dato=QB.tab==='rapido'?(x.diasEntreCompraYQuiebre?'<b>se agota en '+x.diasEntreCompraYQuiebre+' días</b> · ':'')+'se agotó '+x.veces+(x.veces===1?' vez':' veces')+' · '+vendeTxt(x.ventaMes,x.ventaMedida,x.vendio)
       :'<b class="neg">'+x.diasSin+' días sin stock</b> · se agotó '+x.veces+(x.veces===1?' vez':' veces')+(x.perdidas?' · '+x.perdidas+' ventas perdidas':'');
     return '<div class="item" data-c="'+esc(x.codigo)+'"><div class="num">'+(i+1)+'</div><div class="n" style="flex:1"><div style="font-weight:600">'+esc(x.producto)+'</div>'+
       '<div class="rk"><b style="color:#000">'+esc(x.codigo)+'</b> · '+esc(x.proveedor||'-')+'</div><div class="rk">'+dato+'</div></div></div>'}).join('');
@@ -4610,7 +4610,7 @@ function pintarOportunidades(){
   $('oplista').innerHTML=l.slice(0,OPVER).map(function(x){
     return '<div class="item" data-c="'+esc(x.codigo)+'"><div class="n" style="flex:1">'+
       '<div style="font-weight:600">'+esc(x.producto)+'</div>'+
-      '<div class="rk"><b style="color:#000">'+esc(x.codigo)+'</b> · '+(x.ventaMensual>0?u(x.ventaMensual)+' u. por mes':'sin ventas')+
+      '<div class="rk"><b style="color:#000">'+esc(x.codigo)+'</b> · '+(x.ventaMensual>0?vendeTxt(x.ventaMensual,x.ventaMedida,x.vendio):'sin ventas')+
       (x.stock<=0?' <span class="chip r" style="font-size:10px;padding:1px 6px">SIN STOCK</span>':(x.dias!==null&&x.dias!==undefined?' <span class="chip a" style="font-size:10px;padding:1px 6px">'+x.stock+' u. · se agota en '+x.dias+' días</span>':' · stock '+x.stock))+
       (x.menos>0?' <span class="chip v" style="font-size:10px;padding:1px 6px">'+x.menos+'% más barato</span>':'')+'</div>'+
       '<div class="rk"><b>'+esc(x.proveedor)+': '+pesos2(x.costo)+'</b>'+(x.codigoProveedor?' (cód. '+esc(x.codigoProveedor)+')':'')+
@@ -4764,6 +4764,12 @@ function apTraer(modo){var prov=$('approv').value;if(!prov){alert('Elegí el pro
   AP.prov=prov;$('aplista').innerHTML='<div class="card"><div class="note">Buscando los productos de '+esc(prov)+'…</div></div>';
   api('armar_proveedor',{proveedor:prov}).then(function(d){AP.d=d;apElegir()}).catch(function(e){$('aplista').innerHTML=err(e)})}
 /* v277 (ECHU 8.22): PLATA RÁPIDA: comprar solo lo que se vende en un mes (la plata vuelve en el mes). */
+/* v355 (ECHU 9.47): "vende X por mes" solo si estuvo 2 meses seguidos sin quiebre; si no, lo que vendió cada mes. */
+function vendeTxt(v,medida,vendio){var u=function(n){return String(Math.round((Number(n)||0)*10)/10).replace('.',',')};
+  if(medida!==false)return 'vende '+u(v)+' u./mes';
+  var M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  if(vendio&&vendio.length)return 'vendió '+vendio.map(function(d){return u(d[1])+' en '+M[Number(String(d[0]).slice(5,7))-1]}).join(', ')+' (sin medir)';
+  return Number(v)>0?'vendió '+u(v)+' u./mes en promedio (sin medir)':'sin ventas medidas'}
 function apCantMes(x){var v=Number(x.ventaMes)||0;return v>0?Math.max(0,Math.ceil(v-Math.max(0,Number(x.stock)||0))):0}
 function apDias(x,c){var v=Number(x.ventaMes)||0;return v>0?Math.ceil((Math.max(0,Number(x.stock)||0)+c)/v*30):Infinity}
 function apEmpieza(x){var v=Number(x.ventaMes)||0;return v>0?Math.max(0,Number(x.stock)||0)/v:Infinity}
@@ -4786,7 +4792,7 @@ function apAciertoHtml(){var a=AP.d&&AP.d.acierto;if(!a)return '';var g=a.genera
       var cab=esc(x.proveedor)+' · pedido del '+esc(String(x.fecha||'').split('-').reverse().slice(0,2).join('/'));
       if(x.estado==='ESPERANDO')return '<div class="rk">'+cab+' · <span class="warn">esperando: todavía no llegó o faltan cargar los movimientos</span></div>';
       return '<div class="rk">'+cab+' · '+(x.estado==='MEDIDO'?'medido (30 días)':'día '+x.dias+' de 30')+' · vendiste '+pesos(x.vendido)+' de '+pesos(x.estimado)+' estimados · <b class="'+(x.acierto>=80?'lpok':'lpmal')+'">acierto '+x.acierto+'%</b></div>'}).join('')+'</div>':'')}
-function apDiasTxt(x,c){if(!c)return '';var d=apDias(x,c);return d===Infinity?'':(d>30?' · <b class="lpmal">lo vendés en ~'+d+' días</b>':' · <span class="lpok">lo vendés en ~'+d+' días</span>')}
+function apDiasTxt(x,c){if(!c||x.ventaMedida===false)return '';var d=apDias(x,c);return d===Infinity?'':(d>30?' · <b class="lpmal">lo vendés en ~'+d+' días</b>':' · <span class="lpok">lo vendés en ~'+d+' días</span>')}
 function apElegir(){var L=apOrdenados();AP.sel={};
   if(AP.modo==='auto'){var resto=AP.pres>0?AP.pres:Infinity;
     L.filter(function(x){return (AP.orden==='margen'||AP.orden==='rapida'||x.stock<=0)&&x.ventaMes>0&&(AP.orden==='rapida'?apCantMes(x)>0:x.sugerido>0)&&!x.pedido}).forEach(function(x){
@@ -4804,7 +4810,7 @@ function apPintar(){var L=apOrdenados(),mm=AP.d.margenMin||0,vis=AP.modo==='auto
       return '<div class="lpit" style="grid-template-columns:1fr auto"><div><b style="font-size:14px">'+esc(x.producto)+'</b>'+
         '<div class="rk">'+esc(x.codigo)+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.precio?' · venta '+pesos2(x.precio):'')+'</div>'+
         '<div class="rk">'+mgTxt(x.margen,mm)+'</div>'+
-        '<div class="rk">'+(x.stock>0?'stock '+x.stock:'<b class="neg">sin stock</b>')+' · vende '+u(x.ventaMes)+' u./mes'+(x.sugerido?' · sugerido <button class="lnk" data-apsug="'+esc(x.codigo)+'">'+x.sugerido+'</button>':'')+(apCantMes(x)?' · para un mes <button class="lnk" data-apmes="'+esc(x.codigo)+'">'+apCantMes(x)+'</button>':'')+'<span data-apdias="'+esc(x.codigo)+'">'+apDiasTxt(x,c)+'</span>'+
+        '<div class="rk">'+(x.stock>0?'stock '+x.stock:'<b class="neg">sin stock</b>')+' · '+vendeTxt(x.ventaMes,x.ventaMedida,x.vendio)+(x.sugerido?' · sugerido <button class="lnk" data-apsug="'+esc(x.codigo)+'">'+x.sugerido+'</button>':'')+(apCantMes(x)?' · para un mes <button class="lnk" data-apmes="'+esc(x.codigo)+'">'+apCantMes(x)+'</button>':'')+'<span data-apdias="'+esc(x.codigo)+'">'+apDiasTxt(x,c)+'</span>'+
         (x.pedido?' · <span class="warn">ya pedido el '+esc(x.pedido.fecha)+'</span>':'')+'</div></div>'+
         '<div style="text-align:right"><input class="q" inputmode="numeric" data-apc="'+esc(x.codigo)+'" value="'+(c||'')+'" placeholder="0"><div class="rk" data-apsub="'+esc(x.codigo)+'">'+(c&&x.costo?pesos2(c*x.costo):'')+'</div></div></div>'}).join('')
       :'<div class="note">'+(AP.modo==='auto'?'No hay productos sin stock que se vendan en este proveedor (o no alcanza la plata). Probá con Manual.':'Este proveedor no tiene productos.')+'</div>')+
@@ -4864,8 +4870,8 @@ function lpPintar(){
       lpOrdenar(g.items).map(function(x){var s=LP.sel[x.clave]||{on:false,cant:1};
         return '<div class="lpit"><input type="checkbox" style="width:auto;margin:0" data-lpon="'+esc(x.clave)+'"'+(s.on?' checked':'')+'>'+
           '<div><b style="font-size:14px">'+esc(x.producto)+'</b><div class="rk">'+esc(x.codigo||'sin código')+(x.codProv?' · cód. prov. '+esc(x.codProv):'')+' · '+(x.costo?pesos2(x.costo)+' c/u':'sin costo')+(x.otro&&x.actual?' · <span class="pos">más barato que en '+esc(x.actual)+'</span>':'')+'</div>'+
-          '<div class="rk">'+mgTxt(x.margen,LP.d.margenMin||0)+(x.precio?' · venta '+pesos2(x.precio):'')+(x.stock!=null&&!x.sugerida?' · stock '+x.stock+(x.ventaMes!=null?' · vende '+String(x.ventaMes).replace('.',',')+' u./mes':''):'')+'</div>'+
-          '<div class="rk">Pidió '+esc(x.pidio||'-')+' el '+esc(String(x.fecha||'').slice(0,5))+(x.sugerida?' · <span class="warn">cantidad sugerida por el sistema'+(x.ventaMes!=null?' (vende '+String(x.ventaMes).replace('.',',')+' u./mes, stock '+(x.stock||0)+')':'')+'</span>':x.cantidad?'':' · <span class="warn">sin cantidad (la pidió una cajera)</span>')+(x.nota?' · '+esc(x.nota):'')+
+          '<div class="rk">'+mgTxt(x.margen,LP.d.margenMin||0)+(x.precio?' · venta '+pesos2(x.precio):'')+(x.stock!=null&&!x.sugerida?' · stock '+x.stock+(x.ventaMes!=null?' · '+vendeTxt(x.ventaMes,x.ventaMedida,x.vendio):''):'')+'</div>'+
+          '<div class="rk">Pidió '+esc(x.pidio||'-')+' el '+esc(String(x.fecha||'').slice(0,5))+(x.sugerida?' · <span class="warn">cantidad sugerida por el sistema'+(x.ventaMes!=null?' ('+vendeTxt(x.ventaMes,x.ventaMedida,x.vendio)+', stock '+(x.stock||0)+')':'')+'</span>':x.cantidad?'':' · <span class="warn">sin cantidad (la pidió una cajera)</span>')+(x.nota?' · '+esc(x.nota):'')+
           ' · <button class="lnk" style="color:var(--rojo);font-size:12px" data-lpborrar="'+esc(x.clave)+'">borrar</button></div></div>'+
           '<div style="text-align:right"><input class="q" inputmode="numeric" data-lpc="'+esc(x.clave)+'" value="'+s.cant+'"><div class="rk" data-lpsub="'+esc(x.clave)+'">'+(x.costo?pesos2(x.costo*s.cant):'')+'</div></div></div>'}).join('')+
       '<div class="btns"><button class="btn" data-lparmar="'+gi+'">Armar el pedido</button><button class="btn sec" data-lppdf="'+gi+'">PDF</button><button class="btn sec" data-lpxls="'+gi+'">Excel</button></div>'+
@@ -5132,7 +5138,7 @@ function pintarPedido(){
     // v67 (modelo 2): cada producto en su tarjeta, con lo que vende, el stock y el margen a la vista.
     G.filas.forEach(function(f){var x=f.x,i=f.i,m=x.precio?(x.precio-x.costo)/x.precio:null;
       h+='<div class="item" data-busq="'+esc(normBus(x.producto+' '+x.codigo+' '+(x.codigoProveedor||'')))+'" style="display:block;cursor:default"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(x.producto)+'</b>'+(M?'':'<button class="x" data-px="'+i+'" aria-label="Sacar">×</button>')+'</div>'+
-        '<div class="rk"><b style="color:#000">'+esc(x.codigo)+'</b> · cód. '+esc(x.codigoProveedor||'-')+' · vende '+String(Math.round((x.ventaMensual||0)*10)/10).replace('.',',')+' u./mes · '+
+        '<div class="rk"><b style="color:#000">'+esc(x.codigo)+'</b> · cód. '+esc(x.codigoProveedor||'-')+' · '+vendeTxt(x.ventaMensual,x.ventaMedida,x.vendio)+' · '+
         (x.stock>0?'stock '+$$(x.stock):'sin stock')+(x.vendidasMes!=null?' · este mes vendió '+$$(x.vendidasMes):'')+(m!==null?' · margen <b>'+pct(m)+'</b>':'')+'</div>'+
         // v68: precio de venta. Sin stock: el que mantiene el margen de hoy con el costo nuevo; con stock, el de hoy.
         (x.cambiaPrecio?'<div class="rk">Precio de venta <b>'+pesos(x.precio)+'</b> (hoy '+pesos(x.precioHoy)+') · '+esc(x.motivoPrecio||'')+'</div>':'')+
@@ -5621,7 +5627,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=354');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=355');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
