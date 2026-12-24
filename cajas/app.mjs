@@ -518,29 +518,34 @@ async function importarServidor(){
  if(r.quedan)setTimeout(()=>{DRIVE_ULTIMO=0;importarDrive(true);},3000);   // v242: lo que quedó, enseguida (antes esperaba 1 minuto y no volvía)
  return true;
 }
-// v353: una vez por apertura, si un día tiene PDF ya tomados en Drive pero en Cajas no quedó nada de ese día, se vuelve a cargar.
-let DIAS_REVISADOS=false;
+// v353/v354: una vez por apertura, los PDF ya tomados en Drive que no están en Cajas (un día perdido o a medias) se vuelven a
+// cargar. Si la bajada se corta, se vuelve a intentar sola.
+let DIAS_REVISADOS=false,REINTENTOS=0;
+const pausa=ms=>new Promise(r=>setTimeout(r,ms));
 export async function importarDrive(forzar){const espera=forzar===true?60000:300000;let soloPerdidos=false;
  if(SERVIDOR_PDF&&online&&!busy){if(Date.now()-DRIVE_ULTIMO<espera)return;DRIVE_ULTIMO=Date.now();busy=true;let hecho;try{hecho=await importarServidor();}finally{busy=false;}
   if(hecho){if(DIAS_REVISADOS||!SERVIDOR_PDF)return;DIAS_REVISADOS=true;soloPerdidos=true;}DRIVE_ULTIMO=0;}if(busy&&online&&Date.now()-DRIVE_ULTIMO>=espera){setTimeout(()=>importarDrive(forzar),1500);return;}if(!online||busy||Date.now()-DRIVE_ULTIMO<espera)return;DRIVE_ULTIMO=Date.now();let lista;try{lista=(await echu('cajas_pdf_nuevos',undefined,{todos:'1'})).archivos||[];}catch{return;}
  const yaFallo=fallos(),cargados=new Set(state.reports.map(r=>r.filename).filter(Boolean));const recien=new Date(Date.now()-2*86400000).toISOString().slice(0,10);
  // v211: los de hoy y ayer que no están cargados se prueban siempre (aunque tengan marca): así entra un cierre que falló una vez.
  lista=lista.filter(a=>!(a.hecho&&(cargados.has(a.nombre)||(yaFallo[a.id]>=LECTOR_V&&!(a.fecha>=recien)))));
- if(soloPerdidos){const conDatos=new Set(state.reports.map(r=>r.date));lista=lista.filter(a=>a.hecho&&!conDatos.has(a.fecha)&&!isClosedDay(a.fecha,state));DRIVE_ULTIMO=Date.now();}
+ if(soloPerdidos){lista=lista.filter(a=>a.hecho&&!isClosedDay(a.fecha,state));DRIVE_ULTIMO=Date.now();}
  if(!lista.length)return;
- busy=true;const hechos=[],avisos=[];let nuevos=0;msg('Trayendo '+lista.length+' PDF de Drive…',true);
- try{for(const a of lista){let d;try{d=await echu('cajas_pdf_bajar',undefined,{id:a.id});}catch(e){if(e.status===401||e.status===503)break;avisos.push(a.nombre+': no se pudo bajar ('+e.message+'), se reintenta');continue;}
+ busy=true;const hechos=[],avisos=[];let nuevos=0,cortado=false,n=0;msg('Trayendo '+lista.length+' PDF de Drive…',true);
+ try{for(const a of lista){let d;n++;if(lista.length>1)msg('Trayendo PDF '+n+' de '+lista.length+'… no cierres la app',true);
+  try{for(let intento=1;;intento++){try{d=await echu('cajas_pdf_bajar',undefined,{id:a.id});break;}catch(e){if(e.status!==503||intento>=3)throw e;await pausa(1500*intento);}}}catch(e){if(e.status===401||e.status===503){cortado=e.status===503;break;}avisos.push(a.nombre+': no se pudo bajar ('+e.message+'), se reintenta');continue;}
   try{const bin=atob(d.data),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
    const report=parseReport(await extractPdf(buf.buffer));report.filename=a.nombre;const idx=state.reports.findIndex(r=>reportKey(r)===reportKey(report));
    if(soloPerdidos&&(state.removedReports||[]).includes(reportKey(report)))continue;
    if(idx<0){state.reports.push(report);state.completedDays=state.completedDays.filter(x=>x!==report.date);nuevos++;}
-   else{anotarFallo(a.id);if(JSON.stringify(state.reports[idx].rows)!==JSON.stringify(report.rows))avisos.push(a.nombre+': ya había otro para ese día y no se reemplazó (si este es el bueno, importalo a mano)');}
+   else{anotarFallo(a.id);if(!soloPerdidos&&JSON.stringify(state.reports[idx].rows)!==JSON.stringify(report.rows))avisos.push(a.nombre+': ya había otro para ese día y no se reemplazó (si este es el bueno, importalo a mano)');}
    if(!a.hecho)hechos.push(a.id);
   }catch(e){if(e.status===401||e.status===503)break;avisos.push(a.nombre+': '+e.message);anotarFallo(a.id);if(!a.hecho)hechos.push(a.id);}}
  }finally{busy=false;}
  if(nuevos){save(nuevos+(nuevos===1?' PDF importado':' PDF importados')+' de Drive');try{await corregirEnviosAjenos();}catch{}}
  if(nuevos)setTimeout(()=>importarDrive(true),90000);
  if(hechos.length){try{await echu('cajas_pdf_hechos',hechos);}catch{}}
+ // v354: se cortó la bajada: se reintenta sola lo que falta (hasta 5 veces).
+ if(cortado&&REINTENTOS<5){REINTENTOS++;DIAS_REVISADOS=false;setTimeout(()=>{DRIVE_ULTIMO=0;importarDrive(true);},15000);msg('Se cortó la bajada de Drive: en 15 segundos sigue sola.');return;}
  if(avisos.length)msg((nuevos?nuevos+' PDF importados de Drive · ':'')+avisos.join(' · '));else if(!nuevos)msg('Los PDF de Drive ya estaban cargados',true);}
 setTimeout(()=>importarDrive(),1200);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')importarDrive();});
