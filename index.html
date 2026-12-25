@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=357;
+var APP_V=358;
+/* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
+function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
+/* v358: qué pasa con el código de barras nuevo de un renglón. */
+function fcBarraTxt(c){return 'Código de barras nuevo <b>'+esc(c.nueva)+'</b>: '+(c.agente?'ECHULITO lo agrega en Civil al cargar':'agregalo en Civil')+
+  (c.vieja?(c.borrar?' y borra el viejo '+esc(c.vieja)+' (sin stock).':'; el viejo '+esc(c.vieja)+' se borra cuando se termine su stock.'):' (no tenía).')}
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -1151,6 +1156,8 @@ function fcTarjeta(f){
         (r.costoCarga>0?'<br><span class="fccosto">Se carga a <b>'+pesos2(r.costoCarga)+'</b> c/IVA'+(r.conBonif?' (con la bonificación)':'')+
           (r.costoSis>0&&Math.abs(r.costoSis-r.costoCarga)>Math.max(1,r.costoCarga*0.005)?' <span class="rk" style="margin:0">· sistema '+pesos2(r.costoSis)+(r.costoCarga>r.costoSis?': ECHULITO lo cambia en la próxima actualización':': bajó, se cambia cuando se termine el stock del costo anterior')+'</span>':'')+'</span>':'')+
         (r.avisos&&r.avisos.length?'<br><span class="'+(r.estado==='OK'||auto?'rk':'warn')+'">'+r.avisos.map(esc).join(' ')+'</span>':'')+
+        (r.barraCambio?'<br><span class="fccosto">'+fcBarraTxt(r.barraCambio)+'</span>':'')+   // v358
+        (r.sugerido&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?'<br><span class="fccosto">¿Es '+esc(r.sugerido.cod)+' '+esc(r.sugerido.prod)+'? <a href="#" data-fcsi="'+r.n+'"><b>Sí, es este</b></a></span>':'')+
         // v298: "corregir" es para un código o una cantidad mal leídos; el cambio de proveedor lo hace el agente
         // v307 (ECHU 8.71): corregir cualquier renglón (con el buscador) y quitar los leídos mal
         (!(['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&f.cambiosN)&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+
@@ -1233,14 +1240,17 @@ function fcPintar(box){
       hojasJuntas(hs).then(function(u){return cPost('fciv_foto',{id:id,imagen:u,mime:'image/jpeg'})}).then(function(f){delete FC_HOJAS[id];FC_ABIERTAS[id]=true;poner(f)}).catch(err)};
     row.querySelectorAll('[data-fcremq]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();if(!confirm('¿Quitar el remito de esta factura? Se vuelve a leer sin él.'))return;
       esperar('Quitando el remito…');cPost('fciv_remito_quitar',{id:id,remito:a.dataset.fcremq}).then(poner).catch(err)}});
+    var FC_TIPEADO=false;   // v358: si el código lo escribió él
     var corN=0;   // v307: 0 = agregar; n = corregir ese renglón
     var abrirBuscador=function(n){var b=q('[data-fcagrbox]'),f=FC_LISTA.filter(function(x){return x.id===id})[0]||{},r=n?((f.renglones||[]).filter(function(x){return x.n===n})[0]||{}):{};
-      corN=n;elegido=null;b.classList.remove('oculto');if(!IDX)cargarIndice();
+      corN=n;elegido=null;FC_TIPEADO=false;q('[data-fccod]').oninput=function(){FC_TIPEADO=true};b.classList.remove('oculto');if(!IDX)cargarIndice();
       q('[data-fcmodo]').textContent=n?'Corregir el renglón '+n+': '+(r.desc||r.codigo||''):'Agregar un producto a la factura';
       q('[data-fcagrok]').textContent=n?'Guardar el renglón '+n:'Agregar a la factura';
       q('[data-fcsel]').classList.toggle('oculto',!n);q('[data-fcselnom]').textContent=n?(r.cod?'Ahora: '+r.cod+' '+(r.prod||''):'Elegí el producto (o cambiá solo el código y la cantidad)'):'';
       q('[data-fccod]').value=n?(r.codigo||''):'';q('[data-fcu]').value=n?String(r.unidades||''):'';var rem=f.tipo==='remito',cv=!n?0:(rem&&r.unitCon>0?r.unitCon:r.unitSin>0?r.unitSin:r.unitCon>0?r.unitCon:0);q('[data-fccosto]').value=cv>0?String(cv).replace('.',','):'';q('[data-fciva]').value=n&&(rem||!(r.unitSin>0))&&r.unitCon>0?'con':'sin';   // v332: el costo de la factura ya viene cargado
       var qi=q('[data-fcq]');qi.value=n?(r.desc||''):'';if(n)qi.oninput();qi.focus()};
+    row.querySelectorAll('[data-fcsi]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fcsi,fx=FC_LISTA.filter(function(x){return x.id===id})[0]||{},r=(fx.renglones||[]).filter(function(x){return x.n===n})[0];if(!r||!r.sugerido)return;
+      var sin=r.unitSin>0&&!(fx.tipo==='remito'&&r.unitCon>0);esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,reemplazar:{n:n,cod:r.sugerido.cod,codigo:'',unidades:r.unidades,costo:sin?r.unitSin:r.unitCon,iva:sin?'sin':'con'}})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
     row.querySelectorAll('[data-fccor]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();abrirBuscador(+a.dataset.fccor)}});
     row.querySelectorAll('[data-fccostook]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fccostook;
       if(!confirm('¿El costo del renglón '+n+' está bien? Se carga en Civil con ese costo y queda como costo real.'))return;
@@ -1266,7 +1276,9 @@ function fcPintar(box){
       res.querySelectorAll('[data-fcpick]').forEach(function(d){d.onclick=function(){var p=lst[+d.dataset.fcpick],f=FC_LISTA.filter(function(x){return x.id===id})[0]||{};elegido=p;
         q('[data-fcsel]').classList.remove('oculto');q('[data-fcselnom]').textContent=p.codigo+' '+p.producto;
         var mismo=f.civil&&String(p.proveedor).toUpperCase()===String(f.civil.prov).toUpperCase();
-        q('[data-fccod]').value=f.porCodigo==='Interno'?(p.barras||p.codigo):(mismo?(p.codProv||''):(corN?q('[data-fccod]').value:''));q('[data-fcu]').focus()}})};
+        // v358: al corregir, el código de barras que trae la factura (el nuevo) queda; no se pisa con el del sistema
+        var orig=corN?String((((f.renglones||[]).filter(function(x){return x.n===corN})[0])||{}).codigo||''):'',puesto=q('[data-fccod]').value.trim(),deja=corN&&eanOk(puesto)&&(puesto===orig||FC_TIPEADO);
+        q('[data-fccod]').value=f.porCodigo==='Interno'?(deja?puesto:(p.barras||p.codigo)):(mismo?(p.codProv||''):(corN?q('[data-fccod]').value:''));q('[data-fcu]').focus()}})};
     if(q('[data-fcagrok]'))q('[data-fcagrok]').onclick=function(){var u=q('[data-fcu]').value.trim(),cs=q('[data-fccosto]').value.trim(),c=cs.indexOf(',')>=0?cs.replace(/\./g,'').replace(',','.'):cs,cod=q('[data-fccod]').value.trim();
       if(!(+u>0)){alert('Poné la cantidad.');return}
       var fin=function(f){FC_ABIERTAS[id]=true;poner(f)};
@@ -1343,7 +1355,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=357&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=358&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -5627,7 +5639,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=357');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=358');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
