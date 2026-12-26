@@ -213,16 +213,15 @@ async function cargarExternos(d){const box=$('externos');if(!box||!d)return;let 
 // Si coincide con el informe PDF, la cajera cargó mal (queda como error de carga, con lo que declaró); si coincide con lo declarado, estaba bien.
 const REAL_TURNO={};let AUTO_EN_CURSO=false;
 function autoResponderPagos(d,x){if(AUTO_EN_CURSO)return false;const qs=guidedQuestions(state,d).filter(q=>q.kind==='payment');if(!qs.length)return false;let s=state,cambio=false;
+ // v360 (26/12, Eze: "siempre debería ser así"): vale SIEMPRE lo que entró, aunque no coincida con ninguna carga y aunque la
+ // diferencia de caja quede más grande. Solo se pregunta si de ese medio no llegó ningún cobro (faltan datos).
  for(const q of qs){const t=allTurns(s,d).find(t=>turnKey(t)===turnKey(q));if(!t)continue;
   const src=q.method==='mercadoPago'?(x.mp&&x.mp.cobros?{cobros:x.mp.cobros,canales:['QR','Point'],nombre:'Mercado Pago'}:null):(x.cuentaDni&&x.cuentaDni.cobros?{cobros:x.cuentaDni.cobros,canales:null,nombre:'Cuenta DNI (Redlink)'}:null);
   if(!src)continue;const r=cobrosEnTurno(src.cobros,t.openTime,t.closeTime,src.canales,tkTurnoCob(d,t),tkPrevioCob(d,t));if(!r)continue;REAL_TURNO[q.key]=r;
-  const a=respuestaAutomatica(q.entered,q.pdf,r.total);if(!a)continue;
+  const a=respuestaAutomatica(q.entered,q.pdf,r.total);if(!a||a.coincide==='ninguno'&&!r.cantidad)continue;
   const det=src.nombre+' acreditó '+money(r.total)+' ('+r.cantidad+' cobros'+(r.cantidad?' de '+r.desde+' a '+r.hasta:'')+', turno de '+t.openTime+' a '+t.closeTime+').';
   const nota=LOAD_ERROR+': '+det+(a.coincide==='pdf'?' La cajera declaró '+money(q.entered)+' (en el sistema estaba bien).':a.coincide==='cajera'?' Coincide con lo que declaró la cajera; en el sistema cargó '+money(q.pdf)+'.':a.coincide==='coma'?' La cajera declaró '+money(q.entered)+': es lo que entró, cargado sin la coma de los centavos. En el sistema cargó '+money(q.pdf)+'.':' La cajera declaró '+money(q.entered)+' y en el sistema cargó '+money(q.pdf)+': no coincide ninguno, vale lo que entró.');
-  try{const c=answerGuidedQuestion(s,q.key,a.monto,nota);
-   // v124: si no coincide con ninguna carga, se toma lo que entró solo si explica la diferencia de caja (la acerca a cero).
-   if(a.coincide==='ninguno'){const t2=allTurns(c,d).find(z=>turnKey(z)===turnKey(t));if(!t2||Math.abs(closingBalance(c,t2).net)>=Math.abs(closingBalance(s,t).net))continue;}
-   s=c;cambio=true;}catch(e){}
+  try{s=answerGuidedQuestion(s,q.key,a.monto,nota);cambio=true;}catch(e){}
  }
  if(!cambio)return false;AUTO_EN_CURSO=true;try{state=s;save('Respondido solo con lo que entró de verdad');}finally{AUTO_EN_CURSO=false;}drawDay();return true;}
 // v120: si los cupones del PDF no coinciden con lo que declaró la cajera, lo que entró de verdad en el turno (Mercado Pago + Cuenta DNI) decide.
@@ -247,11 +246,10 @@ function autoCorregirCupones(d,x){if(AUTO_EN_CURSO)return false;
   try{
    if(r.coincide==='cajera'){const c=structuredClone(s);addClosingCorrection(c,{date:d,branch:t.branch,box:t.box,batch:t.batch,field:'digital',after,note:nota});s=c;cambio=true;}
    else{
-    // No coincide ninguna carga: la declaración del turno pasa a ser lo que entró. Solo si eso explica la diferencia de caja
-    // (la deja más cerca de cero); si la empeora, faltan datos (por ejemplo avisos de Redlink sin llegar) y no se toca.
-    const c=applyRealCollection(s,d,t,mp.total,dni.total,nota),t2=allTurns(c,d).find(z=>turnKey(z)===turnKey(t));
-    const antes=Math.abs(closingBalance(s,t).net),despues=t2?Math.abs(closingBalance(c,t2).net):Infinity;
-    if(despues<antes){s=c;cambio=true;}
+    // No coincide ninguna carga: la declaración del turno pasa a ser lo que entró. Si de un medio declarado no llegó ningún
+    // cobro, faltan datos (por ejemplo avisos de Redlink sin llegar) y no se toca.
+    if(a.mercadoPago>0&&!mp.cantidad||a.cuentaDni>0&&!dni.cantidad)continue;
+    s=applyRealCollection(s,d,t,mp.total,dni.total,nota);cambio=true;
    }
   }catch(e){}
  }

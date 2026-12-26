@@ -49,14 +49,14 @@ test('si en el horario del turno entró lo del informe PDF: se contesta solo y q
     assert.deepEqual(errores, []);
   } finally { await cerrar(); }
 });
-test('si lo que entró no coincide con nada, no contesta solo: muestra el botón con lo que entró de verdad', async () => {
+test('v360: si lo que entró no coincide con nada, se contesta solo con lo que entró', async () => {
   const {page, echu, errores, cerrar} = await abrirCajas({cantidad: 1, total: 100000, comisiones: 0, porCanal: {QR: {cantidad: 1, total: 100000}}, cobros: [{hora: '16:00:00', importe: 100000, canal: 'QR', comision: 0}]});
   try {
     await page.waitForFunction(() => document.querySelector('#externos') && !document.querySelector('#externos').hidden, null, {timeout: 15000});
-    await page.waitForTimeout(500);
-    assert.equal(guardados(echu).filter(s => (s.state.guidedAnswers || []).length).length, 0);
-    assert.equal(await page.locator('[data-real]').count(), 1);
-    assert.match(await page.locator('[data-real]').first().textContent(), /Entró de verdad: \$\s?100\.000,00 \(1 cobros\)/);
+    await page.waitForTimeout(900);
+    const g = guardados(echu), ultimo = g[g.length - 1].state;
+    assert.match((ultimo.guidedAnswers || []).map(a => a.note).join(' | '), /no coincide ninguno, vale lo que entró/);
+    assert.equal(await page.locator('[data-real]').count(), 0);
     assert.deepEqual(errores, []);
   } finally { await cerrar(); }
 });
@@ -117,6 +117,21 @@ test('v124: si lo que entró no coincide ni con el PDF ni con la cajera pero exp
     const a = st.couponReviews[0].allocations.find(x => x.batch === '2468');
     assert.deepEqual([a.mercadoPago, a.cuentaDni], [23467400, 3823185], 'la declaración pasa a ser lo que entró');
     assert.equal((st.closingCorrections || []).filter(x => x.batch === '2467').length, 0, 'el turno de la mañana sin datos no se toca (lo empeoraría)');
+    assert.deepEqual(errores, []);
+  } finally { await cerrar(); }
+});
+
+test('v360: vale siempre lo que entró, aunque no coincida con ninguna carga y la diferencia de caja quede más grande', async () => {
+  const mpCobros = [{hora: '16:00:00', importe: 100000, canal: 'QR', comision: 0}];
+  const dni = {cantidad: 1, total: 38231.85, comisiones: 0, rechazados: 0, cobros: [{hora: '17:00:00', importe: 38231.85}]};
+  const {page, echu, errores, cerrar} = await abrirCajas({cantidad: 1, total: 100000, comisiones: 0, porCanal: {QR: {cantidad: 1, total: 100000}}, cobros: mpCobros}, {sinDesglose: true, dni, mp2468: 25000000});
+  try {
+    await page.waitForFunction(() => document.querySelector('#externos') && !document.querySelector('#externos').hidden, null, {timeout: 15000});
+    await page.waitForTimeout(900);
+    const g = guardados(echu); assert.ok(g.length > 0, 'tiene que corregir solo');
+    const a = g[g.length - 1].state.couponReviews[0].allocations.find(x => x.batch === '2468');
+    assert.deepEqual([a.mercadoPago, a.cuentaDni], [10000000, 3823185]);
+    assert.equal(await page.locator('[data-guided-key^="payment|"]').count(), 0, 'no pregunta cuánto recibió');
     assert.deepEqual(errores, []);
   } finally { await cerrar(); }
 });
@@ -234,14 +249,14 @@ test('v129: caja 1: si declaró por Mercado Pago + Cuenta DNI más de lo que ent
   const dni = {cantidad: 1, total: 33232, comisiones: 0, rechazados: 0, cobros: [{hora: '17:00:00', importe: 33232}]};
   const {page, echu, errores, cerrar} = await abrirCajas({cantidad: 1, total: 234674, comisiones: 0, porCanal: {QR: {cantidad: 1, total: 234674}}, cobros: [{hora: '16:00:00', importe: 234674, canal: 'QR', comision: 0}]}, {sinDesglose: true, dni, mutar: fijarPdf});
   try {
-    await page.waitForFunction(() => /no aparecen en los movimientos/.test((document.querySelector('#externos') || {}).textContent || ''), null, {timeout: 15000});
+    await page.waitForFunction(() => document.querySelector('#externos') && !document.querySelector('#externos').hidden, null, {timeout: 15000});
     await page.waitForTimeout(900);
     const g = guardados(echu), st = normalizeState(g[g.length - 1].state);
     const a = st.couponReviews[0].allocations.find(x => x.batch === '2468');
     assert.deepEqual([a.mercadoPago, a.cuentaDni], [23467400, 3323200], 'vale lo que entró');
     const e = loadErrors(st, {}).filter(x => x.batch === '2468');
     assert.equal(e.length, 1, 'un solo error de carga');
-    assert.match(e[0].note, /declaró \$\s?272\.906,00 entre Mercado Pago \(\$\s?234\.674,00\) y Cuenta DNI \(\$\s?38\.232,00\) y en su horario \(15:39 a 19:34\) entró \$\s?267\.906,00 .*Los \$\s?5\.000,00 de más no aparecen en los movimientos: es un error al declarar, no un sobrante\./);
+    assert.match(e[0].note, /La cajera declaró \$\s?272\.906,00 .*no coincide ninguno, vale lo que entró\./);
     const t = allTurns(st, date).find(x => x.batch === '2468');
     assert.equal(closingBalance(st, t).net, -499985, 'no es sobrante: faltan los $ 5.000 (vendido $ 272.905,85, entró $ 267.906)');
     assert.equal((st.closingCorrections || []).filter(c => c.batch === '2467').length, 0, 'el turno de la mañana sin cobros no se toca');
