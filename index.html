@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=361;
+var APP_V=362;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -961,7 +961,7 @@ function iniBoton(a){
   // v275 (ECHU 8.21): Pedir lista: la manda el Agente Echulito desde el WhatsApp de la empresa.
   // v289 (ECHU 8.33): compras de Civil sin su factura en Contabilidad: sacarle foto y se lee y se guarda sola.
   if(a.ir==='faltafacturas')return (a.lista||[]).map(function(x,k){var f=function(d){return String(d).slice(8,10)+'/'+String(d).slice(5,7)};
-    return '<div data-lvrow="'+esc(x.numero||String(k))+'" data-ffprov="'+esc(x.proveedor)+'" style="padding:8px 0;border-bottom:1px dashed #e3e6ea"><b>'+esc(x.proveedor)+'</b> · compra N° '+esc(String(+x.numero||x.numero))+' de Civil, entró el '+f(x.dia)+
+    return '<div data-lvrow="'+esc(x.numero||String(k))+'" data-ffprov="'+esc(x.proveedor)+'" data-ffdia="'+esc(String(x.dia||'').slice(0,10))+'" style="padding:8px 0;border-bottom:1px dashed #e3e6ea"><b>'+esc(x.proveedor)+'</b> · compra N° '+esc(String(+x.numero||x.numero))+' de Civil, entró el '+f(x.dia)+
       '<br><span class="rk">neto '+pesos(x.neto)+' ('+pesos(x.conIva)+' con IVA)'+(x.cargado>0?' · ya cargado '+pesos(x.cargado)+' ('+x.facturas.length+(x.facturas.length===1?' factura':' facturas')+')':' · no hay ninguna factura cargada')+'</span>'+
       '<br><b class="neg">Falta '+pesos(x.falta)+' + IVA = '+pesos(x.faltaConIva)+'</b>'+(x.faltaria&&x.faltaria.length?' · <span class="warn">¿será la '+x.faltaria.map(esc).join(' o la ')+'?</span>':'')+
       '<div class="btns" style="margin-top:6px"><label class="btn" style="margin:0;padding:6px 12px;font-size:13px">📷 Sacar foto<input type="file" accept="image/*" capture="environment" class="oculto" data-fffoto></label>'+
@@ -1312,7 +1312,7 @@ function ffCargar(inp){
   ffImagen(f).then(function(x){im=x;return cPost('conta_leer',{imagen:x.foto,mime:x.mime,tipo:'factura'})}).then(function(r){
     if(!r||!r.ok)throw new Error((r&&r.mensaje)||'No se pudo leer la factura. Cargala desde Contabilidad.');
     msg.innerHTML='Guardando…';
-    var d=r,envio={tipo:d.tipo||'factura',letra:d.letra||'A',pv:d.pv||'',numero:d.numero||'',fecha:d.fecha||'',periodo:String(d.fecha||'').slice(0,7),lado:'compra',
+    var d=r,envio={tipo:d.tipo||'factura',letra:d.letra||'A',pv:d.pv||'',numero:d.numero||'',fecha:d.fecha||'',llego:row.dataset.ffdia||undefined,periodo:String(d.fecha||'').slice(0,7),lado:'compra',
       neto:d.neto,iva:d.iva,noGravado:d.noGravado,percIVA:d.percIVA,percIIBB:d.percIIBB,otros:d.otros,total:d.total,remitos:d.remitos,facturaMencionada:d.facturaMencionada,
       notas:d.notas,cae:d.cae,caeVto:d.caeVto,percepciones:d.percepciones,razonSocial:d.razonSocial,emisorCuit:d.cuit||'',emisorNombre:d.nombre||prov,revisado:false,ajena:false,leido:d};
     if(!envio.fecha)throw new Error('No se leyó la fecha de la factura. Cargala desde Contabilidad.');
@@ -1355,7 +1355,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=361&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=362&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -5639,7 +5639,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=361');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=362');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -5959,7 +5959,10 @@ function cForm(){
     '<div class="g2">'+sel('cf_tipo','Comprobante',Object.keys(CTIPOS).map(function(k){return [k,CTIPOS[k]]}),t)+
     (t==='cierre_z'?inp('cf_num','N° de Z',d.numero,' inputmode="numeric"'):sel('cf_letra','Letra',(d.letra||t==='remito'?[]:[['','¿A, B o C?']]).concat([['A','A'],['B','B'],['C','C'],['M','M'],['R','R (remito)'],['X','X'],['E','E']]),d.letra||(t==='remito'?'R':'')))+'</div>'+
     (t==='cierre_z'?'':'<div class="g2">'+inp('cf_pv','Punto de venta',d.pv,' inputmode="numeric"')+inp('cf_num','Número',d.numero,' inputmode="numeric"')+'</div>')+
-    '<div class="g2"><div><label>Fecha</label><input id="cf_fecha" type="date" value="'+esc(d.fecha||'')+'"></div>'+
+    // v362 (Eze, 28/12, modelo A): el día que llegó la mercadería (por defecto hoy), al lado de la fecha de la factura o remito.
+    (cLlegoPuede(d,t)?'<div class="g2"><div><label>Fecha '+(t==='remito'?'remito':'factura')+'</label><input id="cf_fecha" type="date" value="'+esc(d.fecha||'')+'"></div>'+
+      '<div><label>Llegó</label><input id="cf_llego" type="date" max="'+lHoy()+'" value="'+esc(cLlegoDe(d,F.nuevo))+'"></div></div><div class="g2">':
+    '<div class="g2"><div><label>Fecha</label><input id="cf_fecha" type="date" value="'+esc(d.fecha||'')+'"></div>')+
     (t==='cierre_z'?'<div><label>Es</label><input value="Venta (controlador fiscal)" readonly></div>':t==='remito'?inp('cf_total','Importe del remito',cNum(d.total)):sel('cf_lado','Es',[['compra','Compra (proveedor)'],['venta','Venta (mía)']],d.lado||'compra'))+'</div>'+
     // v350 (ECHU 9.41): ni mercadería ni gasto: solo va a la contadora (cuenta el IVA, no la compra).
     (cAjenaPuede(d,t)?'<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;color:var(--txt)"><input type="checkbox" id="cf_ajena" style="width:auto"'+(d.ajena?' checked':'')+'> No es mercadería ni gasto</label>'+
@@ -6026,6 +6029,9 @@ function cForm(){
   if($('cf_remq'))$('cf_remq').onclick=function(ev){ev.preventDefault();CT.form.datos=cLeerForm();CT.remito=null;CT.form.scroll=false;cForm()};
   if(F.nuevo||F.scroll!==false)box.scrollIntoView({behavior:'smooth',block:'start'});
 }
+function cLlegoPuede(d,t){return (d.lado||'compra')==='compra'&&(t==='factura'||t==='remito')&&!d.ajena}
+// Lo ya elegido; si es nuevo, hoy; si ya estaba guardado, el día que se subió.
+function cLlegoDe(d,nuevo){if(d.llego!==undefined)return d.llego;var m=/^(\d{2})\/(\d{2})\/(\d{4})/.exec(d.creado||'');return !nuevo&&m?m[3]+'-'+m[2]+'-'+m[1]:lHoy()}
 function cAjenaPuede(d,t){return (d.lado||'compra')==='compra'&&['factura','nota_credito','nota_debito'].indexOf(t)>=0}
 function cNormP(t){return String(t||'').toUpperCase().replace(/&/g,' Y ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/g,'')}
 function cProvCuit(c){c=String(c||'').replace(/\D/g,'');return c?((CT.mes&&CT.mes.proveedores)||[]).filter(function(x){return (x.cuits||[x.cuit]).indexOf(c)>=0})[0]||null:null}
@@ -6048,6 +6054,7 @@ function cLeerForm(){
   var d=JSON.parse(JSON.stringify(CT.form.datos||{})),v=function(id){var e=$(id);return e?e.value:undefined},n=function(id){var e=$(id);return e?parsePesos(e.value):0};
   d.tipo=v('cf_tipo');d.letra=v('cf_letra')||'';d.pv=v('cf_pv')||'';d.numero=v('cf_num')||'';d.fecha=v('cf_fecha')||'';d.periodo=(d.fecha||'').slice(0,7);
   d.lado=d.tipo==='cierre_z'?'venta':(v('cf_lado')||'compra');
+  if($('cf_llego'))d.llego=v('cf_llego');
   if(d.tipo==='remito'){d.lado='compra';d.total=n('cf_total')}
   d.ajena=cAjenaPuede(d,d.tipo)&&($('cf_ajena')?$('cf_ajena').checked:!!d.ajena);
   if($('cf_cuit')||$('cf_prov')){d.cuit=$('cf_cuit')?v('cf_cuit'):'';d.emisorCuit=undefined;d.nombre=$('cf_prov')?(function(){var t=$('cf_prov').value.trim().replace(/\s+/g,' ').toUpperCase(),pr=cProvMatch({nombre:t});return pr?pr.nombre:t})():$('cf_nom')?v('cf_nom'):String(v('cf_razon')||d.nombre||'').trim().toUpperCase();if($('cf_razon'))d.razonSocial=$('cf_razon').value.trim().replace(/\s+/g,' ').toUpperCase()}
@@ -6066,7 +6073,7 @@ function cGuardar(){
   if(d.ajena&&!String(d.nombre||'').trim()){$('cf_msg').innerHTML='<span class="neg">Falta la razón social.</span>';return}
   if($('cf_prov')&&!String(d.nombre||'').trim()){$('cf_msg').innerHTML='<span class="neg">Escribí o elegí el proveedor.</span>';return}
   if(!d.letra&&d.tipo!=='cierre_z'){$('cf_msg').innerHTML='<span class="neg">Elegí la letra de la factura (A, B o C).</span>';return}
-  var envio={tipo:d.tipo,letra:d.letra,pv:d.pv,numero:d.numero,fecha:d.fecha,periodo:d.periodo,lado:d.lado,neto:d.neto,iva:d.iva,noGravado:d.noGravado,percIVA:d.percIVA,percIIBB:d.percIIBB,otros:d.otros,total:d.total,
+  var envio={tipo:d.tipo,letra:d.letra,pv:d.pv,numero:d.numero,fecha:d.fecha,llego:d.llego,periodo:d.periodo,lado:d.lado,neto:d.neto,iva:d.iva,noGravado:d.noGravado,percIVA:d.percIVA,percIIBB:d.percIIBB,otros:d.otros,total:d.total,
     remitos:d.remitos,facturaMencionada:d.facturaMencionada,notas:d.notas,cae:d.cae,caeVto:d.caeVto,nc:d.nc,percepciones:d.percepciones,razonSocial:d.razonSocial,asociarCuit:!!(($('cf_razon')||d.tipo==='remito')&&$('cf_prov')&&d.cuit),vinculo:d.tipo==='remito'?d.vinculo:undefined,revisado:$('cf_ok')?$('cf_ok').checked:false,id:CT.form.nuevo?'':d.id,hash:CT.hash,ajena:!!d.ajena,leido:CT.form.nuevo?CT.form.leido:undefined};
   if(d.lado==='venta'){envio.receptorCuit=d.cuit;envio.receptorNombre=d.nombre}else{envio.emisorCuit=d.cuit;envio.emisorNombre=d.nombre}
   b.disabled=true;b.textContent='Guardando…';

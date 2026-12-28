@@ -3630,6 +3630,7 @@ test('v289 (ECHU 8.33): Inicio: falta cargar una factura de compra; se le saca f
     await page.waitForFunction(() => /Cargada: factura A 0022-00013956 del 30\/11\/2026/.test(document.querySelector('[data-lvrow="00006146"] [data-ffmsg]').innerText));
     assert.equal(leida.tipo, 'factura'); assert.match(leida.imagen, /^data:image\/jpeg;base64,/);
     assert.equal(guardada.lado, 'compra'); assert.equal(guardada.emisorCuit, '30644206463'); assert.equal(guardada.pv, '0022'); assert.equal(guardada.numero, '00013956'); assert.equal(guardada.periodo, '2026-11');
+    assert.equal(guardada.llego, '2026-12-01', 'llegó el día que entró la compra a Civil');
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.conta_leer; delete DATOS.conta_guardar; await ctx.close(); }
 });
