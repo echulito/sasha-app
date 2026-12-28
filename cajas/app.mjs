@@ -1,4 +1,4 @@
-import {monthlyPanel,monthlyReport,printDocument} from './monthly-report.mjs?v=269';
+import {monthlyPanel,monthlyReport,printDocument} from './monthly-report.mjs?v=363';
 import {guidedQuestions,answerGuidedQuestion,applyRealCollection,applyTicketDifference,ticketDifferenceKey,applyOtherWithoutBacking,otherCheckKey,OTROS_SIN_AVAL} from './guided-review.mjs';
 import {mergeRemoteReviews} from './review-sync.mjs';
 import {mergeStates,digestState,conservarInformes} from './state-merge.mjs?v=353';

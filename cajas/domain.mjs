@@ -15,11 +15,11 @@ export function repairCorrectionChains(s){if(!Array.isArray(s.closingCorrections
 export const withinTolerance=n=>Number.isSafeInteger(n)&&Math.abs(n)<=4000;
 export const remainingCash=r=>r.cash-(r.closingWithdrawal??(r.remainder!==undefined?(r.sourceCash??r.cash)-r.remainder:0));
 const minute=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
-export function roster(s,date){const record=s.attendance.find(x=>x.date===date);return record?record.people:s.cashiers.filter(c=>(c.active||c.activeUntil&&date<=c.activeUntil)&&(!c.activeFrom||date>=c.activeFrom)).map(c=>({...c,present:true}));}
+export function roster(s,date){const record=s.attendance.find(x=>x.date===date);return record?record.people:s.cashiers.filter(c=>(c.active||c.activeUntil&&date<=c.activeUntil)&&(!c.activeFrom||date>=c.activeFrom)).map(c=>(c.vacations||[]).some(v=>date>=v.from&&date<=v.to)?{...c,present:false,vacation:true}:{...c,present:true});}
 function compute_assign(s,r,kind='sale'){
  const people=roster(s,r.date).filter(c=>c.present),named=id=>s.cashiers.find(c=>c.id===id)||people.find(c=>c.id===id);
  if(r.cashierId&&named(r.cashierId))return {id:r.cashierId,name:named(r.cashierId).name,basis:'Asignación confirmada'};
- if(s.attendance.some(x=>x.date===r.date)&&people.length===1)return {id:people[0].id,name:people[0].name,basis:'Única cajera presente'};
+ if((s.attendance.some(x=>x.date===r.date)||roster(s,r.date).some(c=>c.vacation))&&people.length===1)return {id:people[0].id,name:people[0].name,basis:'Única cajera presente'};
  if(kind==='sale'){
   const closes=cachedDerived('closesAt',(st,date,branch,box)=>st.reports.filter(x=>x.type==='turnClose').flatMap(x=>x.rows).filter(c=>c.date===date&&c.branch===branch&&c.box===box),s,[r.date,r.branch,r.box]);
   const ticketNumber=Number(r.ticket?.match(/-(\d+)$/)?.[1]);

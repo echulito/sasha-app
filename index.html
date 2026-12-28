@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=362;
+var APP_V=363;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -6335,6 +6335,12 @@ function sNovBind(e){var b=$('snv_ok');if(!b)return;
 var SA={arch:null};
 // v301 (ECHU 8.54): VACACIONES. Se cargan desde y días (corridos), se pagan por adelantado (sueldo / 25 por día, art. 155 LCT)
 // con su recibo para firmar, y en el sueldo de los meses en que caen se descuentan esos días (sueldo / 30 por día).
+// v363: se puede pagar a uno solo (antes de sus vacaciones) y al resto después.
+function sPagadoDe(id){var p=SU.D.pagado;if(!p)return null;if(!p.pagos)return p;return p.pagos.filter(function(z){return z.id===id})[0]||null}
+// Bajo cada vacación: el sueldo del mes anterior, para pagárselo antes de que se vaya.
+function sVacAntes(v){var a=v.antes;if(!a||a.per>lHoy().slice(0,7)||sVacHasta(v)<lHoy())return '';
+  var mes=cMesTxt(a.per).toLowerCase();
+  return a.pagado?'<div class="rk">✓ Sueldo de '+mes+' pagado.</div>':'<div class="btns" style="margin-top:4px"><button class="btn" data-svsue="'+a.per+'">Pagarle el sueldo de '+mes+' ahora</button></div>'}
 function sVacDe(eid,id){return (((SU.D.vacaciones||{})[eid]||{}).lista||[]).filter(function(v){return v.id===id})[0]}
 function sVacHasta(v){return new Date(Date.parse(v.desde+'T00:00:00Z')+(v.dias-1)*864e5).toISOString().slice(0,10)}
 function sVacF(k){return k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4)}
@@ -6351,7 +6357,7 @@ function sVacCard(e){
         '<details style="margin-top:6px"><summary class="btn" style="display:block;text-align:center">Pagar las vacaciones</summary>'+
           '<div class="g3"><div><label>Fecha</label><input type="date" data-svf="'+v.id+'" value="'+lHoy()+'"></div><div><label>Efectivo</label><input data-sve="'+v.id+'" inputmode="decimal" value="'+cNum(monto)+'"></div><div><label>Mercado Pago</label><input data-svm="'+v.id+'" inputmode="decimal" value=""></div></div>'+
           '<div class="btns"><button class="btn" data-svpag="'+v.id+'">Confirmar el pago y bajar el recibo</button></div></details>'+
-        '<div style="margin-top:4px"><button class="lnk" style="color:var(--rojo)" data-svdel="'+v.id+'">borrar</button></div>')+'</div>'}).join('');
+        '<div style="margin-top:4px"><button class="lnk" style="color:var(--rojo)" data-svdel="'+v.id+'">borrar</button></div>')+sVacAntes(v)+'</div>'}).join('');
   var dm=p.vacDesc||[],incl=p.vacIncl||[];
   return '<div class="card" style="margin-top:8px"><h2>Vacaciones</h2>'+
     (fil||'<div class="note" style="margin-top:0">No tiene vacaciones cargadas.</div>')+
@@ -6369,6 +6375,7 @@ function sVacBind(e){
   if($('sv_ok'))$('sv_ok').onclick=function(){var b=this,de=$('sv_desde').value,di=Number($('sv_dias').value)||0;
     if(!de||!(di>0)){msg('<span class="neg">Poné desde qué día se va y cuántos días.</span>');return}
     b.disabled=true;lPost('sue_vacaciones',{datos:JSON.stringify({periodo:per,empleado:e.id,desde:de,dias:di})}).then(listo).catch(mal(b))};
+  document.querySelectorAll('[data-svsue]').forEach(function(b){b.onclick=function(){SU.emp='';b.disabled=true;sCargar(b.getAttribute('data-svsue')).then(function(){sPagarForm(e.id)})}});
   document.querySelectorAll('[data-svdel]').forEach(function(b){b.onclick=function(){if(!confirm('¿Borrar estas vacaciones?'))return;
     lPost('sue_vacaciones',{datos:JSON.stringify({periodo:per,empleado:e.id,id:b.getAttribute('data-svdel'),borrar:true})}).then(listo).catch(mal(b))}});
   document.querySelectorAll('[data-svpag]').forEach(function(b){b.onclick=function(){
@@ -6418,7 +6425,7 @@ function sVacReciboPDF(e,v){
 }
 function sAdeCard(e){
   var d=SU.D,p=(d.pagos||{})[e.id];if(!p||p.adelanto===undefined)return '';   // ECHU anterior a 8.02
-  var L=p.adelantos||[],pag=!!d.pagado;
+  var L=p.adelantos||[],pag=!!sPagadoDe(e.id);
   return '<div class="card" style="margin-top:8px"><h2>Adelantos del sueldo de '+cMesTxt(d.periodo)+'</h2>'+
     (L.length?L.map(function(a){return '<div class="rowb"><span>'+a.fecha.slice(8,10)+'/'+a.fecha.slice(5,7)+' · '+(a.cuenta==='EFECTIVO'?'efectivo':'Mercado Pago')+
       (a.comprobante?' · <a href="'+esc(a.comprobante)+'" target="_blank" rel="noopener">comprobante</a>':'')+
@@ -6768,23 +6775,24 @@ function sPagoHtml(){
       (p.suspMonto||p.descMonto?'<div class="rk">'+[p.suspMonto?'suspensión -'+pesos(p.suspMonto):'',p.descMonto?'descuentos -'+pesos(p.descMonto):''].filter(Boolean).join(' · ')+'</div>':'')+   // v266
       (p.vacPagoMonto||p.vacDescMonto?'<div class="rk">'+[p.vacPagoMonto?'incluye vacaciones +'+pesos(p.vacPagoMonto):'',p.vacDescMonto?'días de vacaciones ya pagados -'+pesos(p.vacDescMonto):''].filter(Boolean).join(' · ')+'</div>':'')+   // v301
       // v193: la parte de Mercado Pago, con su alias/CVU (la de efectivo se paga en mano).
-      (p.total&&p.mp>0&&!d.pagado?'<div style="margin-top:4px"><button class="btn" style="padding:4px 12px;font-size:13px" data-mp-pagar="'+esc(JSON.stringify({n:e.nombre.split(' ')[0]+' (Mercado Pago)',m:Math.round(p.mp),a:e.alias||''}))+'">Pagar ahora '+pesos(p.mp)+'</button>'+(e.alias?'':' <span class="rk">· cargá su alias en <button class="lnk" onclick="sEmpForm(\''+e.id+'\')">sus datos</button></span>')+'</div>':'')+
+      (sPagadoDe(e.id)?'<div class="rk"><b class="pos">✓ cobró el '+esc(String(sPagadoDe(e.id).fecha||d.pagado.fecha).split('-').reverse().slice(0,2).join('/'))+'</b></div>':'')+
+      (p.total&&p.mp>0&&!sPagadoDe(e.id)?'<div style="margin-top:4px"><button class="btn" style="padding:4px 12px;font-size:13px" data-mp-pagar="'+esc(JSON.stringify({n:e.nombre.split(' ')[0]+' (Mercado Pago)',m:Math.round(p.mp),a:e.alias||''}))+'">Pagar ahora '+pesos(p.mp)+'</button>'+(e.alias?'':' <span class="rk">· cargá su alias en <button class="lnk" onclick="sEmpForm(\''+e.id+'\')">sus datos</button></span>')+'</div>':'')+
       (p.tipo==='monotributo'&&!p.cuotaDelMes?'<div class="rk" style="margin-top:3px">Monotributo de '+cMesTxt(d.periodo)+': '+(p.cuota?'¿sigue en '+pesos(p.cuota)+'? <button class="lnk" onclick="sCuota(\''+e.id+'\','+p.cuota+')">Sí, igual</button> · ':'')+'<button class="lnk" onclick="sCuotaForm(\''+e.id+'\')">'+(p.cuota?'Aumentó':'Cargar')+'</button></div>':'')+
       '</div>'}).join('');
   du.forEach(function(x){tDu+=Number(x.monto)||0});
   // v138: pago confirmado (queda registrado en ECHU y se tilda en ADMINISTRACION).
-  var pd=d.pagado;
+  var pd=d.pagado,sinPagar=act.filter(function(e){return !sPagadoDe(e.id)}),todos=pd&&!sinPagar.length;
   var par=d.paritaria;   // v267 (ECHU 8.06): aumento de paritaria aplicado solo
   return '<div class="card"><h2>Pagar sueldos de '+cMesTxt(d.periodo)+'</h2>'+
     (par&&par.pct?'<div class="note" style="margin-top:0"><b class="pos">Paritaria: básicos +'+(par.pct*100).toFixed(1).replace('.',',')+'%.</b> '+
       ((par.cambios||[]).length?'Netos fijos actualizados: '+par.cambios.map(function(c){return esc(String(c.nombre).split(' ')[0])+' '+pesos(c.antes)+' → '+pesos(c.despues)}).join(' · '):'')+'</div>':'')+
-    (pd?'<div class="sp" style="margin-top:0"><span class="chip v">✓ Pago confirmado el '+esc(pd.fecha.split('-').reverse().join('/'))+'</span> <span class="rk">Efectivo '+pesos(pd.ef)+' · Mercado Pago '+pesos(pd.mp)+' · total '+pesos(pd.total)+'</span>'+
-      '<div class="rk" style="margin-top:4px">Ya no figura por pagar en Inicio. <button class="lnk" onclick="sDeshacerPago()">Deshacer el pago</button></div></div>':'')+
+    (pd?'<div class="sp" style="margin-top:0"><span class="chip v">✓ '+(todos?'Pago confirmado el '+esc(pd.fecha.split('-').reverse().join('/')):'Ya cobró: '+act.filter(function(e){return sPagadoDe(e.id)}).map(function(e){return esc(e.nombre.split(' ')[0])}).join(', '))+'</span> <span class="rk">Efectivo '+pesos(pd.ef)+' · Mercado Pago '+pesos(pd.mp)+' · total '+pesos(pd.total)+'</span>'+
+      '<div class="rk" style="margin-top:4px">'+(todos?'Ya no figura por pagar en Inicio. ':'')+'<button class="lnk" onclick="sDeshacerPago()">Deshacer el pago</button></div></div>':'')+
     (act.length?filas:'<div class="note" style="margin-top:0">No hay empleados en este mes.</div>')+
     '<div class="rowb" style="margin-top:6px"><span>Empleados</span><b>'+pesos(tEmp)+'</b></div>'+
     du.map(function(x){return '<div class="rowb"><span>'+esc(x.nombre)+' (dueño)</span><b>'+pesos(x.monto)+'</b></div>'}).join('')+
     '<div class="rowb"><span><b>Total sueldos</b></span><b>'+pesos(tEmp+tDu)+'</b></div>'+
-    '<div class="btns">'+(act.length?'<button class="btn'+(pd?' sec':'')+'" id="spagar">'+(pd?'Volver a bajar los PDF':'Pagar sueldos')+'</button>':'')+'<label class="btn sec" style="margin:0;text-align:center">Subir recibo o factura<input id="sdocup" type="file" accept="application/pdf,image/jpeg,image/png" class="oculto"></label></div>'+
+    '<div class="btns">'+(act.length?'<button class="btn'+(todos?' sec':'')+'" id="spagar">'+(todos?'Volver a bajar los PDF':pd?'Pagar al resto':'Pagar sueldos')+'</button>':'')+'<label class="btn sec" style="margin:0;text-align:center">Subir recibo o factura<input id="sdocup" type="file" accept="application/pdf,image/jpeg,image/png" class="oculto"></label></div>'+
     '<div class="note" id="sdocmsg">'+(faltan?(faltan===1?'Falta 1 documento':'Faltan '+faltan+' documentos')+'. Llegan solos cuando la contadora los manda a proveedores@ (o subilos acá). ':'')+'<button class="lnk" onclick="sDuenosForm()">sueldo de los dueños</button></div></div>';
 }
 // v302 (ECHU 8.57): AGUINALDO. En dic/ene y jun/jul: lo de cada uno (la mitad de lo que cobra), se paga y baja el recibo
@@ -6877,7 +6885,7 @@ function sDeshacerPago(){
 }
 function sBindPago(){
   try{sSacBind()}catch(e){}   // v302
-  if($('spagar'))$('spagar').onclick=sPagarForm;
+  if($('spagar'))$('spagar').onclick=function(){sPagarForm()};
   if($('sdocup'))$('sdocup').onchange=function(){sSubirDoc(this)};
 }
 function sCuota(eid,imp){
@@ -6922,8 +6930,13 @@ function sDuenosForm(){
   pinta();box.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // Confirmar cómo se pagó de verdad (por defecto: recibo o factura por Mercado Pago y el resto en efectivo) y bajar los PDFs.
-function sPagarForm(){
-  var d=SU.D,act=sActivos().filter(function(e){return d.pagos[e.id]}),box=$('sform');box.classList.remove('oculto');
+function sPagarForm(solo){
+  var d=SU.D,act=sActivos().filter(function(e){return d.pagos[e.id]}),box=$('sform');
+  // v363: solo uno (antes de sus vacaciones); si no, los que faltan cobrar (y si ya cobraron todos, todos, para volver a bajar los PDF).
+  var faltan=act.filter(function(e){return !sPagadoDe(e.id)});
+  act=solo?act.filter(function(e){return e.id===solo}):faltan.length?faltan:act;
+  if(!act.length){alert('No tiene sueldo para pagar en '+cMesTxt(d.periodo).toLowerCase()+'.');return}
+  box.classList.remove('oculto');
   SP.conf=act.map(function(e){var p=d.pagos[e.id],y=d.pagado&&(d.pagado.pagos||[]).filter(function(z){return z.id===e.id})[0];
     var nv=sNovDe(e.id);
     return {id:e.id,nombre:e.nombre,tipo:p.tipo,total:r2(y?y.total:p.total),mp:r2(y?y.mp:p.mp),ef:r2(y?y.ef:p.ef),cuota:p.tipo==='monotributo'?r2(p.cuota):0,
@@ -6931,7 +6944,7 @@ function sPagarForm(){
       adel:r2(p.adelanto||0),adelantos:p.adelantos||[],cuotaEf:false,comp:null,
       susp:p.suspension||0,suspMotivo:p.suspMotivo||'',suspMonto:r2(p.suspMonto||0),descuentos:p.descuentos||[],
       vacPago:r2(p.vacPagoMonto||0),vacIncl:p.vacIncl||[],vacDesc:r2(p.vacDescMonto||0),vacDescL:p.vacDesc||[]}});   // v301
-  box.innerHTML='<h2>Confirmá cómo se paga</h2><div class="note" style="margin-top:0">Así salen los PDFs. Cambiá lo que haya sido distinto.</div>'+
+  box.innerHTML='<h2>Confirmá cómo se paga'+(solo?' · '+esc(act[0].nombre.split(' ')[0])+', '+cMesTxt(d.periodo).toLowerCase():'')+'</h2><div class="note" style="margin-top:0">Así salen los PDFs. Cambiá lo que haya sido distinto.</div>'+
     '<label>Fecha del pago</label><input id="sp_fecha" type="date" value="'+lHoy()+'">'+
     SP.conf.map(function(x,i){return '<div class="sp"><b>'+esc(x.nombre)+'</b>'+
       '<div class="g3"><div><label>Total</label><input data-sp="total" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.total)+'"></div><div><label>Mercado Pago</label><input data-sp="mp" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.mp)+'"></div><div><label>Efectivo</label><input data-sp="ef" data-i="'+i+'" inputmode="decimal" value="'+cNum(x.ef)+'"></div></div>'+
