@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=364;
+var APP_V=365;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -1167,9 +1167,9 @@ function fcTarjeta(f){
         (r.avisos&&r.avisos.length?'<br><span class="'+(r.estado==='OK'||auto?'rk':'warn')+'">'+r.avisos.map(esc).join(' ')+'</span>':'')+
         (r.barraCambio?'<br><span class="fccosto">'+fcBarraTxt(r.barraCambio)+'</span>':'')+   // v358
         (r.sugerido&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?'<br><span class="fccosto">¿Es '+esc(r.sugerido.cod)+' '+esc(r.sugerido.prod)+'? <a href="#" data-fcsi="'+r.n+'"><b>Sí, es este</b></a></span>':'')+
-        // v298: "corregir" es para un código o una cantidad mal leídos; el cambio de proveedor lo hace el agente
         // v307 (ECHU 8.71): corregir cualquier renglón (con el buscador) y quitar los leídos mal
-        (!(['OTRO_PROV','SIN_CODIGO'].indexOf(r.estado)>=0&&f.cambiosN)&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+
+        // v365 (Eze, 29/12): también los que el agente cambia de proveedor o de código (puede haber reconocido otro producto)
+        (['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' <a href="#" data-fccor="'+r.n+'">corregir</a>':'')+
         (['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' · <a href="#" data-fcquitar="'+r.n+'">quitar</a>':'')+
         // v331 (ECHU 9.12): costo de carga muy distinto al del sistema: se frena hasta confirmarlo
         (r.costoRaro&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0?' · <a href="#" data-fccostook="'+r.n+'">El costo está bien</a>':'')+'</div>'}).join('')+'</div>'}

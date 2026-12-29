@@ -4009,7 +4009,7 @@ test('v292 (ECHU 8.38): los cambios de proveedor de la factura ya están en las 
     assert.match(t, /8 productos están con otro proveedor .* El agente los cambia de proveedor al cargar la factura, antes de cargarla \(en la misma carga\)/);
     assert.equal(await page.locator('[data-fcid="C65"] [data-fccambiar]').count(), 0);
     assert.equal(await page.locator('[data-fcid="C65"] [data-fccargar]').innerText(), 'Cargar en Civil (cambia los proveedores antes)');
-    assert.equal(await page.locator('[data-fcid="C65"] [data-fccor="12"]').count(), 0, 'el cambio de proveedor no se corrige: lo hace el agente');
+    assert.equal(await page.locator('[data-fcid="C65"] [data-fccor="12"]').count(), 1, 'v365: también se corrige el que cambia de proveedor');
     assert.equal(await page.locator('[data-fcid="C65"] [data-fccor="3"]').count(), 1, 'un código mal leído sí');
     assert.deepEqual(errores, []);
   } finally { DATOS.inicio = antes; delete DATOS.fciv_lista; await ctx.close(); }
