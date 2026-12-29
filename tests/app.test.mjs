@@ -4253,6 +4253,12 @@ test('v323 (ECHU 9.01): solapa Buscar (entre Ventas y Caja) con el buscador y la
     assert.match(t, /SHAMPOO A/); assert.match(t, /100 · 7790000000100 · Activo · Hay 5/); assert.match(t, /Precio \$ 4\.800/); assert.match(t, /Margen 38%/); assert.match(t, /Competencia \$ 6\.000 ▼ 20%/);
     assert.match(await page.locator('#lxlista .lx[data-c="400"]').innerText(), /▼ Baja a \$ 2\.790 en la próxima corrida/);
     assert.equal(await page.locator('#lxlista .lx[data-c="100"] input').count(), 0, 'solo ver: sin casillas');
+    assert.match(t, /Costo \$ 3\.000/);
+    // v366: con el PIN de consulta la lista también muestra el costo (y sigue sin casillas)
+    await page.evaluate(() => { CFG.modo = 'consulta'; lxPintar(); });
+    assert.match(await page.locator('#lxlista .lx[data-c="100"]').innerText(), /Costo \$ 3\.000/);
+    assert.equal(await page.locator('#lxlista .lx input').count(), 0);
+    await page.evaluate(() => { CFG.modo = ''; lxPintar(); });
     // filtros, orden y buscador de la lista
     await page.selectOption('#lxstock', 'sin'); assert.deepEqual(await cods(), ['200']);
     await page.selectOption('#lxstock', 'con'); await page.selectOption('#lxest', 'D'); assert.deepEqual(await cods(), ['300']);

@@ -26,7 +26,7 @@ test('PDF y Excel de productos vendidos respetan búsqueda y descontinuados, con
   } finally { await b.close(); web.cerrar(); }
 });
 
-test('Excel de Buscar › Lista: respeta los filtros; las cajeras no reciben el margen', async () => {
+test('Excel de Buscar › Lista: respeta los filtros; la app de consultas también ve costo y margen', async () => {
   const b = await chromium.launch(), web = await servir();
   try {
     const page = await (await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'})).newPage();
@@ -42,7 +42,7 @@ test('Excel de Buscar › Lista: respeta los filtros; las cajeras no reciben el 
     });
     assert.deepEqual(r.nombres, ['ALGODON', 'JABON']);
     assert.ok(r.cols.includes('Costo') && r.cols.includes('Margen') && r.cols.includes('Cambio pedido'));
-    assert.ok(!r.consulta.includes('Margen') && !r.consulta.includes('Costo'));
+    assert.deepEqual(r.consulta, r.cols, 'v366: consultas ve las mismas columnas');
     assert.equal(r.largo, r.consulta.length);
     assert.ok(r.xml.includes('A1:K1') && r.xml.includes('TOTAL: 2 productos') && r.xml.includes('Sube a '));
     assert.deepEqual(errores, []);

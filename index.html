@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=365;
+var APP_V=366;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -2977,14 +2977,14 @@ function lxFiltrados(){
   l.sort(o==='comp'?por(lxComp):o==='margen'?por(lxMargen):nom);
   return l;
 }
-/* v346: Buscar › Lista en Excel: lo mismo que está filtrado (las cajeras no reciben el margen). */
+/* v346: Buscar › Lista en Excel: lo mismo que está filtrado. v366 (Eze, 29/12): la app de consultas ve el costo como la completa. */
 function lxExcelDatos(){
-  var l=lxFiltrados(),costo=!esConsulta(),marc=l.some(function(x){return x[8]});
+  var l=lxFiltrados(),marc=l.some(function(x){return x[8]});
   var cols=[{t:'Código',w:10},{t:'Producto',w:46},{t:'Código de barras',w:17},{t:'Stock',w:9,tipo:'n'},{t:'Estado',w:15},{t:'Precio',w:12,tipo:'$'}]
-    .concat(costo?[{t:'Costo',w:12,tipo:'$'},{t:'Margen',w:10,tipo:'%',bajo:0.3}]:[],[{t:'Competencia',w:13,tipo:'$'},{t:'Vs. compet.',w:12,tipo:'%',bajo:0}],marc?[{t:'Cambio pedido',w:18}]:[]);
+    .concat([{t:'Costo',w:12,tipo:'$'},{t:'Margen',w:10,tipo:'%',bajo:0.3}],[{t:'Competencia',w:13,tipo:'$'},{t:'Vs. compet.',w:12,tipo:'%',bajo:0}],marc?[{t:'Cambio pedido',w:18}]:[]);
   var filas=l.map(function(x){var e=x[8]||null;
     return [String(x[0]),x[1],String(x[2]||''),Number(x[3])||0,x[4]?'Descontinuado':'Activo',x[5]]
-      .concat(costo?[x[6]>0?x[6]:null,lxMargen(x)]:[],[x[7]>0?x[7]:null,lxComp(x)],marc?[e?(e.acc==='bajar'?'Baja a ':'Sube a ')+pesos(e.precio):'']:[])});
+      .concat([x[6]>0?x[6]:null,lxMargen(x)],[x[7]>0?x[7]:null,lxComp(x)],marc?[e?(e.acc==='bajar'?'Baja a ':'Sube a ')+pesos(e.precio):'']:[])});
   var sel=function(id){var e=$(id);return e.options[e.selectedIndex].text},q=$('lxq').value.trim();
   var total=cols.map(function(c){return c.t==='Producto'?'TOTAL: '+l.length+' productos':''});
   return {hoja:'Lista de productos',titulo:'LISTA DE PRODUCTOS',lineas:[hoyTxt(0),[sel('lxstock'),sel('lxest'),sel('lxord')].concat(q?['Búsqueda: "'+q+'"']:[]).join(' · ')],cols:cols,filas:filas,total:total};
@@ -3004,7 +3004,7 @@ function lxFila(x){
   var marca=!esConsulta()&&(f||e)?'<input type="checkbox" data-m="'+esc(x[0])+'"'+(e||ab?' checked':'')+' aria-label="Elegir">':'';
   var h='<div class="lx" data-c="'+esc(x[0])+'">'+marca+'<div class="n"><div class="t">'+esc(x[1])+'</div>'+
     '<div class="s">'+esc(x[0])+(x[2]?' · '+esc(x[2]):'')+' · '+(x[4]?'<b class="neg">Descontinuado</b>':'Activo')+' · '+(x[3]>0?'<b class="pos">Hay '+$$(x[3])+'</b>':'<b class="neg">No hay</b>')+'</div>'+
-    '<div class="p"><span>Precio <b>'+pesos(x[5])+'</b></span>'+(esConsulta()?'':'<span>Costo <b>'+(x[6]>0?pesos(x[6]):'-')+'</b></span>')+'<span>Margen <b class="'+(m!==null&&m<0.3?'neg':'')+'">'+(m===null?'-':pct(m,0))+'</b></span>'+
+    '<div class="p"><span>Precio <b>'+pesos(x[5])+'</b></span>'+'<span>Costo <b>'+(x[6]>0?pesos(x[6]):'-')+'</b></span>'+'<span>Margen <b class="'+(m!==null&&m<0.3?'neg':'')+'">'+(m===null?'-':pct(m,0))+'</b></span>'+
     '<span>Competencia <b>'+(x[7]>0?pesos(x[7]):'-')+'</b>'+(c!==null?' <b class="'+(c<0?'neg':'pos')+'">'+(c<0?'▼ ':'▲ ')+pct(Math.abs(c),0)+'</b>':'')+(x[9]?' <span class="rk">(misma gama)</span>':'')+'</span></div>';
   if(e&&!ab)h+='<div class="lxe">'+(e.acc==='bajar'?'▼ Baja':'▲ Sube')+' a <b>'+pesos(e.precio)+'</b> en la próxima corrida · margen '+(x[6]>0?pct((e.precio-x[6])/e.precio,0):'-')+'</div>';
   if(ab){var acc=e?e.acc:f,sug=e?e.precio:lxSugerido(x,acc);
