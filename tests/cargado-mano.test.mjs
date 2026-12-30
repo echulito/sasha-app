@@ -19,7 +19,8 @@ test('Cargado a mano: cerrado, tabla corta, desglose al tocar y queda cerrado al
   await page.locator('#cmpanel summary.cmg').first().waitFor();
   assert.equal(await page.locator('#cmpanel summary.cmg').count(), 3);
   assert.equal(await page.locator('#cmpanel .cmd').first().isVisible(), false);
-  for (const h of await page.locator('#cmpanel summary.cmg').all()) assert.ok((await h.boundingBox()).height < 40, 'un solo renglón');
+  for (const h of await page.locator('#cmpanel summary.cmg').all()) assert.ok((await h.boundingBox()).height < 72, 'fila compacta');
+  assert.ok(await page.locator('#cmpanel summary .cmn').first().evaluate(e => e.scrollWidth <= e.clientWidth + 1), 'el proveedor se lee entero');
   await page.locator('#cmpanel summary.cmg').first().click();
   assert.match(await page.locator('#cmpanel .cmd').first().innerText(), /CREMA DE PRUEBA X 90 · 72 u\.[\s\S]*Movimiento 6185/);
   if (process.env.FOTO) await page.screenshot({path: process.env.FOTO});
