@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=369;
+var APP_V=370;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -1270,13 +1270,14 @@ function fcPintar(box){
     row.querySelectorAll('[data-fcremq]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();if(!confirm('¿Quitar el remito de esta factura? Se vuelve a leer sin él.'))return;
       esperar('Quitando el remito…');cPost('fciv_remito_quitar',{id:id,remito:a.dataset.fcremq}).then(poner).catch(err)}});
     var FC_TIPEADO=false;   // v358: si el código lo escribió él
-    var corN=0;   // v307: 0 = agregar; n = corregir ese renglón
+    var corN=0,costoAntes='';   // v307: 0 = agregar; n = corregir ese renglón
     var abrirBuscador=function(n){var b=q('[data-fcagrbox]'),f=FC_LISTA.filter(function(x){return x.id===id})[0]||{},r=n?((f.renglones||[]).filter(function(x){return x.n===n})[0]||{}):{};
       corN=n;elegido=null;FC_TIPEADO=false;q('[data-fccod]').oninput=function(){FC_TIPEADO=true};b.classList.remove('oculto');if(!IDX)cargarIndice();
       q('[data-fcmodo]').textContent=n?'Corregir el renglón '+n+': '+(r.desc||r.codigo||''):'Agregar un producto a la factura';
       q('[data-fcagrok]').textContent=n?'Guardar el renglón '+n:'Agregar a la factura';
       q('[data-fcsel]').classList.toggle('oculto',!n);q('[data-fcselnom]').textContent=n?(r.cod?'Ahora: '+r.cod+' '+(r.prod||''):'Elegí el producto (o cambiá solo el código y la cantidad)'):'';
       q('[data-fccod]').value=n?(r.codigo||''):'';q('[data-fcu]').value=n?String(r.unidades||''):'';var rem=f.tipo==='remito',cv=!n?0:(rem&&r.unitCon>0?r.unitCon:r.unitSin>0?r.unitSin:r.unitCon>0?r.unitCon:0);q('[data-fccosto]').value=cv>0?String(cv).replace('.',','):'';q('[data-fciva]').value=n&&(rem||!(r.unitSin>0))&&r.unitCon>0?'con':'sin';   // v332: el costo de la factura ya viene cargado
+      costoAntes=q('[data-fccosto]').value+'|'+q('[data-fciva]').value;
       var qi=q('[data-fcq]');qi.value=n?(r.desc||''):'';if(n)qi.oninput();qi.focus()};
     row.querySelectorAll('[data-fcsi]').forEach(function(a){a.onclick=function(ev){ev.preventDefault();var n=+a.dataset.fcsi,fx=FC_LISTA.filter(function(x){return x.id===id})[0]||{},r=(fx.renglones||[]).filter(function(x){return x.n===n})[0];if(!r||!r.sugerido)return;
       var sin=r.unitSin>0&&!(fx.tipo==='remito'&&r.unitCon>0);esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,reemplazar:{n:n,cod:r.sugerido.cod,codigo:'',unidades:r.unidades,costo:sin?r.unitSin:r.unitCon,iva:sin?'sin':'con'}})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
@@ -1311,7 +1312,9 @@ function fcPintar(box){
     if(q('[data-fcagrok]'))q('[data-fcagrok]').onclick=function(){var u=q('[data-fcu]').value.trim(),cs=q('[data-fccosto]').value.trim(),c=cs.indexOf(',')>=0?cs.replace(/\./g,'').replace(',','.'):cs,cod=q('[data-fccod]').value.trim();
       if(!(+u>0)){alert('Poné la cantidad.');return}
       var fin=function(f){FC_ABIERTAS[id]=true;poner(f)};
-      if(corN&&!elegido){esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[{n:corN,codigo:cod,unidades:u}]})}).then(fin).catch(err);return}   // solo código y cantidad
+      // v370: sin cambiar de producto va código y cantidad, y el costo si se escribió o cambió (antes se perdía sin avisar)
+      if(corN&&!elegido){var cambio={n:corN,codigo:cod,unidades:u};if(+c>0&&cs+'|'+q('[data-fciva]').value!==costoAntes){cambio.costo=+c;cambio.iva=q('[data-fciva]').value}
+        esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,renglones:[cambio]})}).then(fin).catch(err);return}
       if(!elegido){alert('Elegí el producto.');return}
       if(!(+c>0)){alert('Poné el costo.');return}
       var a={cod:elegido.codigo,codigo:cod,unidades:+u,costo:+c,iva:q('[data-fciva]').value};
