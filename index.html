@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=366;
+var APP_V=367;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -66,6 +66,7 @@ button.okEchu{background:var(--verdeF)!important;color:var(--verde)!important;bo
 .bar{height:10px;background:#e8eaed;border-radius:6px;overflow:hidden;margin:8px 0 4px;position:relative}
 .bar i{display:block;height:100%;border-radius:6px}
 .note{font-size:12px;color:var(--gris);margin-top:6px;line-height:1.4}
+#cmpanel{display:block}#cmpanel.oculto{display:none}.mas #cmpanel{display:block;cursor:default}.mas #cmpanel.oculto{display:none}.cmg{display:grid;grid-template-columns:40px minmax(0,1fr) 34px 86px;gap:6px;font-size:13px;padding:7px 0;border-bottom:1px solid var(--linea);list-style:none}.cmg::-webkit-details-marker{display:none}.cmg span:nth-child(n+3){text-align:right;white-space:nowrap}.cmg .cmn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}summary.cmg{cursor:pointer}summary.cmg .cmn{color:var(--azul2);font-weight:600}.cmh{font-size:11px;color:var(--gris);padding-top:0}.cmd{padding:2px 0 8px 8px;font-size:12px}
 .chart{display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:10px;position:relative;overflow-x:auto}
 .chart .col{flex:1;min-width:26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
 .chart .col b{width:100%;border-radius:5px 5px 0 0;background:var(--azul2);display:block}
@@ -309,6 +310,8 @@ body.consulta #admsec,body.consulta #csub,body.consulta #ccabrir,body.consulta #
     <div class="card" data-ir="agentes"><div><b>Agentes automáticos</b><small>Civil: reportes, PDF de cajas, ofertas, precios y facturas</small></div><b style="color:var(--azul2)">›</b></div>
     <div class="card" id="ccabrir" style="cursor:pointer"><div><b>Competencia</b><small>Los productos que las tiendas no encontraron: buscalos y cargalos</small></div><b style="color:var(--azul2)">›</b></div>
     <div id="ccpanel" class="card oculto"></div>
+    <div class="card" id="cmabrir" style="cursor:pointer"><div><b>Cargado a mano en Civil</b><small>Compras que no cargó el agente. Solo para mirar</small></div><b style="color:var(--azul2)">›</b></div>
+    <div id="cmpanel" class="card oculto"></div>
     <div id="agpanel" class="oculto">
       <button class="btn sec" id="agvolver" style="margin-bottom:10px">← Volver</button>
       <div class="card" style="display:block">
@@ -1453,6 +1456,22 @@ document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest
   if(t.id==='ccmas'){ccCargar(true);return}
   if(t.id==='ccfil'){CC.buscar=($('ccq').value||'').trim();ccCargar(false);return}
 });
+// v367 (ECHU 9.73): Más › Cargado a mano en Civil. Tabla corta; se toca una compra para ver sus productos.
+function cmDia(f){f=String(f||'');return f.slice(8,10)+'/'+f.slice(5,7)}
+function cmFila(dia,nombre,u,total,adentro){return '<details class="cmf"><summary class="cmg"><span>'+cmDia(dia)+'</span><span class="cmn">'+esc(nombre)+'</span><span>'+u+'</span><span>'+total+'</span></summary><div class="cmd">'+adentro+'</div></details>'}
+function cmPintar(d){
+  d=d||{};var c=d.compras||[],s=d.sinCompra||[],h='';
+  if(c.length)h+='<div class="cmg cmh"><span>Día</span><span>Proveedor</span><span>U.</span><span>Sin IVA</span></div>'+c.map(function(x){
+    return cmFila(x.dia,x.prov,x.u,pesos(x.total),(x.items||[]).map(function(i){return '<div class="row"><span>'+esc(i.producto)+' · '+i.u+' u.</span><span>'+pesos(i.total)+'</span></div>'}).join('')+'<div class="note">Movimiento '+esc(x.mov)+' de Civil</div>')}).join('');
+  if(s.length)h+='<h2 style="margin:12px 0 4px">Entró sin compra</h2>'+s.map(function(x){
+    return cmFila(x.dia,x.producto,x.u,'',  '<div class="row"><span>Costo que tomó, por unidad</span><span>'+pesos(x.costo)+'</span></div><div class="note">Código '+esc(x.codigo)+'</div>')}).join('');
+  $('cmpanel').innerHTML=h?h+'<div class="note">Últimos 30 días.</div>':'<div class="note" style="margin-top:0">✓ En los últimos 30 días no se cargó nada a mano.</div>';
+}
+document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest||!t.closest('#cmabrir'))return;
+  var p=$('cmpanel');if(!p.classList.contains('oculto')){p.classList.add('oculto');return}
+  p.classList.remove('oculto');p.innerHTML='<div class="note" style="margin-top:0">Cargando…</div>';
+  api('cargado_mano').then(cmPintar).catch(function(e){p.innerHTML='<div class="note neg" style="margin-top:0">'+esc(/ACCION|no conoce|desconocida/i.test(e.message)?'Falta pegar ECHU 9.73.':e.message)+'</div>'});
+});
 // v256 (ECHU 7.80): lo ya cargado de cada producto, con la opción de borrar lo que está mal.
 function scCorto(v){v=String(v||'');if(/^\d+$/.test(v))return 'código '+v;return v.replace(/^https?:\/\/(www\.)?/,'').slice(0,48)+(v.length>60?'…':'')}
 function scCargados(cod,l){l=l||[];if(!l.length)return '';
@@ -2026,7 +2045,7 @@ function agDia(f){f=String(f||'');return f?f.slice(8,10)+'/'+f.slice(5,7)+'/'+f.
 function agAbrir(){
   AG.abierto=true;document.querySelectorAll('#mas > .card, #mas > .note').forEach(function(x){x.classList.add('oculto')});$('agpanel').classList.remove('oculto');window.scrollTo(0,0);agCargar();
 }
-function agCerrar(){AG.abierto=false;clearTimeout(AG.t);$('agpanel').classList.add('oculto');document.querySelectorAll('#mas > .card, #mas > .note').forEach(function(x){x.classList.remove('oculto')})}
+function agCerrar(){AG.abierto=false;clearTimeout(AG.t);$('agpanel').classList.add('oculto');document.querySelectorAll('#mas > .card, #mas > .note').forEach(function(x){if(x.id!=='cmpanel'&&x.id!=='ccpanel')x.classList.remove('oculto')})}
 function agCargar(){
   clearTimeout(AG.t);if(!AG.abierto)return;
   api('agente_estado').then(agPintar).catch(function(e){$('agestado').innerHTML=/accion|Acci/i.test(e.message)?'Para usar esto, pegá la versión 6.68 de ECHU.':'<span class="neg">'+esc(e.message)+'</span>'})

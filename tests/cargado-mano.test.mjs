@@ -1,0 +1,31 @@
+// v367: Más › Cargado a mano en Civil — cerrado, tabla corta y se toca cada compra para ver los productos.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium} = createRequire(import.meta.url)('playwright');
+import {servir} from './servidor-estatico.mjs';
+import {crearECHU, URL_ECHU, TOKEN} from './echu-falso.mjs';
+let b, web;
+test.before(async () => { b = await chromium.launch(); web = await servir(); });
+test.after(async () => { await b?.close(); web?.cerrar(); });
+test('Cargado a mano: cerrado, tabla corta, desglose al tocar y queda cerrado al volver de Agentes', async () => {
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+  const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+  await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+  const page = await ctx.newPage(); const errores = []; page.on('pageerror', e => errores.push(e.stack));
+  await page.goto(web.url);
+  await page.click('#bnav button[data-b="mas"]');
+  assert.equal(await page.locator('#cmpanel').isVisible(), false);
+  await page.click('#cmabrir');
+  await page.locator('#cmpanel summary.cmg').first().waitFor();
+  assert.equal(await page.locator('#cmpanel summary.cmg').count(), 3);
+  assert.equal(await page.locator('#cmpanel .cmd').first().isVisible(), false);
+  for (const h of await page.locator('#cmpanel summary.cmg').all()) assert.ok((await h.boundingBox()).height < 40, 'un solo renglón');
+  await page.locator('#cmpanel summary.cmg').first().click();
+  assert.match(await page.locator('#cmpanel .cmd').first().innerText(), /CREMA DE PRUEBA X 90 · 72 u\.[\s\S]*Movimiento 6185/);
+  if (process.env.FOTO) await page.screenshot({path: process.env.FOTO});
+  await page.evaluate(() => { agAbrir(); agCerrar(); });
+  assert.equal(await page.locator('#cmabrir').isVisible(), true);
+  assert.equal(await page.locator('#cmpanel').isVisible(), false);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});

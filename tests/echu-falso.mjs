@@ -80,6 +80,10 @@ DATOS.contador_nova = {ok: true};
 DATOS.contador_enviar = {fecha: '2026-11-03 10:00', a: 'contadora@ejemplo.com', mb: 1.2};
 DATOS.contador_zip = {nombre: 'Contadora - Octubre 2026.zip', b64: Buffer.from('PK\u0003\u0004 zip de prueba').toString('base64')};
 
+DATOS.cargado_mano = {desde: '2026-10-01', compras: [
+  {mov: '6185', dia: '2026-10-30', prov: 'DISTRIBUIDORA EJEMPLO DE NOMBRE LARGO', u: 197, total: 176290, items: [{codigo: '1', producto: 'CREMA DE PRUEBA X 90', u: 72, total: 34810}]},
+  {mov: '6189', dia: '2026-10-29', prov: 'OTRO PROVEEDOR', u: 3, total: 1500, items: [{codigo: '2', producto: 'JABON DE PRUEBA', u: 3, total: 1500}]}],
+  sinCompra: [{codigo: '3', producto: 'PRODUCTO INVENTADO', dia: '2026-10-30', u: 24, costo: 3899}]};
 /** Responde como ECHU. modo: 'normal' | 'viejo' (ECHU sin actualizar) | 'corrupto' (respuesta que no coincide con su huella). */
 export function crearECHU(modo = 'normal') {
   const pedidos = [];
