@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=368;
+var APP_V=369;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -1106,14 +1106,15 @@ function pintarInicio(){
 var FC_LISTA=[],FC_ABIERTAS={},FC_HECHAS=[],FC_VERHECHAS=false;
 // v291 (ECHU 8.36): en el Inicio solo las que faltan; las ya cargadas (por el agente o a mano) van en "Ya cargadas".
 var FC_PEND=['SIN_LEER','LEYENDO','FRENADA','LISTA','EN_COLA','CARGANDO','ERROR','DIFERENCIA'];
+function fcPend(f){return FC_PEND.indexOf(f.estado)>=0||!!f.faltaImpreso}   // v369: sin el impreso de Civil sigue pendiente
 function fcUnicas(l){var v={};return (l||[]).filter(function(f){if(v[f.id])return false;v[f.id]=1;return true})}
 function fcPoner(f){FC_LISTA=FC_LISTA.filter(function(x){return x.id!==f.id});FC_HECHAS=FC_HECHAS.filter(function(x){return x.id!==f.id});
-  if(FC_PEND.indexOf(f.estado)>=0)FC_LISTA.push(f);else FC_HECHAS.unshift(f);
+  if(fcPend(f))FC_LISTA.push(f);else FC_HECHAS.unshift(f);
   FC_LISTA.sort(function(a,b){return String(b.fecha).localeCompare(String(a.fecha))||String(b.comp).localeCompare(String(a.comp))})}
 function fcAbrir(b){var box=b.parentNode.querySelector('[data-fcivbox]');
   if(b.dataset.ab==='1'){box.innerHTML='';b.dataset.ab='';b.textContent='Ver facturas';return}
   b.dataset.ab='1';b.textContent='Ocultar facturas';box.innerHTML='<div class="cargando">Buscando las facturas…</div>';
-  cPost('fciv_lista',{}).then(function(d){FC_LISTA=fcUnicas(d.lista).filter(function(f){return FC_PEND.indexOf(f.estado)>=0});FC_HECHAS=fcUnicas(d.hechas);FC_VERHECHAS=false;fcPintar(box);var sl=FC_LISTA.filter(function(f){return f.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
+  cPost('fciv_lista',{}).then(function(d){FC_LISTA=fcUnicas(d.lista).filter(fcPend);FC_HECHAS=fcUnicas(d.hechas);FC_VERHECHAS=false;fcPintar(box);var sl=FC_LISTA.filter(function(f){return f.estado==='SIN_LEER'})[0];if(sl)fcLeer(box,sl.id,'')})
     .catch(function(e){box.innerHTML='<div class="note neg">'+esc(e.message)+'</div>'})}
 // v349 (ECHU 9.39): volver a subir la factura (todas las hojas) para que se lea de nuevo: la foto nueva reemplaza a la anterior.
 var FC_HOJAS={};
@@ -1137,6 +1138,19 @@ function fcHoja(f){
     img.onload=function(){var k=Math.min(1,1600/img.naturalWidth,2800/img.naturalHeight),cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*k);cv.height=Math.round(img.naturalHeight*k);
       cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);ok(cv.toDataURL('image/jpeg',0.82))};
     img.onerror=function(){mal(new Error('No se pudo abrir la foto.'))};img.src=url});
+}
+// v369: lo que imprime Civil al terminar de cargar (PDF o foto); sin eso no se puede marcar como cargada a mano.
+function fcImpresoCaja(f){
+  var lab=function(t,extra){return '<label class="btn sec" style="margin:0;padding:6px 12px;font-size:13px">'+t+'<input type="file" '+extra+' class="oculto" data-fcimp></label>'};
+  return '<div class="'+(f.faltaImpreso?'':'oculto')+'" data-fcimpbox style="margin-top:8px;padding:8px 10px;border:1px solid #e3e7ec;border-radius:10px">'+
+    '<b style="font-size:14px">'+(f.faltaImpreso?'Falta el impreso de Civil':'Impreso de Civil (obligatorio)')+'</b>'+
+    '<div class="rk" style="margin:0">La hoja que sale al terminar de cargar (“INGRESO FACTURA”). Si son varias, elegí todas juntas.</div>'+
+    '<div class="btns" style="margin-top:6px;flex-wrap:wrap;gap:6px">'+lab('📷 Sacar foto','accept="image/*" capture="environment"')+lab('📎 Adjuntar PDF o foto','accept="image/*,application/pdf" multiple')+'</div></div>';
+}
+function fcImpresoArchivo(fs){
+  if(fs.length===1)return archivoParaSubir(fs[0]);
+  if(fs.some(function(x){return x.type==='application/pdf'||/\.pdf$/i.test(x.name)}))return Promise.reject(new Error('Elegí un solo PDF, o las fotos de las hojas.'));
+  return Promise.all(fs.map(fcHoja)).then(hojasJuntas).then(function(u){return {data:u,mime:'image/jpeg'}});
 }
 function fcEstIcono(e){return {OK:'<b class="pos">✓</b>',OTRO_PROV:'<b class="warn">⚠</b>',SIN_CODIGO:'<b class="warn">⚠</b>',SIN_IDENT:'<b class="neg">✗</b>',DUDOSO:'<b class="neg">?</b>'}[e]||''}
 function fcTarjeta(f){
@@ -1180,10 +1194,12 @@ function fcTarjeta(f){
   if(['LISTA','ERROR'].indexOf(e)>=0){
     if(f.cambiar&&!f.cambiosN)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fccambiar>Que el agente los cambie</button>';
     bt+='<button class="btn" style="margin:0;padding:6px 12px;font-size:13px" data-fccargar>'+(f.cambiar?(f.cambiosN?'Cargar en Civil (cambia los proveedores antes)':'Ya los cambié: cargar en Civil'):'Cargar en Civil')+'</button>';}
-  if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcdesc>Ya la cargué a mano</button>';
+  // v369 (ECHU 9.76, Eze 30/12): para marcarla cargada a mano hay que adjuntar el impreso de Civil. (Con un ECHU anterior, como antes.)
+  if(f.aceptaImpreso===undefined){if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcdesc>Ya la cargué a mano</button>';}
+  else if(f.aceptaImpreso&&!f.faltaImpreso)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcamano>'+(['FRENADA','LISTA','ERROR'].indexOf(e)>=0?'Ya la cargué a mano':'Adjuntar impreso de Civil')+'</button>';
   // v306 (ECHU 8.70): agregar un producto a mano (buscador, cantidad y costo)
   if(['FRENADA','LISTA','ERROR'].indexOf(e)>=0&&rs.length)bt+='<button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcagr>+ Agregar producto</button>';
-  if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">PDF de Civil</a>';
+  if(f.pdfUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.pdfUrl)+'">'+(f.impreso?'Impreso de Civil':'PDF de Civil')+'</a>';
   if(f.resumenUrl)bt+='<a class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" target="_blank" rel="noopener" href="'+esc(f.resumenUrl)+'">Resumen para analizar</a>';
   if(f.control&&(f.control.diferencias||[]).length)h+='<div class="neg" style="margin-top:6px">'+f.control.diferencias.map(esc).join('<br>')+'</div>';
   // v327 (ECHU 9.05): el remito de la factura (para los códigos y descripciones que en la factura faltan).
@@ -1194,6 +1210,7 @@ function fcTarjeta(f){
   if(f.aceptaFoto&&!(FC_HOJAS[f.id]||[]).length)bt+=fcFotoBotones(f);
   if(f.aceptaFoto&&f.foto)h+='<div class="rk" style="margin-top:6px">📄 Foto cargada (<a href="'+esc(f.foto)+'" target="_blank" rel="noopener">ver</a>)</div>';
   if(bt)h+='<div class="btns" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+bt+'</div>';
+  if(f.aceptaImpreso)h+=fcImpresoCaja(f);
   h+=fcFotoHojas(f);
   h+='<div class="oculto" data-fcagrbox style="margin-top:8px;padding:8px;border:1px solid #e3e7ec;border-radius:10px">'+
     '<div class="rk" data-fcmodo style="margin-bottom:6px">Agregar un producto a la factura</div>'+
@@ -1299,6 +1316,10 @@ function fcPintar(box){
       if(!(+c>0)){alert('Poné el costo.');return}
       var a={cod:elegido.codigo,codigo:cod,unidades:+u,costo:+c,iva:q('[data-fciva]').value};
       esperar(corN?'Guardando…':'Agregando…');cPost('fciv_corregir',{datos:JSON.stringify(corN?{id:id,reemplazar:Object.assign({n:corN},a)}:{id:id,agregar:a})}).then(fin).catch(err)};
+    if(q('[data-fcamano]'))q('[data-fcamano]').onclick=function(){q('[data-fcimpbox]').classList.toggle('oculto')};
+    row.querySelectorAll('[data-fcimp]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){var fs=Array.prototype.slice.call(inp.files||[]);inp.value='';if(!fs.length)return;
+      esperar('Leyendo el impreso de Civil (puede tardar un minuto)…');
+      fcImpresoArchivo(fs).then(function(a){return cPost('fciv_amano',{id:id,imagen:a.data,mime:a.mime})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
     if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Pasa a "Ya cargadas".'))return;
       esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,descartar:true})}).then(poner).catch(err)};
   })}

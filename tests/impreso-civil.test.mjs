@@ -1,0 +1,46 @@
+// v369 (ECHU 9.76): "Ya la cargué a mano" exige adjuntar el impreso de Civil (PDF o foto).
+import test from 'node:test'; import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium} = createRequire(import.meta.url)('playwright');
+import {servir} from './servidor-estatico.mjs';
+import {crearECHU, URL_ECHU, TOKEN} from './echu-falso.mjs';
+let b, web;
+test.before(async () => { b = await chromium.launch(); web = await servir(); });
+test.after(async () => { await b?.close(); web?.cerrar(); });
+test('cargada a mano: sin el impreso no se marca; con el PDF o la foto se manda a ECHU', async () => {
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+  const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+  await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+  const page = await ctx.newPage(); const errores = []; page.on('pageerror', e => errores.push(e.stack));
+  await page.goto(web.url);
+  await page.evaluate(() => {
+    const base = {comp: 'F A 0001-00000123', fecha: '2026-12-28', proveedor: 'PROVEEDOR DE PRUEBA', renglones: [], frenos: [], familia: [], civil: null, motivo: ''};
+    window.ENVIOS = [];
+    window.cPost = (accion, datos) => { window.ENVIOS.push({accion, datos}); return Promise.resolve(Object.assign({}, base, {id: datos.id, estado: 'CONTROLADA', estadoTxt: 'Cargada', aceptaImpreso: false, impreso: 'x', pdfUrl: 'https://drive/x', motivo: 'Cargada a mano en Civil (con el impreso).'})); };
+    FC_LISTA = [Object.assign({}, base, {id: 'A', estado: 'FRENADA', estadoTxt: 'Frenada', aceptaImpreso: true}),
+      Object.assign({}, base, {id: 'B', estado: 'YA_CARGADA', estadoTxt: 'Ya estaba cargada en Civil', aceptaImpreso: true, faltaImpreso: true})];
+    FC_HECHAS = [];
+    const d = document.createElement('div'); d.id = 'pruebaimp'; document.body.prepend(d); fcPintar(d);
+  });
+  const a = page.locator('#pruebaimp [data-fcid="A"]'), bb = page.locator('#pruebaimp [data-fcid="B"]');
+  assert.equal(await a.locator('[data-fcdesc]').count(), 0, 'ya no se puede marcar sin impreso');
+  assert.equal(await a.locator('[data-fcimpbox]').isVisible(), false);
+  assert.equal(await bb.locator('[data-fcimpbox]').isVisible(), true, 'la detectada sola lo pide abierto');
+  assert.match(await bb.innerText(), /Falta el impreso de Civil/);
+  await a.locator('[data-fcamano]').click();
+  assert.match(await a.locator('[data-fcimpbox]').innerText(), /obligatorio[\s\S]*INGRESO FACTURA/);
+  assert.equal(await page.evaluate(() => ENVIOS.length), 0, 'tocar el botón no marca nada');
+  if (process.env.FOTO) await page.locator('#pruebaimp').screenshot({path: process.env.FOTO});
+  await a.locator('input[data-fcimp][multiple]').setInputFiles({name: 'ingreso.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba')});
+  await page.waitForFunction(() => ENVIOS.length === 1);
+  const e = await page.evaluate(() => ENVIOS[0]);
+  assert.equal(e.accion, 'fciv_amano'); assert.equal(e.datos.id, 'A'); assert.equal(e.datos.mime, 'application/pdf'); assert.match(e.datos.imagen, /^data:application\/pdf;base64,/);
+  await page.waitForFunction(() => !FC_LISTA.some(f => f.id === 'A') && FC_HECHAS.some(f => f.id === 'A'));
+  // fotos de dos hojas: van juntas en una sola imagen
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxAADDAxIAAAWJAEDb8Sr6QAAAABJRU5ErkJggg==', 'base64');
+  await bb.locator('input[data-fcimp][multiple]').setInputFiles([{name: '1.png', mimeType: 'image/png', buffer: png}, {name: '2.png', mimeType: 'image/png', buffer: png}]);
+  await page.waitForFunction(() => ENVIOS.length === 2);
+  assert.equal(await page.evaluate(() => ENVIOS[1].datos.mime), 'image/jpeg');
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
