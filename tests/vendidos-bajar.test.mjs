@@ -44,7 +44,7 @@ test('Excel de Buscar ‚Ä∫ Lista: respeta los filtros; la app de consultas tambi√
     assert.ok(r.cols.includes('Costo') && r.cols.includes('Margen') && r.cols.includes('Cambio pedido'));
     assert.deepEqual(r.consulta, r.cols, 'v366: consultas ve las mismas columnas');
     assert.equal(r.largo, r.consulta.length);
-    assert.ok(r.xml.includes('A1:K1') && r.xml.includes('TOTAL: 2 productos') && r.xml.includes('Sube a '));
+    assert.ok(r.xml.includes('A1:L1') && r.xml.includes('TOTAL: 2 productos') && r.xml.includes('Sube a '));
     assert.deepEqual(errores, []);
   } finally { await b.close(); web.cerrar(); }
 });

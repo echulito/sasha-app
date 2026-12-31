@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=371;
+var APP_V=372;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -929,7 +929,25 @@ function iniAgente(a){
     h+='<div class="iags" style="margin-top:6px">'+(u?'Última orden: '+esc(u.titulo)+' '+esc(u.fin)+(u.hechos!=null?' · '+u.hechos+(u.hechos===1?' hecho':' hechos'):'')+(u.estado==='ERROR'?' · <span class="neg">con error</span>':u.estado==='CANCELADA'?' · cancelada':''):'Sin órdenes todavía.')+
       (a.estado==='NO DISPONIBLE'?'<br>La computadora del local no está avisando: fijate que esté prendida.':'')+'</div>';
   }
-  return h+agColaHtml(a.cola)+'</div>';
+  return h+agColaHtml(a.cola)+agFacHtml(a.facturas)+'</div>';
+}
+// v372 (ECHU 9.84): las últimas facturas que cargó el agente, cerrado.
+function agFacHtml(l){
+  if(!l||!l.length)return '';
+  return '<div class="desp" role="button" data-agfac="1" onclick="event.stopPropagation();AG.fac=!AG.fac;this.nextElementSibling.classList.toggle(\'oculto\',!AG.fac);this.lastChild.textContent=AG.fac?\'▴\':\'▾\'"><span>Últimas facturas cargadas</span><span>'+(AG.fac?'▴':'▾')+'</span></div>'+
+    '<div class="agcolal'+(AG.fac?'':' oculto')+'" onclick="event.stopPropagation()">'+l.map(function(x){return '<div class="row"><span>'+esc(x.comp)+' <span class="rk">'+esc(x.fin)+(x.ok?'':' · <span class="neg">con error</span>')+'</span></span></div>'}).join('')+'</div>';
+}
+// v372: la app de consultas no tiene Inicio: va arriba de Ventas.
+var CFAC_T=0;
+function cfacHtml(d){
+  var f=d&&agFacHtml(d.facturas)||'';
+  if(!d||(!d.cargando&&!f))return '';
+  return '<div class="card" style="margin-bottom:12px"><h2>Facturas en Civil</h2>'+(d.cargando?'<div class="row"><span>'+esc(d.cargando)+'</span>'+(d.total?'<span><b>'+d.hechos+' / '+d.total+'</b></span>':'')+'</div>':'')+f+'</div>';
+}
+function cfacCargar(){
+  clearTimeout(CFAC_T);if(!esConsulta())return;
+  api('facturas_civil').then(function(d){var c=$('cfac');if(!c)return;c.innerHTML=cfacHtml(d);
+    if(d&&d.cargando)CFAC_T=setTimeout(cfacCargar,30000)}).catch(function(){});   // con un ECHU anterior no se muestra
 }
 // v341 (ECHU 9.30): lo que el agente va a hacer después, cerrado; con quitar en la pantalla del agente.
 function agColaHtml(l,quitar){
@@ -2602,7 +2620,8 @@ function pintarResumen(d){
     '<b>Android (Chrome):</b> menú ⋮ → <b>Instalar app</b> (o "Agregar a la pantalla principal").<br><br>'+
     '<b>iPhone (Safari):</b> botón Compartir □↑ → <b>Agregar a inicio</b>.<br><br>'+
     'Queda un ícono como una app más. Entrás con tu PIN, sin cuenta de Google.</div></div></div>';
-  $('resumen').innerHTML='<div id="vcap">'+capHtml(CAP)+'</div>'+h;   // v318 (ECHU 8.97): el capital arriba de todo
+  $('resumen').innerHTML=(esConsulta()?'<div id="cfac"></div>':'')+'<div id="vcap">'+capHtml(CAP)+'</div>'+h;   // v318 (ECHU 8.97): el capital arriba de todo
+  cfacCargar();
   capCargar();
   vpMontar();   // v324
   if($('detdias'))pintarDetalleDias(d);
@@ -3040,10 +3059,10 @@ function lxFiltrados(){
 /* v346: Buscar › Lista en Excel: lo mismo que está filtrado. v366 (Eze, 29/12): la app de consultas ve el costo como la completa. */
 function lxExcelDatos(){
   var l=lxFiltrados(),marc=l.some(function(x){return x[8]});
-  var cols=[{t:'Código',w:10},{t:'Producto',w:46},{t:'Código de barras',w:17},{t:'Stock',w:9,tipo:'n'},{t:'Estado',w:15},{t:'Precio',w:12,tipo:'$'}]
+  var cols=[{t:'Código',w:10},{t:'Producto',w:46},{t:'Código de barras',w:17},{t:'Stock',w:9,tipo:'n'},{t:'Estado',w:15},{t:'Proveedor',w:22},{t:'Precio',w:12,tipo:'$'}]
     .concat([{t:'Costo',w:12,tipo:'$'},{t:'Margen',w:10,tipo:'%',bajo:0.3}],[{t:'Competencia',w:13,tipo:'$'},{t:'Vs. compet.',w:12,tipo:'%',bajo:0}],marc?[{t:'Cambio pedido',w:18}]:[]);
   var filas=l.map(function(x){var e=x[8]||null;
-    return [String(x[0]),x[1],String(x[2]||''),Number(x[3])||0,x[4]?'Descontinuado':'Activo',x[5]]
+    return [String(x[0]),x[1],String(x[2]||''),Number(x[3])||0,x[4]?'Descontinuado':'Activo',String(x[10]||''),x[5]]
       .concat([x[6]>0?x[6]:null,lxMargen(x)],[x[7]>0?x[7]:null,lxComp(x)],marc?[e?(e.acc==='bajar'?'Baja a ':'Sube a ')+pesos(e.precio):'']:[])});
   var sel=function(id){var e=$(id);return e.options[e.selectedIndex].text},q=$('lxq').value.trim();
   var total=cols.map(function(c){return c.t==='Producto'?'TOTAL: '+l.length+' productos':''});
@@ -3063,7 +3082,7 @@ function lxFila(x){
   var m=lxMargen(x),c=lxComp(x),e=x[8]||null,f=LX.fun,ab=LX.abierto===x[0];
   var marca=!esConsulta()&&(f||e)?'<input type="checkbox" data-m="'+esc(x[0])+'"'+(e||ab?' checked':'')+' aria-label="Elegir">':'';
   var h='<div class="lx" data-c="'+esc(x[0])+'">'+marca+'<div class="n"><div class="t">'+esc(x[1])+'</div>'+
-    '<div class="s">'+esc(x[0])+(x[2]?' · '+esc(x[2]):'')+' · '+(x[4]?'<b class="neg">Descontinuado</b>':'Activo')+' · '+(x[3]>0?'<b class="pos">Hay '+$$(x[3])+'</b>':'<b class="neg">No hay</b>')+'</div>'+
+    '<div class="s">'+esc(x[0])+(x[2]?' · '+esc(x[2]):'')+(x[10]?' · <b>'+esc(x[10])+'</b>':'')+' · '+(x[4]?'<b class="neg">Descontinuado</b>':'Activo')+' · '+(x[3]>0?'<b class="pos">Hay '+$$(x[3])+'</b>':'<b class="neg">No hay</b>')+'</div>'+
     '<div class="p"><span>Precio <b>'+pesos(x[5])+'</b></span>'+'<span>Costo <b>'+(x[6]>0?pesos(x[6]):'-')+'</b></span>'+'<span>Margen <b class="'+(m!==null&&m<0.3?'neg':'')+'">'+(m===null?'-':pct(m,0))+'</b></span>'+
     '<span>Competencia <b>'+(x[7]>0?pesos(x[7]):'-')+'</b>'+(c!==null?' <b class="'+(c<0?'neg':'pos')+'">'+(c<0?'▼ ':'▲ ')+pct(Math.abs(c),0)+'</b>':'')+(x[9]?' <span class="rk">(misma gama)</span>':'')+'</span></div>';
   if(e&&!ab)h+='<div class="lxe">'+(e.acc==='bajar'?'▼ Baja':'▲ Sube')+' a <b>'+pesos(e.precio)+'</b> en la próxima corrida · margen '+(x[6]>0?pct((e.precio-x[6])/e.precio,0):'-')+'</div>';
