@@ -254,7 +254,7 @@ test('gastos › inflación: muestra qué pasó en el mes, los meses anteriores 
   const {ctx, page, echu, errores} = await abrir();
   await irAGastos(page);
   await page.getByText('Inflación de octubre').waitFor();
-  assert.match(await page.locator('#c-gas').innerText(), /Tus precios de venta\s*\+3,1%\s*▲ 0,4 sobre la inflación/);
+  assert.match(await page.locator('#c-gas').innerText(), /Tus precios de venta\s*\+3,1%\s*▲ 0,4 puntos sobre la inflación/);
   // v200: rentabilidad del mes (costos +4,0% contra precios +3,1%, con margen 42%: 0,58 − 0,58 × 1,04 / 1,031 = −0,5 puntos), en rojo
   assert.match(await page.locator('#c-gas').innerText(), /Tu rentabilidad \(margen\)\s*los costos subieron más que los precios\s*−0,5 puntos/);
   assert.equal(await page.locator('#c-gas .cmpx', {hasText: 'Tu rentabilidad'}).locator('b.neg').count(), 1);
@@ -2561,10 +2561,44 @@ test('v250 (punto 8, modelo A): KPI de Inicio, cada uno contra el mes pasado (im
       return div.innerText;
     });
     assert.match(t, /Cómo viene el mes · contra el mes pasado/);
-    assert.match(t, /Facturación a hoy\s*\$\s?2\.100\.000\s*mes pasado \$\s?1\.900\.000 ▲ 10,5%/);
-    assert.match(t, /Proyección del mes\s*\$\s?27\.100\.000\s*mes pasado \$\s?25\.000\.000 ▲ 8,4%\s*104% del mínimo/);
-    assert.match(t, /Margen del mes\s*40,0%\s*mes pasado 41,7% ▼ 4,1%\s*mínimo 36,4%/);
-    assert.match(t, /Ticket promedio\s*\$\s?5\.060\s*mes pasado \$\s?5\.000 ▲ 1,2%\s*415 tickets \(antes 380\) ▲ 9,2%/);
+    assert.match(t, /Facturación a hoy\s*\$\s?2\.100\.000\s*mes pasado \$\s?1\.900\.000\s*▲ \$\s?200\.000 más \(10,5%\)/);
+    assert.match(t, /Proyección del mes\s*\$\s?27\.100\.000\s*mes pasado \$\s?25\.000\.000\s*▲ \$\s?2\.100\.000 más \(8,4%\)\s*104% del mínimo/);
+    assert.match(t, /Margen del mes\s*40,0%\s*mes pasado 41,7%\s*▼ 1,7 puntos menos\s*mínimo 36,4%/);
+    assert.match(t, /Ticket promedio\s*\$\s?5\.060\s*mes pasado \$\s?5\.000\s*▲ \$\s?60 más \(1,2%\)\s*415 tickets \(antes 380\)\s*▲ 35 más \(9,2%\)/);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v371: la diferencia contra el mes pasado: en plata, en puntos, para abajo, igual y sin dato', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('#inicio-c').waitFor();
+    const r = await page.evaluate(() => [iniDif(32196899, 22974421), iniDif(0.387, 0.362, 'pts'), iniDif(90, 100), iniDif(0.35, 0.36, 'pts'),
+      iniDif(100, 100), iniDif(5, 0), iniDif(null, 5)].map(h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/\s+/g, ' '); }));
+    assert.deepEqual(r, ['▲ $ 9.222.478 más (40,1%)', '▲ 2,5 puntos más', '▼ $ 10 menos (10,0%)', '▼ 1,0 puntos menos', 'igual que el mes pasado', '', '']);
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});
+
+test('v371: todas las comparativas dicen cuánto más o menos en plata', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    await page.locator('#inicio-c').waitFor();
+    const r = await page.evaluate(() => {
+      const t = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent; };
+      const rc = {hasta: '2026-12-06', actual: {invertido: 1000000, volvio: 550000, pct: 55, ganancia: 100000, vendidoCosto: 900000},
+        anterior: {hasta: '2026-11-06', invertido: 1200000, volvio: 660000, pct: 55, ganancia: 240000, vendidoCosto: 1000000}};
+      const c = document.createElement('div'); c.innerHTML = iniDif(2, 1) + flecha(1200, 1000) + variacion(800, 1000) + variacionTabla(800, 1000);
+      return {f: t(flecha(1200, 1000)), v: t(variacion(800, 1000)), tabla: t(variacionTabla(800, 1000)), g: t(difPlata(120, 100, true)),
+        rojo: difPlata(120, 100, true).includes('neg'), ret: t(retornoTxt(rc).sub), mer: t(mercaderiaTxt(rc).sub)};
+    });
+    assert.equal(r.f, '▲ $ 200 más (20,0%)');
+    assert.equal(r.v, '▼ $ 200 menos (20%)');
+    assert.equal(r.tabla, '▼ 20%−$200');
+    assert.equal(r.g, '▲ $ 20 más');
+    assert.ok(r.rojo, 'gastar más va en rojo');
+    assert.match(r.ret, /volvió ▼ \$ 110\.000 menos · entró ▼ \$ 200\.000 menos/);
+    assert.match(r.mer, /vendiste ▼ \$ 100\.000 menos · entró ▼ \$ 200\.000 menos/);
     assert.deepEqual(errores, []);
   } finally { await ctx.close(); }
 });
@@ -2590,7 +2624,7 @@ test('v294 (modelo B): Inicio: Ganancia del mes con el promedio por día contra 
       div.remove(); return out;
     });
     // este mes: (450.000 + 390.000) = 840.000, 420.000 por día; mes pasado: (400.000 + 340.000) / 2 = 370.000 por día
-    assert.match(r.t, /Ganancia del mes\s*\$ 840\.000\s*\$ 420\.000 por día\s*mes pasado \$ 370\.000 x día ▲ 13,5%/);
+    assert.match(r.t, /Ganancia del mes\s*\$ 840\.000\s*\$ 420\.000 por día\s*mes pasado \$ 370\.000 x día\s*▲ \$ 50\.000 más \(13,5%\)/);
     assert.equal(r.tit[r.tit.indexOf('Ticket promedio') + 1], 'Ganancia del mes', 'al lado del ticket promedio');
     if (r.tit.length % 2) assert.ok(r.anchoUlt > r.anchoPrim * 1.5, 'la última sola ocupa todo el ancho');
     assert.deepEqual(errores, []);
