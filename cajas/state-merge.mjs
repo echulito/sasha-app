@@ -39,7 +39,7 @@ export function digestState(state){
 }
 const LABELS={reports:'informe importado',attendance:'asistencia',completedDays:'día confirmado',couponReviews:'revisión de cupones',failedPayments:'cobro no efectuado',alertReviews:'alerta revisada',closingCorrections:'corrección de cierre',
  ticketDifferences:'diferencia de ticket',otherChecks:'otro control',declarationErrors:'error de declaración',paymentMethodErrors:'error de medio de pago',salesOutsideClose:'venta fuera de cierre',excludedProductCodes:'producto excluido',
- expenseReceipts:'comprobante de gasto',metricGoals:'objetivo',teamSubmissions:'envío de cajera',teamApplied:'envío aplicado',closedDays:'día cerrado',controlReviews:'control del día',cashiers:'cajera',manual:'carga manual'};
+ expenseReceipts:'comprobante de gasto',metricGoals:'objetivo',teamSubmissions:'envío de cajera',teamApplied:'envío aplicado',closedDays:'día cerrado',controlReviews:'control del día',cashiers:'cajera',manual:'carga manual',priceRefunds:'devolución por precio'};
 const fecha=d=>/^\d{4}-\d{2}-\d{2}/.test(String(d||''))?String(d).slice(8,10)+'/'+String(d).slice(5,7):'';
 function label(collection,item){
  const f=item&&typeof item==='object'?fecha(item.date):fecha(item);
