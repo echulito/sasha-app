@@ -4859,3 +4859,19 @@ test('v350 (ECHU 9.41): "No es mercadería ni gasto": va a la contadora, no suma
     assert.deepEqual(errores, []);
   } finally { delete DATOS.conta_leer; delete DATOS.conta_guardar; delete DATOS.conta_aprender; await ctx.close(); }
 });
+
+test('v375 (ECHU 9.91): un solo "deja por mes", margen neto con la parte de gastos del producto y aviso de descuentos sin identificar', async () => {
+  const {ctx, page, errores} = await abrir();
+  try {
+    const r = await page.evaluate(() => {
+      // producto inventado que paga su parte: el margen neto no puede dar negativo
+      const ev = evaluarRotacion({precio: 1000, porVenta: 0, ventaMensual: 10, ventaMargen: 10, mesesMargen: 1, cuotaGastos: {porProducto: 5000, porVenta: 0, etapa: 1}, minimo: 0.5}, 450);
+      return {nivel: ev.nivel, neto: ev.neto, filas: ev.filas, aviso: vpSinId(['0001-1', '0001-2']), nada: vpSinId([])};
+    });
+    assert.equal(r.nivel, 'bien'); assert.ok(Math.abs(r.neto - 0.05) < 1e-9, String(r.neto));
+    assert.match(r.filas, /1 mes con stock/);
+    assert.match(r.aviso, /2 tickets con descuento sin identificar \(queda repartido\): 0001-1, 0001-2/);
+    assert.equal(r.nada, '');
+    assert.deepEqual(errores, []);
+  } finally { await ctx.close(); }
+});

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=374;
+var APP_V=375;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -1418,7 +1418,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=374&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=375&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -3026,11 +3026,16 @@ function vpBajar(tipo){
   if(tipo==='xlsx'){bajarArchivo(vpExcelBytes(inf),inf.nombre+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');return}
   cargarLibPDF().then(function(L){return vpPdfBytes(L,inf)}).then(function(b){ULT_PDF={bytes:b,nombre:inf.nombre+'.pdf'};compartirPDF()}).catch(function(e){alert(e.message)});
 }
+// v375 (ECHU 9.91): el descuento de un ticket va al producto que lo tuvo; si no se puede saber, se avisa (no se reparte callado).
+function vpSinId(t){if(!t||!t.length)return '';
+  return '<br><span class="rk">'+(t.length===1?'1 ticket con descuento sin identificar':t.length+' tickets con descuento sin identificar')+' (queda repartido): '+
+    esc(t.slice(0,4).join(', '))+(t.length>4?' y '+(t.length-4)+' más':'')+'.</span>'}
 function vpPintar(){var d=VP.d;if(!d||!$('vplista'))return;
   var f=vpFiltrados(),l=f.l,q=f.q,dsc=f.dsc,nDesc=f.nDesc,tu=f.tu,tf=f.tf,tc=f.tc,tfc=f.tfc;
   var dd=function(k){return k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4)};
   $('vpnota').innerHTML=(d.desde===d.hasta?dd(d.desde):dd(d.desde)+' al '+dd(d.hasta))+': <b>'+$$(tu)+' unidades</b> de '+$$(l.length)+' productos · total <b>'+pesos(tf)+'</b>'+(tfc>0?' · margen <b>'+pct((tfc-tc)/tfc,1)+'</b>':'')+
     (dsc===''&&nDesc?'<br><span class="rk">Sin '+nDesc+' descontinuados (se liquidan): no cuentan en el margen.</span>':'')+
+    vpSinId(d.sinIdentificar)+
     (!l.length&&d.ultimo&&d.hasta>d.ultimo?'<br>Las ventas se cargan con los PDF de las cajas: hay hasta el '+dd(d.ultimo)+'.':'');
   $('vplista').innerHTML=l.length?l.slice(0,VP.ver).map(function(x){var m=vpMargen(x),pr=x[2]>0?x[3]/x[2]:0;
     return '<div class="vp" data-c="'+esc(x[0])+'"><div class="t">'+esc(x[1])+(x[6]?' <b class="neg" style="font-size:11px">DESCONTINUADO</b>':'')+'</div><div class="p"><span class="rk">'+esc(x[0])+'</span><span>Precio <b>'+pesos(pr)+'</b></span>'+
@@ -3212,7 +3217,7 @@ function evaluarGama(p,costo,G){
       return '<tr'+(es?' style="font-weight:700"':'')+'><td>'+esc(x.producto||x.codigo).slice(0,30)+'</td><td>'+u(x.vm||0)+'</td><td>'+pct((x.vm||0)/U,0)+'</td></tr>'}).join('')+'</table>'+
     (G.ms.length>top.length?'<div class="note" style="margin-top:2px">y '+(G.ms.length-top.length)+' más de la gama.</div>':'')+
     '<div class="note">La gama tiene un solo precio y un solo costo (los de la cabecera): se juzga con la suma de las ventas y cada uno pesa según lo que vende (por estadística unos se venden más que otros). Al pedir, cada uno se pide según sus ventas.</div>';
-  return {nivel:nivel,texto:texto,filas:filas};
+  return {nivel:nivel,texto:texto,filas:filas,neto:U>0&&pv>0?(deja-parte)/(U*pv):null};
 }
 function evaluarRotacion(p,costo){
   // v326 (ECHU 9.03): para el margen vale lo que vende DE VERDAD por mes (sin los meses sin stock), no lo llevado a mes entero.
@@ -3242,14 +3247,14 @@ function evaluarRotacion(p,costo){
   else if(deja>=parte*0.75){nivel='ok';texto='CASI: tiene que vender '+u(necesita)+' u. por mes y vende '+u(vm)+'.'+(pNec&&pNec>pv?' O el precio tendría que ser '+pesos(pNec)+' (margen '+pct(mNec,0)+').':'')}
   else {nivel='bajo';texto='BAJO: tiene que vender '+u(necesita)+' u. por mes y vende '+u(vm)+'.'+(pNec&&pNec>pv?' Con lo que vende, el precio tendría que ser '+pesos(pNec)+' (margen '+pct(mNec,0)+').':'')}
   var reg=p.ventaRegistradaMes;
-  var filas='<div class="row" style="margin-top:8px"><span>Vende por mes '+(real?'(lo vendido de verdad'+(p.mesesMargen?', '+p.mesesMargen+' meses con stock':'')+')':'(promedio)')+'</span><span>'+u(vm)+' u.</span></div>'+
+  var filas='<div class="row" style="margin-top:8px"><span>Vende por mes '+(real?'(lo vendido de verdad'+(p.mesesMargen?', '+p.mesesMargen+(p.mesesMargen===1?' mes':' meses')+' con stock':'')+')':'(promedio)')+'</span><span>'+u(vm)+' u.</span></div>'+
     (!real&&reg!==null&&reg!==undefined&&vm>reg*1.1?'<div class="note" style="margin-top:0">Registradas: '+u(reg)+' u. por mes. Estuvo días sin stock, por eso se calcula con lo que vende cuando hay.</div>':'')+
     '<div class="row"><span>Deja por mes</span><span class="'+(deja>=parte?'pos':'neg')+'">'+pesos(deja)+'</span></div>'+
     '<div class="row"><span>'+(cg.etapa===2?'Su parte de gastos y ganancia':'Su parte de los gastos')+'</span><span>'+pesos(parte)+' por mes</span></div>'+
     '<div class="row"><span>Tiene que vender (con este precio)</span><span>'+(necesita===null?'<b class="neg">no llega</b>':u(necesita)+' u. por mes')+'</span></div>'+
     (mNec!==null?'<div class="row"><span>Margen que necesita (vendiendo '+u(vm)+' u.)</span><span>'+pct(mNec,0)+' · '+pesos(pNec)+'</span></div>':'')+
     '<div class="note">'+(cg.etapa===2?'<b>Etapa 2 · ganar plata</b>: el local ya cubre los gastos, ahora se suma la ganancia que buscás ('+pesos(cg.ganancia)+' por mes). ':'<b>Etapa 1 · no perder plata</b>: primero que cada producto cubra su parte de los gastos; cuando el local los cubra, se suma la ganancia que buscás. ')+'Su parte = '+pesos(fijo)+' por tenerlo en el local + '+pct(k,1)+' de lo que vende. '+(cg.etapa===2?'Gastos y ganancia ('+pesos(cg.monto)+')':'Los gastos fijos ('+pesos(cg.fijos)+')')+' se reparten mitad entre los '+$$(cg.n)+' productos que se venden y mitad según lo que vende cada uno: los masivos pueden ir con menos margen y los de nicho necesitan más.</div>';
-  return {nivel:nivel,texto:texto,filas:filas};
+  return {nivel:nivel,texto:texto,filas:filas,neto:vm>0&&pv>0?(deja-parte)/(vm*pv):null};
 }
 // v89: la ficha de un producto ya abierto se muestra al toque (queda 5 minutos en memoria).
 var PRODC={};
@@ -3268,7 +3273,7 @@ function verProducto(c){
     var f=p.ficha||{}, h='';
     h+='<div class="card"><div style="display:flex;gap:10px;align-items:center"><div class="dot '+(p.descontinuado?'D':'A')+'" style="width:32px;height:32px;font-size:14px">'+(p.descontinuado?'D':'A')+'</div>'+
       '<div><div class="mid">'+esc(p.producto)+'</div><div class="note" style="margin:0"><b style="color:#000;font-size:16px">'+esc(p.codigo)+'</b> · '+(p.descontinuado?'<b class="neg">DESCONTINUADO</b>':'<b class="pos">ACTIVO</b>')+((p.barrasVer||p.barras)?' · '+esc(p.barrasVer||p.barras):'')+'</div></div></div>'+
-      (f.clase?'<div style="margin-top:8px"><span class="chip '+({ESTRELLA:'v',VOLUMEN:'c',NICHO:'a',REVISAR:'a',PIERDE:'r'}[f.clase]||'c')+'">'+esc(f.clase)+'</span> <span class="note">puesto '+f.puesto+' en contribución · deja '+pesos(f.contribucionMes)+' por mes</span></div>':'')+
+      (f.clase?'<div style="margin-top:8px"><span class="chip '+({ESTRELLA:'v',VOLUMEN:'c',NICHO:'a',REVISAR:'a',PIERDE:'r'}[f.clase]||'c')+'">'+esc(f.clase)+'</span> <span class="note">puesto '+f.puesto+' en contribución</span></div>':'')+
       '</div>';
     h+='<div class="grid" style="margin-top:12px">';
     // REGLA DEL COSTO: con stock, si la lista bajó se usa el costo del sistema; si subió, el de la lista.
@@ -3314,7 +3319,7 @@ function verProducto(c){
     var cEval=cc&&cc.costo>0?cc.costo:(cReal||cUso);
     ev=evaluarRotacion(conOf?Object.assign({},p,{precio:pvM}):p,cEval);nivel=ev.nivel;txtNivel=ev.texto;
     // v312: los tres márgenes (bruto = el de arriba; contribución = sin las comisiones de cada venta; neto = sin los gastos fijos)
-    var mContrib=mMos!=null&&pv2?mMos-pv2:null, mNeto=mMos!=null&&p.minimo?mMos-p.minimo:null;
+    var mContrib=mMos!=null&&pv2?mMos-pv2:null, mNeto=ev.neto!==undefined?ev.neto:(mMos!=null&&p.minimo?mMos-p.minimo:null);
     var fCr=function(d){return d?d.slice(8,10)+'/'+d.slice(5,7):''};
     h+='<div class="card"><h2>Precio y margen</h2>'+
       '<div class="row concmp"><span>Precio de venta</span><span>'+pesos(pv)+'</span></div>'+
@@ -5730,7 +5735,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=374');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=375');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
