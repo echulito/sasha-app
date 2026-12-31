@@ -80,7 +80,7 @@ td:last-child,th:last-child{text-align:right}
 .row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--linea)}
 .pill{font-size:11px;background:var(--celeste);color:var(--azul2);padding:3px 8px;border-radius:20px;font-weight:700}
 .check{display:flex;align-items:center;gap:8px;font-size:14px}.check input{width:20px;min-width:20px}
-.attendance-row{flex-wrap:wrap}.attendance-row label{flex:1;min-width:110px}
+.attendance-row{flex-wrap:wrap}.attendance-row label{flex:1;min-width:110px}.attendance-row label.sin-caja{flex-basis:100%}
 .expense-month{border-top:1px solid var(--linea);padding-top:8px;margin-top:8px}
 .expense-month summary{display:flex;justify-content:space-between;gap:10px;color:var(--txt);font-size:15px;padding:6px 0}
 .empty{padding:20px;text-align:center;color:var(--gris)}
