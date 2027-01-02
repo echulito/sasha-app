@@ -4624,8 +4624,8 @@ test('v338 (ECHU 9.22): capital: comparar con la fecha elegida y volver a ayer',
     assert.equal(await page.locator('#capfecha').getAttribute('max'), '2026-12-20');
     await page.locator('#capfecha').fill('2026-12-02');
     await page.locator('#capvv .capvar').filter({hasText: 'vs 01/12'}).waitFor();
-    assert.match(await page.locator('#capvv').innerText(), /▲ \$ 500 \(100%\) vs 01\/12/);
-    assert.match(await page.locator('#vcap').innerText(), /No hay datos del 02\/12: se compara con el 01\/12/);
+    assert.match(await page.locator('#capvv').innerText(), /▲ \$ 500 \(100%\) vs 01\/12(\/26)?/);
+    assert.match(await page.locator('#vcap').innerText(), /No hay datos del 02\/12(\/26)?: se compara con el 01\/12(\/26)?/);
     await page.click('[data-capop="d7"]');
     await page.locator('[data-capop="d7"][aria-pressed="true"]').waitFor();
     assert.equal(await page.locator('[data-capop="d7"]').getAttribute('data-capf'), '2026-12-14');
