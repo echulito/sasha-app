@@ -76,3 +76,20 @@ test('v377: si el impreso no se lee se guarda igual; la nota de crédito se apli
   assert.deepEqual(errores, []);
   await ctx.close();
 });
+test('v378: volver a adjuntar la factura no pregunta nada (lo corregido a mano se conserva)', async () => {
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+  const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+  await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+  const page = await ctx.newPage(); let dialogos = 0; page.on('dialog', d => { dialogos++; d.dismiss(); });
+  await page.goto(web.url);
+  await page.evaluate(() => {
+    const f = {id: 'A', comp: 'F A 1', proveedor: 'PRUEBA', estado: 'FRENADA', estadoTxt: 'Frenada', renglones: [{n: 1, codigo: '1', unidades: 1, cant: 1, desc: 'X', avisos: [], estado: 'OK'}], frenos: [], familia: [], civil: {prov: 'X'}, motivo: '', aceptaFoto: true, conservaMano: true};
+    window.ENVIOS = []; window.cPost = (accion) => { window.ENVIOS.push(accion); return Promise.resolve(f); };
+    FC_LISTA = [f]; FC_HECHAS = []; FC_ABIERTAS.A = true;
+    const d = document.createElement('div'); d.id = 'pruebafoto'; document.body.prepend(d); fcPintar(d);
+  });
+  await page.locator('#pruebafoto input[data-fcfoto][accept*="pdf"]').setInputFiles({name: 'f.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba')});
+  await page.waitForFunction(() => ENVIOS.length === 1);
+  assert.deepEqual([await page.evaluate(() => ENVIOS[0]), dialogos], ['fciv_foto', 0]);
+  await ctx.close();
+});
