@@ -44,3 +44,35 @@ test('cargada a mano: sin el impreso no se marca; con el PDF o la foto se manda 
   assert.deepEqual(errores, []);
   await ctx.close();
 });
+test('v377: si el impreso no se lee se guarda igual; la nota de crédito se aplica desde la tarjeta', async () => {
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+  const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+  await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+  const page = await ctx.newPage(); const errores = []; page.on('pageerror', e => errores.push(e.stack));
+  await page.goto(web.url);
+  await page.evaluate(() => {
+    const base = {comp: 'F A 0001-00000123', fecha: '2026-12-28', proveedor: 'PROVEEDOR DE PRUEBA', renglones: [], frenos: [], familia: [], civil: {prov: 'X'}, motivo: '', aceptaImpreso: true};
+    window.ENVIOS = [];
+    window.cPost = (accion, datos) => { window.ENVIOS.push({accion, datos});
+      if (accion === 'fciv_amano' && !datos.igual) return Promise.reject(new Error('Falta el final del impreso.'));
+      if (accion === 'fciv_nc') return Promise.resolve(Object.assign({}, base, {id: 'C', estado: 'LISTA', estadoTxt: 'Lista', nc: {numero: '00001-00000005', neto: 1000, aplicada: true}}));
+      return Promise.resolve(Object.assign({}, base, {id: datos.id, estado: 'YA_CARGADA', estadoTxt: 'Cargada', aceptaImpreso: false})); };
+    FC_LISTA = [Object.assign({}, base, {id: 'A', estado: 'FRENADA', estadoTxt: 'Frenada'}),
+      Object.assign({}, base, {id: 'C', estado: 'LISTA', estadoTxt: 'Lista', ncPosible: {id: 'N1', numero: '00001-00000005', neto: 1000}})];
+    FC_HECHAS = [];
+    const d = document.createElement('div'); d.id = 'pruebaimp'; document.body.prepend(d); fcPintar(d);
+  });
+  const a = page.locator('#pruebaimp [data-fcid="A"]'), cc = page.locator('#pruebaimp [data-fcid="C"]');
+  await a.locator('[data-fcamano]').click();
+  await a.locator('input[data-fcimp][multiple]').setInputFiles({name: 'i.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 prueba')});
+  await a.locator('[data-fcigual]').click();
+  await page.waitForFunction(() => ENVIOS.length === 2);
+  assert.equal(await page.evaluate(() => ENVIOS[1].datos.igual), '1');
+  await page.waitForFunction(() => FC_HECHAS.some(f => f.id === 'A'));
+  await page.evaluate(() => { FC_ABIERTAS.C = true; fcPintar(document.getElementById('pruebaimp')); });
+  await cc.locator('[data-fcnc]').click();
+  await cc.locator('[data-fcncq]').waitFor({state: 'attached'});
+  assert.deepEqual(await page.evaluate(() => JSON.parse(ENVIOS[2].datos.datos)), {id: 'C', nc: 'N1'});
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});

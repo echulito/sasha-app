@@ -1,0 +1,46 @@
+// v377 (ECHU 9.97): en cada vacación se elige sin adelanto o con adelanto (todo o una parte).
+import test from 'node:test'; import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium} = createRequire(import.meta.url)('playwright');
+import {servir} from './servidor-estatico.mjs';
+import {crearECHU, URL_ECHU, TOKEN} from './echu-falso.mjs';
+let b, web;
+test.before(async () => { b = await chromium.launch(); web = await servir(); });
+test.after(async () => { await b?.close(); web?.cerrar(); });
+test('vacaciones: arranca sin adelanto, se puede cambiar y dar una parte', async () => {
+  const ctx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});
+  const echu = crearECHU(); await ctx.route(URL_ECHU + '**', r => echu.manejar(r));
+  await ctx.addInitScript(([u, t]) => { localStorage.setItem('echu_url', u); localStorage.setItem('echu_token', t); }, [URL_ECHU, TOKEN]);
+  const page = await ctx.newPage(); const errores = []; page.on('pageerror', e => errores.push(e.stack));
+  await page.goto(web.url);
+  await page.evaluate(() => {
+    window.ENVIOS = [];
+    const vac = {id: 'V1', desde: '2027-01-04', dias: 14, pago: null, adelanto: false};
+    const datos = () => ({periodo: '2027-01', pagos: {E1: {sueldoBase: 1000000}}, vacaciones: {E1: {lista: JSON.parse(JSON.stringify([vac])), ley: 14, elige: true}}});
+    window.lPost = (accion, p) => { const d = JSON.parse(p.datos); ENVIOS.push({accion, d});
+      if (accion === 'sue_vacaciones_pagar') vac.pago = {fecha: d.fecha, ef: d.ef, mp: d.mp, total: d.ef + d.mp}; else if (d.id) vac.adelanto = d.adelanto;
+      return Promise.resolve(datos()); };
+    window.sVacReciboPDF = () => {};
+    SU.D = datos();
+    const c = document.createElement('div'); c.id = 'pv'; document.body.prepend(c);
+    window.sPintar = () => { c.innerHTML = sVacCard({id: 'E1', nombre: 'Prueba'}); sVacBind({id: 'E1', nombre: 'Prueba'}); };
+    sPintar();
+  });
+  const c = page.locator('#pv');
+  assert.match(await c.innerText(), /Sin adelanto: cobra el sueldo entero/);
+  assert.equal(await c.locator('[data-svpag]').count(), 0);
+  assert.equal(await page.inputValue('#sv_adel'), '0', 'al cargar, viene sin adelanto');
+  await c.locator('[data-svmodo]').click();
+  await c.locator('[data-svpag="V1"]').waitFor({state: 'attached'});
+  assert.equal((await page.evaluate(() => ENVIOS[0])).d.adelanto, true);
+  await c.locator('text=Dar el adelanto (todo o una parte)').click();
+  assert.equal(await page.inputValue('#pv [data-sve="V1"]'), '560.000');
+  await page.fill('#pv [data-sve="V1"]', '200000');
+  await c.locator('[data-svpag="V1"]').click();
+  await c.locator('[data-svdes="V1"]').waitFor();
+  const t = await c.innerText();
+  assert.match(t, /\$ 200\.000,00 en efectivo \(una parte de \$ 560\.000,00\)/);
+  assert.match(t, /Se le descuenta del sueldo: \$ 200\.000,00/);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});

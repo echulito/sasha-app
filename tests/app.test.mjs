@@ -3793,15 +3793,15 @@ test('v301 (ECHU 8.54): Sueldos: vacaciones (se cargan, se pagan por adelantado 
     t = await page.locator('#slista').textContent();
     assert.match(t, /14 días · del 28\/11\/2026 al 11\/12\/2026/);
     assert.match(t, /sueldo \$ 500\.000,00 \/ 25 × 14 días = \$ 280\.000,00/);
-    assert.match(t, /En el sueldo de noviembre 2026:\s*\+\$ 280\.000,00 de vacaciones que no se pagaron antes · -\$ 50\.000,00 por 3 días de vacaciones de este mes/);
+    assert.match(t, /En el sueldo de noviembre 2026:\s*\+\$ 280\.000,00 de vacaciones que no se pagaron antes · -\$ 50\.000,00 del adelanto de vacaciones \(3 días de este mes\)/);
     // se paga por adelantado: sale el recibo
-    await page.click('text=Pagar las vacaciones');
+    await page.click('text=Dar el adelanto (todo o una parte)');
     assert.equal(await page.inputValue('[data-sve="V1"]'), '280.000');
     await page.click('[data-svpag="V1"]');
     await page.locator('[data-svrec="V1"]').waitFor();
     assert.deepEqual([pagado.id, pagado.ef, pagado.mp], ['V1', 280000, 0]);
     t = await page.locator('#slista').textContent();
-    assert.match(t, /Pagadas el \d\d\/\d\d\/\d{4}: \$ 280\.000,00 en efectivo/);
+    assert.match(t, /Adelanto dado el \d\d\/\d\d\/\d{4}: \$ 280\.000,00 en efectivo/);
     await page.waitForFunction(() => window.ULT_PDF && /recibo-vacaciones_Empleado-Dos_2026-11-28\.pdf/.test(ULT_PDF.nombre));
     assert.deepEqual(errores, []);
     await ctx.close();

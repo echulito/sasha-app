@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* v97: la app se actualiza solo desde GitHub (se sacó la actualización desde ECHU: menos puertas abiertas). */
-var APP_V=376;
+var APP_V=377;
 /* v358: un código de barras de 8, 12 o 13 cifras con el dígito de control bien (uno mal leído no pasa). */
 function eanOk(b){b=String(b||'');if(!/^(\d{8}|\d{12,13})$/.test(b))return false;var d=b.split('').map(Number),v=d.pop();return (10-d.reverse().reduce(function(a,x,i){return a+x*(i%2?1:3)},0)%10)%10===v}
 /* v358: qué pasa con el código de barras nuevo de un renglón. */
@@ -1188,6 +1188,8 @@ function fcTarjeta(f){
   if(e==='SIN_LEER'||e==='LEYENDO')return h+'<div class="btns" style="margin-top:6px;flex-wrap:wrap;gap:6px"><button class="btn" data-fcleer>Leer los renglones</button>'+(f.aceptaFoto&&!(FC_HOJAS[f.id]||[]).length?fcFotoBotones(f):'')+'</div>'+fcFotoHojas(f)+'<div class="note oculto" data-fcmsg></div></div>';
   if(f.civil&&['FRENADA','LISTA','ERROR'].indexOf(e)>=0){
     h+='<div style="margin-top:6px"><span class="rk">En Civil va con</span> <select data-fcprov style="max-width:100%">'+(f.familia||[]).map(function(x){var v=x.prov;return '<option value="'+esc(v)+'"'+(f.civil.prov===v?' selected':'')+'>'+esc(v+(x.cod?' · '+x.cod:' · sin número de Civil')+(x.coinciden?' · '+x.coinciden+' precios iguales':''))+'</option>'}).join('')+'</select>'+
+      (f.nc?'<br><span class="rk">Nota de crédito '+esc(f.nc.numero)+' aplicada: −'+pesos2(f.nc.neto)+' sin IVA (ya va en el costo).'+(f.nc.aplicada?' <a href="#" data-fcncq>quitar</a>':'')+'</span>':'')+
+      (f.ncPosible?'<br><button class="btn sec" style="margin:4px 0;padding:6px 12px;font-size:13px" data-fcnc="'+esc(f.ncPosible.id)+'">Aplicar nota de crédito '+esc(f.ncPosible.numero)+' (−'+pesos2(f.ncPosible.neto)+' sin IVA)</button>':'')+
       '<br><span class="rk">Carga por código de '+(f.porCodigo==='Interno'?'barras (proveedor sin lista)':f.cargaInterno?'barras / interno (Civil falló con el de proveedor)':'proveedor')+' · '+(f.renglones||[]).length+' renglones · subtotal '+pesos(f.subtotal)+(f.flete?' (flete '+pesos(f.flete)+', no va a Civil)':'')+'</span>'+
       // v333 (ECHU 9.14): lo que sobraba es un descuento de algún producto: se repartió en todos
       (f.bonifExtra>0?'<br><span class="rk">Sobraban '+pesos2(f.bonifExtra)+' sin IVA: un descuento de algún producto, repartido en todos los renglones (baja el costo de todos).</span>':'')+'</div>';
@@ -1346,10 +1348,16 @@ function fcPintar(box){
       if(!(+c>0)){alert('Poné el costo.');return}
       var a={cod:elegido.codigo,codigo:cod,unidades:+u,costo:+c,iva:q('[data-fciva]').value};
       esperar(corN?'Guardando…':'Agregando…');cPost('fciv_corregir',{datos:JSON.stringify(corN?{id:id,reemplazar:Object.assign({n:corN},a)}:{id:id,agregar:a})}).then(fin).catch(err)};
+    if(q('[data-fcnc]'))q('[data-fcnc]').onclick=function(){esperar('Aplicando la nota de crédito…');cPost('fciv_nc',{datos:JSON.stringify({id:id,nc:this.dataset.fcnc})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)};
+    if(q('[data-fcncq]'))q('[data-fcncq]').onclick=function(ev){ev.preventDefault();esperar('Quitando…');cPost('fciv_nc',{datos:JSON.stringify({id:id,quitar:true})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)};
     if(q('[data-fcamano]'))q('[data-fcamano]').onclick=function(){q('[data-fcimpbox]').classList.toggle('oculto')};
     row.querySelectorAll('[data-fcimp]').forEach(function(inp){inp.onclick=function(ev){ev.stopPropagation()};inp.onchange=function(){var fs=Array.prototype.slice.call(inp.files||[]);inp.value='';if(!fs.length)return;
       esperar('Leyendo el impreso de Civil (puede tardar un minuto)…');
-      fcImpresoArchivo(fs).then(function(a){return cPost('fciv_amano',{id:id,imagen:a.data,mime:a.mime})}).then(function(f){FC_ABIERTAS[id]=true;poner(f)}).catch(err)}});
+      var foto=null,listo=function(f){FC_ABIERTAS[id]=true;poner(f)};
+      fcImpresoArchivo(fs).then(function(a){foto=a;return cPost('fciv_amano',{id:id,imagen:a.data,mime:a.mime})}).then(listo).catch(function(e){err(e);if(!foto)return;
+        // v377: si no se puede leer, la foto se guarda igual
+        msg.insertAdjacentHTML('beforeend','<div class="btns" style="margin-top:6px"><button class="btn sec" style="margin:0;padding:6px 12px;font-size:13px" data-fcigual>Guardar igual (sin leer)</button></div>');
+        msg.querySelector('[data-fcigual]').onclick=function(){esperar('Guardando la foto…');cPost('fciv_amano',{id:id,imagen:foto.data,mime:foto.mime,igual:'1'}).then(listo).catch(err)}})}});
     if(q('[data-fcdesc]'))q('[data-fcdesc]').onclick=function(){if(!confirm('¿La cargaste a mano en Civil? Pasa a "Ya cargadas".'))return;
       esperar('Guardando…');cPost('fciv_corregir',{datos:JSON.stringify({id:id,descartar:true})}).then(poner).catch(err)};
   })}
@@ -1418,7 +1426,7 @@ function lvPedir(row,prov,tel,forzar){
 // v269 (punto 4): abre Caja › Cajeras en el Historial de ese mes, con los resúmenes para imprimir o mandar por WhatsApp.
 function iniCajResumen(mes){
   var f=$('cajframe');if(!f)return;
-  var src='cajas/index.html?v=376&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
+  var src='cajas/index.html?v=377&resumen='+encodeURIComponent(mes),ya=!!f.getAttribute('src');
   if(!ya)f.setAttribute('src',src);   // antes de abrir la sección (si no, se abre sin el mes)
   cajSec('cajas');irA('caja');
   if(ya){try{f.contentWindow.postMessage({resumen:mes},location.origin)}catch(e){f.setAttribute('src',src)}}
@@ -5735,7 +5743,7 @@ function admSec(s){
 document.querySelectorAll('#admsec button').forEach(function(b){b.onclick=function(){admSec(b.dataset.s)}});
 // v94: Cajeras va en un marco propio (su pantalla ocupa el resto de la pantalla y tiene su propio desplazamiento).
 function cajAlto(){var f=$('cajframe');if(!f||$('a-cajeras').classList.contains('oculto'))return;var top=f.getBoundingClientRect().top+(window.scrollY||0),bn=$('bnav')?$('bnav').offsetHeight:0;f.style.height=Math.max(240,window.innerHeight-Math.max(0,top-(window.scrollY||0))-4-bn)+'px'}
-function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=376');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
+function cajAbrir(){var f=$('cajframe');if(!f.getAttribute('src'))f.setAttribute('src','cajas/index.html?v=377');try{window.scrollTo(0,0)}catch(e){}cajFija();setTimeout(cajAlto,0)}
 function cajFija(){var f=$('cajframe'),v=!!(f&&f.getAttribute('src')&&f.offsetParent!==null);if(v&&!document.documentElement.classList.contains('cajfija')){try{window.scrollTo(0,0)}catch(e){}}document.documentElement.classList.toggle('cajfija',v);if(v)cajAlto()}
 window.addEventListener('resize',function(){cajFija();cajAlto()});
 document.addEventListener('click',function(){setTimeout(cajFija,0);setTimeout(cajFija,400)},true);
@@ -6439,28 +6447,35 @@ function sVacAntes(v){var a=v.antes;if(!a||a.per>lHoy().slice(0,7)||sVacHasta(v)
   return a.pagado?'<div class="rk">✓ Sueldo de '+mes+' pagado.</div>':'<div class="btns" style="margin-top:4px"><button class="btn" data-svsue="'+a.per+'">Pagarle el sueldo de '+mes+' ahora</button></div>'}
 function sVacDe(eid,id){return (((SU.D.vacaciones||{})[eid]||{}).lista||[]).filter(function(v){return v.id===id})[0]}
 function sVacHasta(v){return new Date(Date.parse(v.desde+'T00:00:00Z')+(v.dias-1)*864e5).toISOString().slice(0,10)}
+function sVacParte(v,s){return !!(v.pago&&s>0&&v.pago.total<Math.round(s/25*v.dias*100)/100-1)}
 function sVacF(k){return k.slice(8,10)+'/'+k.slice(5,7)+'/'+k.slice(0,4)}
 // Días de unas vacaciones en cada mes: [{per, dias}].
 function sVacMeses(v){var out=[],a=Date.parse(v.desde+'T00:00:00Z');for(var i=0;i<v.dias;i++){var k=new Date(a+i*864e5).toISOString().slice(0,7),u=out[out.length-1];if(u&&u.per===k)u.dias++;else out.push({per:k,dias:1})}return out}
 function sVacCard(e){
   var d=SU.D,V=(d.vacaciones||{})[e.id];if(!V)return '';   // ECHU anterior a 8.54
   var p=(d.pagos||{})[e.id]||{},s=Number(p.sueldoBase)||0,L=V.lista||[];
-  var fil=L.map(function(v){var monto=s>0?Math.round(s/25*v.dias*100)/100:0,pg=v.pago;
+  var fil=L.map(function(v){var monto=s>0?Math.round(s/25*v.dias*100)/100:0,pg=v.pago,con=v.adelanto!==false;
+    var cambiar=V.elige&&!pg?'<button class="lnk" data-svmodo="'+v.id+'">cambiar a '+(con?'sin':'con')+' adelanto</button> · ':'';
     return '<div class="sp" style="margin-top:8px"><b>'+v.dias+' días · del '+sVacF(v.desde)+' al '+sVacF(sVacHasta(v))+'</b>'+
-      (pg?'<div class="rk">Pagadas el '+sVacF(pg.fecha)+': <b>'+sPesos(pg.total)+'</b>'+(pg.ef&&pg.mp?' ('+sPesos(pg.ef)+' efectivo + '+sPesos(pg.mp)+' Mercado Pago)':pg.mp?' por Mercado Pago':' en efectivo')+'</div>'+
+      (pg?'<div class="rk">Adelanto dado el '+sVacF(pg.fecha)+': <b>'+sPesos(pg.total)+'</b>'+(pg.ef&&pg.mp?' ('+sPesos(pg.ef)+' efectivo + '+sPesos(pg.mp)+' Mercado Pago)':pg.mp?' por Mercado Pago':' en efectivo')+(sVacParte(v,s)?' (una parte de '+sPesos(monto)+')':'')+'</div>'+
+        (s?'<div class="rk">Se le descuenta del sueldo: <b>'+sPesos(Math.min(pg.total,Math.round(s/30*v.dias*100)/100))+'</b></div>':'')+
         '<div class="btns" style="margin-top:4px"><button class="btn sec" data-svrec="'+v.id+'">Recibo para firmar</button><button class="btn sec" data-svdes="'+v.id+'">Deshacer el pago</button></div>'
-       :'<div class="rk">Se pagan por adelantado: sueldo '+(s?sPesos(s):'')+' / 25 × '+v.dias+' días = <b>'+(s?sPesos(monto):'falta el sueldo')+'</b>. Si no las pagás antes, van con el sueldo de '+cMesTxt(v.desde.slice(0,7)).toLowerCase()+'.</div>'+
-        '<details style="margin-top:6px"><summary class="btn" style="display:block;text-align:center">Pagar las vacaciones</summary>'+
+       :!con?'<div class="rk"><b>Sin adelanto</b>: cobra el sueldo entero, sin descuentos.</div>'+
+        '<div style="margin-top:4px">'+cambiar+'<button class="lnk" style="color:var(--rojo)" data-svdel="'+v.id+'">borrar</button></div>'
+       :'<div class="rk"><b>Con adelanto</b>: sueldo '+(s?sPesos(s):'')+' / 25 × '+v.dias+' días = <b>'+(s?sPesos(monto):'falta el sueldo')+'</b>. Si no le das nada antes, va entero con el sueldo de '+cMesTxt(v.desde.slice(0,7)).toLowerCase()+'.</div>'+
+        '<details style="margin-top:6px"><summary class="btn" style="display:block;text-align:center">Dar el adelanto (todo o una parte)</summary>'+
+          '<div class="note">Si le das una parte, poné solo eso: es lo que se le descuenta del sueldo.</div>'+
           '<div class="g3"><div><label>Fecha</label><input type="date" data-svf="'+v.id+'" value="'+lHoy()+'"></div><div><label>Efectivo</label><input data-sve="'+v.id+'" inputmode="decimal" value="'+cNum(monto)+'"></div><div><label>Mercado Pago</label><input data-svm="'+v.id+'" inputmode="decimal" value=""></div></div>'+
-          '<div class="btns"><button class="btn" data-svpag="'+v.id+'">Confirmar el pago y bajar el recibo</button></div></details>'+
-        '<div style="margin-top:4px"><button class="lnk" style="color:var(--rojo)" data-svdel="'+v.id+'">borrar</button></div>')+sVacAntes(v)+'</div>'}).join('');
+          '<div class="btns"><button class="btn" data-svpag="'+v.id+'">Confirmar y bajar el recibo</button></div></details>'+
+        '<div style="margin-top:4px">'+cambiar+'<button class="lnk" style="color:var(--rojo)" data-svdel="'+v.id+'">borrar</button></div>')+sVacAntes(v)+'</div>'}).join('');
   var dm=p.vacDesc||[],incl=p.vacIncl||[];
   return '<div class="card" style="margin-top:8px"><h2>Vacaciones</h2>'+
     (fil||'<div class="note" style="margin-top:0">No tiene vacaciones cargadas.</div>')+
-    (incl.length||dm.length?'<div class="note"><b>En el sueldo de '+cMesTxt(d.periodo).toLowerCase()+':</b> '+[incl.length?'+'+sPesos(p.vacPagoMonto)+' de vacaciones que no se pagaron antes':'',dm.length?'-'+sPesos(p.vacDescMonto)+' por '+dm.reduce(function(a,x){return a+x.diasMes},0)+' días de vacaciones de este mes (ya pagados)':''].filter(Boolean).join(' · ')+'.</div>':'')+
+    (incl.length||dm.length?'<div class="note"><b>En el sueldo de '+cMesTxt(d.periodo).toLowerCase()+':</b> '+[incl.length?'+'+sPesos(p.vacPagoMonto)+' de vacaciones que no se pagaron antes':'',dm.length?'-'+sPesos(p.vacDescMonto)+' del adelanto de vacaciones ('+dm.reduce(function(a,x){return a+x.diasMes},0)+' días de este mes)':''].filter(Boolean).join(' · ')+'.</div>':'')+
     '<details style="margin-top:8px"><summary class="btn sec" style="display:block;text-align:center">Cargar vacaciones</summary>'+
       '<div class="g2"><div><label>Desde</label><input id="sv_desde" type="date"></div><div><label>Días (corridos)</label><input id="sv_dias" inputmode="numeric" value="'+(V.ley||'')+'"></div></div>'+
-      '<div class="note">Por la antigüedad le tocan <b>'+V.ley+' días</b> (art. 150 LCT). Se pagan antes de que se vaya (sueldo / 25 por día) y en el sueldo de los meses en que caen se descuentan esos días (sueldo / 30 por día): queda discriminado en el recibo de pago.</div>'+
+      (V.elige?'<label>Adelanto</label><select id="sv_adel"><option value="0">Sin adelanto</option><option value="1">Con adelanto (todo o una parte)</option></select>':'')+
+      '<div class="note">Por la antigüedad le tocan <b>'+V.ley+' días</b> (art. 150 LCT). <b>Sin adelanto</b>: cobra el sueldo entero. <b>Con adelanto</b>: le das todo o una parte antes y eso se le descuenta del sueldo.</div>'+
       '<div class="btns"><button class="btn" id="sv_ok">Guardar vacaciones</button></div></details><div class="note" id="sv_msg"></div></div>';
 }
 function sVacBind(e){
@@ -6470,7 +6485,9 @@ function sVacBind(e){
   document.querySelectorAll('[data-sve],[data-svm]').forEach(function(i){pesosEnVivo(i)});
   if($('sv_ok'))$('sv_ok').onclick=function(){var b=this,de=$('sv_desde').value,di=Number($('sv_dias').value)||0;
     if(!de||!(di>0)){msg('<span class="neg">Poné desde qué día se va y cuántos días.</span>');return}
-    b.disabled=true;lPost('sue_vacaciones',{datos:JSON.stringify({periodo:per,empleado:e.id,desde:de,dias:di})}).then(listo).catch(mal(b))};
+    b.disabled=true;lPost('sue_vacaciones',{datos:JSON.stringify({periodo:per,empleado:e.id,desde:de,dias:di,adelanto:$('sv_adel')?$('sv_adel').value==='1':undefined})}).then(listo).catch(mal(b))};
+  document.querySelectorAll('[data-svmodo]').forEach(function(b){b.onclick=function(){var v=sVacDe(e.id,b.getAttribute('data-svmodo'));b.disabled=true;
+    lPost('sue_vacaciones',{datos:JSON.stringify({periodo:per,empleado:e.id,id:v.id,desde:v.desde,dias:v.dias,adelanto:v.adelanto===false})}).then(listo).catch(mal(b))}});
   document.querySelectorAll('[data-svsue]').forEach(function(b){b.onclick=function(){SU.emp='';b.disabled=true;sCargar(b.getAttribute('data-svsue')).then(function(){sPagarForm(e.id)})}});
   document.querySelectorAll('[data-svdel]').forEach(function(b){b.onclick=function(){if(!confirm('¿Borrar estas vacaciones?'))return;
     lPost('sue_vacaciones',{datos:JSON.stringify({periodo:per,empleado:e.id,id:b.getAttribute('data-svdel'),borrar:true})}).then(listo).catch(mal(b))}});
@@ -6489,7 +6506,9 @@ function sVacReciboPDF(e,v){
   var pg=v.pago,p=(SU.D.pagos||{})[e.id]||{},s=Number(p.sueldoBase)||0,meses=sVacMeses(v);
   var calc=s?'Sueldo '+sPesos(s)+' / 25 x '+v.dias+' días = '+sPesos(Math.round(s/25*v.dias*100)/100)+' (art. 155 LCT).':'';
   var como=(pg.ef?'Efectivo '+sPesos(pg.ef):'')+(pg.ef&&pg.mp?' + ':'')+(pg.mp?'Mercado Pago '+sPesos(pg.mp):'');
-  var desc='Estos '+v.dias+' días quedan pagados: '+meses.map(function(m){return 'en el sueldo de '+cMesTxt(m.per).toLowerCase()+' se descuentan '+m.dias+(m.dias===1?' día':' días')}).join(' y ')+' (sueldo / 30 por día).';
+  var parte=sVacParte(v,s);
+  var desc=parte?'Es una parte del adelanto: se descuenta '+sPesos(Math.min(pg.total,Math.round(s/30*v.dias*100)/100))+' del sueldo de '+meses.map(function(m){return cMesTxt(m.per).toLowerCase()}).join(' y ')+'.'
+    :'Estos '+v.dias+' días quedan pagados: '+meses.map(function(m){return 'en el sueldo de '+cMesTxt(m.per).toLowerCase()+' se descuentan '+m.dias+(m.dias===1?' día':' días')}).join(' y ')+' (sueldo / 30 por día).';
   return cargarLibPDF().then(function(L){return L.PDFDocument.create().then(function(pdf){
     return Promise.all([pdf.embedFont(L.StandardFonts.Helvetica),pdf.embedFont(L.StandardFonts.HelveticaBold)]).then(function(F){
       var R=F[0],B=F[1],rgb=L.rgb,pa=pdf.addPage([595,842]),AZ=rgb(0.137,0.294,0.4),INK=rgb(0.11,0.17,0.23),GR=rgb(0.36,0.42,0.48),LIN=rgb(0.89,0.91,0.93);
@@ -6500,7 +6519,7 @@ function sVacReciboPDF(e,v){
         var h=340,bx=45,bw=505;
         pa.drawRectangle({x:bx,y:top-h,width:bw,height:h,borderColor:LIN,borderWidth:1,color:rgb(1,1,1)});
         pa.drawRectangle({x:bx,y:top-42,width:bw,height:42,color:AZ});
-        tx('RECIBO DE VACACIONES',bx+20,top-27,15,B,rgb(1,1,1));
+        tx(parte?'ADELANTO DE VACACIONES':'RECIBO DE VACACIONES',bx+20,top-27,15,B,rgb(1,1,1));
         var c=yo?'COPIA PARA EMPLEADOR':'COPIA PARA EMPLEADO';pa.drawText(c,{x:bx+bw-20-B.widthOfTextAtSize(c,8),y:top-25,size:8,font:B,color:rgb(1,1,1)});
         var y=top-66;tx('FECHA DEL PAGO',bx+20,y,7.5,B,GR);tx('VACACIONES',bx+250,y,7.5,B,GR);
         y-=15;tx(sVacF(pg.fecha),bx+20,y,11);tx(v.dias+' días: del '+sVacF(v.desde)+' al '+sVacF(sVacHasta(v)),bx+250,y,11);
@@ -6668,7 +6687,7 @@ function sMonoDetalle(e,act){
     (p.ferMonto?'<div class="rowb"><span>Feriado trabajado ('+p.feriados+(p.feriados===1?' día':' días')+')</span><b>+'+sPesos(p.ferMonto)+'</b></div>':'')+
     (p.faltaMonto?'<div class="rowb"><span>Faltas ('+p.faltas+(p.faltas===1?' día':' días')+')</span><b class="neg">-'+sPesos(p.faltaMonto)+'</b></div>':'')+
     (p.vacPagoMonto?'<div class="rowb"><span>Vacaciones (no se pagaron antes)</span><b>+'+sPesos(p.vacPagoMonto)+'</b></div>':'')+   // v301
-    (p.vacDescMonto?'<div class="rowb"><span>Días de vacaciones del mes (ya pagados)</span><b class="neg">-'+sPesos(p.vacDescMonto)+'</b></div>':'')+
+    (p.vacDescMonto?'<div class="rowb"><span>Adelanto de vacaciones</span><b class="neg">-'+sPesos(p.vacDescMonto)+'</b></div>':'')+
     '<div class="btns">'+(doc&&doc.archivo?'<button class="btn sec" id="sverdoc">Ver la factura</button>':'')+'<button class="btn sec" onclick="sEmpForm(\''+e.id+'\')">Datos y cuota</button></div></div>'+sNovCard(e)+sAdeCard(e)+sVacCard(e);
   sNovBind(e);sAdeBind(e);sVacBind(e);
   if($('sverdoc'))$('sverdoc').onclick=function(){var b=this;b.disabled=true;b.textContent='Bajando…';
@@ -6869,7 +6888,7 @@ function sPagoHtml(){
       (p.soloRecibo?'<div class="rk">cobra solo el neto del recibo'+(p.falta?' (estimado: falta el recibo)':'')+'</div>':'')+
       (p.adelanto?'<div class="rk">ya se le adelantaron '+pesos(p.adelanto)+': falta pagar '+pesos(p.mp+p.ef)+'</div>':'')+   // v265
       (p.suspMonto||p.descMonto?'<div class="rk">'+[p.suspMonto?'suspensión -'+pesos(p.suspMonto):'',p.descMonto?'descuentos -'+pesos(p.descMonto):''].filter(Boolean).join(' · ')+'</div>':'')+   // v266
-      (p.vacPagoMonto||p.vacDescMonto?'<div class="rk">'+[p.vacPagoMonto?'incluye vacaciones +'+pesos(p.vacPagoMonto):'',p.vacDescMonto?'días de vacaciones ya pagados -'+pesos(p.vacDescMonto):''].filter(Boolean).join(' · ')+'</div>':'')+   // v301
+      (p.vacPagoMonto||p.vacDescMonto?'<div class="rk">'+[p.vacPagoMonto?'incluye vacaciones +'+pesos(p.vacPagoMonto):'',p.vacDescMonto?'adelanto de vacaciones -'+pesos(p.vacDescMonto):''].filter(Boolean).join(' · ')+'</div>':'')+   // v301
       // v193: la parte de Mercado Pago, con su alias/CVU (la de efectivo se paga en mano).
       (sPagadoDe(e.id)?'<div class="rk"><b class="pos">✓ cobró el '+esc(String(sPagadoDe(e.id).fecha||d.pagado.fecha).split('-').reverse().slice(0,2).join('/'))+'</b></div>':'')+
       (p.total&&p.mp>0&&!sPagadoDe(e.id)?'<div style="margin-top:4px"><button class="btn" style="padding:4px 12px;font-size:13px" data-mp-pagar="'+esc(JSON.stringify({n:e.nombre.split(' ')[0]+' (Mercado Pago)',m:Math.round(p.mp),a:e.alias||''}))+'">Pagar ahora '+pesos(p.mp)+'</button>'+(e.alias?'':' <span class="rk">· cargá su alias en <button class="lnk" onclick="sEmpForm(\''+e.id+'\')">sus datos</button></span>')+'</div>':'')+
@@ -7156,7 +7175,7 @@ function sReciboEfectivo(pdf,F,rgb,x,fecha,per){
       (x.descuentos||[]).map(function(d){return 'Descuento ('+d.motivo+'): -'+monto(d.importe)}).join('   ·   '),
       // v301: vacaciones (las que van con este sueldo y los días del mes que ya se pagaron por adelantado).
       x.vacPago?'Incluye vacaciones '+(x.vacIncl||[]).map(function(v){return v.dias+' días desde '+v.desde.slice(8,10)+'/'+v.desde.slice(5,7)}).join(', ')+': '+monto(x.vacPago):'',
-      x.vacDesc?'Días de vacaciones ya pagados ('+(x.vacDescL||[]).map(function(v){return v.diasMes+(v.diasMes===1?' día':' días')+(v.pago&&v.pago.fecha?', pagados el '+v.pago.fecha.slice(8,10)+'/'+v.pago.fecha.slice(5,7):'')}).join('; ')+'): -'+monto(x.vacDesc):'',
+      x.vacDesc?'Adelanto de vacaciones ('+(x.vacDescL||[]).map(function(v){return v.diasMes+(v.diasMes===1?' día':' días')+(v.pago&&v.pago.fecha?', pagados el '+v.pago.fecha.slice(8,10)+'/'+v.pago.fecha.slice(5,7):'')}).join('; ')+'): -'+monto(x.vacDesc):'',
       x.adel?'Adelantos ya cobrados'+((x.adelantos||[]).length?' ('+x.adelantos.map(function(a){return a.fecha.slice(8,10)+'/'+a.fecha.slice(5,7)+' '+(a.cuenta==='EFECTIVO'?'efectivo':'MP')}).join(', ')+')':'')+': -'+monto(x.adel):''].filter(Boolean).join('   ·   ');
     // v301: con vacaciones puede haber más detalle: si no entra en 3 renglones, va con letra más chica (sin pisar las firmas).
     if(det){var partir=function(sz){var dl=[],dp='';safe(det).split(' ').forEach(function(w){var nx=dp?dp+' '+w:w;if(B.widthOfTextAtSize(nx,sz)>bw-40){dl.push(dp);dp=w}else dp=nx});if(dp)dl.push(dp);return dl};
